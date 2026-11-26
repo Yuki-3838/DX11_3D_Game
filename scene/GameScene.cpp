@@ -6145,6 +6145,8 @@ void GameScene::LoadPlayerAssetsOnWorker()
 		std::cout << "[Player] walk animation not loaded" << std::endl;
 	if (playerRunAnimation == nullptr)
 		std::cout << "[Player] run animation not loaded" << std::endl;
+	// 飛来の場面の裏で読むときは、ここで読み込みが終わる(ローディングの長さを見るため)。
+	LogStartup("game: worker assets loaded");
 }
 
 /**

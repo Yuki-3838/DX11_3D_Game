@@ -7,17 +7,18 @@
 
 VELOCITY_PS_IN main(in VSONESKIN_IN In)
 {
-    float4x4 previousBones[4];
+    const float4 currentPosition = SkinPositionHybrid(In);
+
+    // 前のフレームの骨で、SkinVertexHybrid と同じ計算をする(骨は表から直接読み、ループは展開させない)。
+    SkinBlend previousBlend = BeginSkinBlend();
+    [loop]
     for (int i = 0; i < 4; ++i)
     {
-        previousBones[i] = (float4x4) 0;
-        if (In.BoneIndex[i] >= 0 && In.BoneIndex[i] < MAX_BONE)
-            previousBones[i] = PreviousBoneMatrix[In.BoneIndex[i]];
+        if (IsSkinBoneUsed(In, i))
+            AddSkinBone(previousBlend, PreviousBoneMatrix[In.BoneIndex[i]], In.BoneWeight[i]);
     }
-
-    const float4 currentPosition = SkinPositionHybrid(In);
     const float4 previousPosition =
-        SkinVertexFromBones(In, float3(0.0f, 1.0f, 0.0f), previousBones).position;
+        FinishSkinBlend(previousBlend, In, float3(0.0f, 1.0f, 0.0f)).position;
 
     // 深度を本描画とそろえるため、行列を掛ける順番も本描画と同じにする。
     matrix wvp = mul(mul(World, View), Projection);
