@@ -30,6 +30,7 @@
 #include	"../system/PlaneDrawer.h"
 #include	"../system/imgui/imgui.h"
 #include	"../system/DebugUI.h"
+#include	"../system/EffectGlow.h"
 #include	"../system/GameFlow.h"
 #include	"../system/LoadingCaption.h"
 #include	"../system/SoundManager.h"
@@ -1098,6 +1099,16 @@ void GameScene::UpdateEnemyIntro(float deltaSeconds)
 				start.pos.y,
 				playerStartZ.empty() ? 0.0f : std::stof(playerStartZ));
 			m_player->setSRT(start);
+		}
+		// 調整・撮影用: enemy_start_x / enemy_start_z で敵の位置を決める(壁際で攻撃させたときの動きを確かめるため)。
+		const std::string enemyStartZ = GetDevSetting("enemy_start_z", "");
+		const std::string enemyStartX = GetDevSetting("enemy_start_x", "");
+		if ((!enemyStartZ.empty() || !enemyStartX.empty()) && !m_enemies.empty() && m_enemies.front())
+		{
+			SRT start = m_enemies.front()->getSRT();
+			start.pos.x = enemyStartX.empty() ? start.pos.x : std::stof(enemyStartX);
+			start.pos.z = enemyStartZ.empty() ? start.pos.z : std::stof(enemyStartZ);
+			m_enemies.front()->setSRT(start);
 		}
 		// 調整用: enemy_passive=1 で敵を攻撃させない(プレイヤーの攻撃モーションを落ち着いて見るため)。
 		m_enemies.front()->setPassive(GetDevSetting("enemy_passive", "0") == "1");
@@ -4272,6 +4283,16 @@ void GameScene::AddEnemySecondaryMotion(Combat::EnemyTellPose& tell, float delta
 	// 先は根元より遅れて大きくしなる。
 	tell.tailWhip += (m_enemyTailTip - m_enemyTailLag) * 1.6f * w + m_enemyTailLag * 0.4f * w;
 
+	// 尾が壁に触れている間は、壁から離れる向きへ曲げる(PushEnemyBodyOutOfWalls が量を決める)。
+	// 攻撃の構えの間も効かせる(尾を振る技でも、壁に当たった尾が体ごと押して床を滑らせないように)。
+	// 離れたら少しずつまっすぐへ戻す。すぐ戻すと、また壁に触れて曲がるのを繰り返して尾が震える。
+	if (!m_enemyTailTouchingWall)
+	{
+		const float relax = dt * 0.8f;
+		m_enemyTailWallBend = std::clamp(0.0f, m_enemyTailWallBend - relax, m_enemyTailWallBend + relax);
+	}
+	tell.tailYaw += m_enemyTailWallBend;
+
 	// --- 息づかい ---
 	// Wyvern の待機クリップは首と尾が少し揺れるだけで、腰の高さは1コマも変わらない(Blenderで確認)。
 	// 止まっている間に息をしていないと置物に見えるので、胸の上下・首の上げ下げ・口の開け閉めを足す。
@@ -4293,20 +4314,21 @@ void GameScene::AddEnemySecondaryMotion(Combat::EnemyTellPose& tell, float delta
 		m_enemyLocomotionSpeed > m_enemyProfile->runGroundSpeed * m_enemyModelScale * 0.6f;
 	m_enemyExertion = std::clamp(m_enemyExertion + (exerting ? dt * 0.9f : -dt * 0.28f), 0.0f, 1.0f);
 	const Combat::EnemyCondition condition = e.getCondition();
+	// 胸の上下は、元気なときでも遠目に分かる大きさにする(0.045では止まって見えるとユーザーから指摘)。
 	float breathRate = 0.30f;   // 1秒あたりの呼吸の回数
-	float heaveAmplitude = 0.045f;
-	float neckAmplitude = 0.05f;
+	float heaveAmplitude = 0.085f;
+	float neckAmplitude = 0.08f;
 	float jawBase = 0.0f;
 	float jawPant = 0.03f;
 	float headHang = 0.0f;
 	if (condition == Combat::EnemyCondition::Tired)
 	{
-		breathRate = 0.55f; heaveAmplitude = 0.075f; neckAmplitude = 0.09f;
+		breathRate = 0.55f; heaveAmplitude = 0.12f; neckAmplitude = 0.12f;
 		jawBase = 0.10f; jawPant = 0.14f; headHang = -0.06f;
 	}
 	else if (condition == Combat::EnemyCondition::Dying)
 	{
-		breathRate = 0.80f; heaveAmplitude = 0.10f; neckAmplitude = 0.12f;
+		breathRate = 0.80f; heaveAmplitude = 0.15f; neckAmplitude = 0.15f;
 		jawBase = 0.20f; jawPant = 0.18f; headHang = -0.14f;
 	}
 	if (e.isEnraged())
@@ -4337,7 +4359,9 @@ void GameScene::AddEnemySecondaryMotion(Combat::EnemyTellPose& tell, float delta
 	m_enemyPreviousForwardSpeed = m_enemyForwardSpeed;
 
 	const float bw = m_enemyBreathWeight;
-	tell.chestHeave += (heaveAmplitude * (inhale - 0.35f) + m_enemyBrakeLean) * bw;
+	// 前足は体の真下でほぼ伸びて立っているので、胸を持ち上げる側は大きくできない(脚のIKが届かず前足が浮く)。
+	// 上下の幅を広げた分は、吐いて胸が沈む側(前足の肘が曲がる側)へ多く振る。
+	tell.chestHeave += (heaveAmplitude * (inhale - 0.55f) + m_enemyBrakeLean) * bw;
 	tell.neckPitch += (neckAmplitude * (inhale - 0.5f) + headHang) * bw;
 	// 吐くときに口が開く。疲れているほど大きく開けて喘ぐ。
 	tell.jawOpen += (jawBase + jawPant * (1.0f - inhale)) * bw * jawWeight;
@@ -4492,6 +4516,8 @@ void GameScene::draw(uint64_t deltatime)
 	// キャラクターのブラー。ここより後に描く剣の軌跡・火花・UIはぼけない。
 	RenderCharacterMotionBlur();
 
+	// ここから火球までのエフェクトは、光の分を別の画像へも書き出し、最後にぼかして画面へ足す。
+	EffectGlow::Get().BeginEffects();
 	// 剣の軌跡は半透明なので、キャラクターを描いた後に重ねる。
 	// 色は金色寄りにする。以前の白に近い色(1.0, 0.94, 0.72)は、床を明るい灰色のマス目にしてから
 	// 床に溶けてほとんど見えなくなった(2026-10-26に画面で確認)。
@@ -4508,6 +4534,7 @@ void GameScene::draw(uint64_t deltatime)
 	m_enemyMotionFx.Draw(m_camera.GetViewMatrix());
 	// 敵の火球と、吐く前に口に溜まる火。火花と同じく加算合成で、キャラクターの後に重ねる。
 	m_enemyFireball.Draw(m_camera.GetViewMatrix());
+	EffectGlow::Get().EndEffects();
 	// タイムラインエディターを開いている間は、エディターの3D表示(剣先の通り道・剣の箱)だけを出す。
 	DrawTimelineEditor3D();
 	if (m_drawAttackCollisionDebug && !m_enemyIntroActive && !m_timelineEditor.IsOpen())
@@ -5963,6 +5990,14 @@ void GameScene::LoadPlayerAssetsOnWorker()
 			m_motionBlur.SetStrength(std::stof(blurStrength));
 	}
 	m_motionBlur.SetDebugViewEnabled(GetDevSetting("motion_blur_debug", "0") == "1");
+	// エフェクトの光のにじみ。消すと光る板だけになる(見比べ用)。
+	EffectGlow::Get().Init();
+	EffectGlow::Get().SetEnabled(GetDevSetting("effect_glow", "1") != "0");
+	{
+		const std::string glowIntensity = GetDevSetting("effect_glow_intensity", "");
+		if (!glowIntensity.empty())
+			EffectGlow::Get().SetIntensity(std::stof(glowIntensity));
+	}
 
 	m_playerAnimationMesh = std::make_unique<CAnimationMesh>();
 	m_playerAnimationMesh->LoadWithoutRenderResources(g_loadmodel[0].filename, g_loadmodel[0].texdirectoryname);
@@ -6507,7 +6542,8 @@ void GameScene::UpdateEnemyFireballs(float deltaSeconds, bool playerInvincible)
 	for (const EnemyFireball::Impact& impact : impacts)
 	{
 		// 爆発の火花。上へ向けて大きく散らす。
-		m_hitEffect.Spawn(impact.position + Vector3(0.0f, 2.0f, 0.0f), Vector3(0.0f, 1.0f, 0.0f), 24, 1.7f);
+		m_hitEffect.Spawn(impact.position + Vector3(0.0f, 2.0f, 0.0f), Vector3(0.0f, 1.0f, 0.0f), 24, 1.7f,
+			HitEffect::Kind::Impact);
 		// 地面で爆発したときは、爆風で土煙が輪になって広がる。
 		if (impact.position.y < ARENA_FLOOR_TOP_Y + 6.0f)
 		{
@@ -6556,7 +6592,8 @@ void GameScene::OnEnemyChargeHitWall(enemy& e, const Vector3& headPosition, cons
 		headPosition + Vector3(0.0f, 14.0f, 0.0f),
 		-forward + Vector3(0.0f, 0.6f, 0.0f),
 		30,
-		1.8f);
+		1.8f,
+		HitEffect::Kind::Impact);
 	// 壁の根元から土煙が噴き上がる。
 	Vector3 wallFoot = headPosition;
 	wallFoot.y = ARENA_FLOOR_TOP_Y;
@@ -6573,21 +6610,48 @@ void GameScene::PushEnemyBodyOutOfWalls()
 
 	// 体の形を、骨の位置を中心にした球の集まりで表す(骨と半径はモデルの表の bodySpheres)。
 	// 骨から取るので、首を伸ばす・尾を振る・体を回すといった姿勢の変化にもそのまま付いてくる。
+	// 尾の中ほどから先(Tail2・Tail3 の骨と尾の先)は別に分け、体を押す代わりに尾を曲げて壁から離す。
+	// 尾の先まで体を押す球に含めていた頃は、壁際で向き直ったり尾を振ったりするたびに、
+	// 尾の先が壁に触れただけで体ごと毎秒100〜700ほど押され、足が床を大きく滑っていた
+	// (ユーザーから「壁付近で攻撃しようとすると壁に押されてすごく滑る」と指摘)。
+	// 3つめの値は、その点を動かす尾の骨の数(Tail2の骨=1: Tail1だけ、Tail3の骨=2、尾の先=3)。
+	struct TailSphere { Vector3 center; float radius; int bones; };
+	const bool bendTail = m_enemyProfile->HasBone(EnemyBone::Tail1) &&
+		m_enemyProfile->HasBone(EnemyBone::Tail2) && m_enemyProfile->HasBone(EnemyBone::Tail3);
+	const auto tailBonesOf = [&](const std::string& bone)
+	{
+		if (!bendTail || bone.empty())
+			return 0;
+		return bone == m_enemyProfile->Bone(EnemyBone::Tail2) ? 1 : bone == m_enemyProfile->Bone(EnemyBone::Tail3) ? 2 : 0;
+	};
 	const std::vector<EnemyBodySphere>& parts = m_enemyProfile->bodySpheres;
 	std::vector<std::pair<Vector3, float>> spheres;
+	std::vector<TailSphere> tailSpheres;
 	spheres.reserve(parts.size() + 2);
 	for (const EnemyBodySphere& part : parts)
 	{
 		Vector3 position{};
-		if (GetEnemyBoneWorld(part.bone.c_str(), position))
-			spheres.emplace_back(position, part.radius * Combat::EnemyReachScale());
+		if (!GetEnemyBoneWorld(part.bone.c_str(), position))
+			continue;
+		const float radius = part.radius * Combat::EnemyReachScale();
+		if (const int bones = tailBonesOf(part.bone); bones > 0)
+			tailSpheres.push_back({ position, radius, bones });
+		else
+			spheres.emplace_back(position, radius);
 	}
 	// 骨の無い先端(口先・尾の先)も足す。尾の先は最後の骨よりさらに先にある。
 	if (m_enemyMouthValid)
 		spheres.emplace_back(m_enemyMouthPosition, m_enemyProfile->mouthRadius * Combat::EnemyReachScale());
 	Vector3 tail2{}, tail3{};
 	if (GetEnemyBoneWorld(EnemyBone::Tail2, tail2) && GetEnemyBoneWorld(EnemyBone::Tail3, tail3))
-		spheres.emplace_back(tail3 + (tail3 - tail2) * m_enemyProfile->tailTipExtend, m_enemyProfile->tailTipRadius * Combat::EnemyReachScale());
+	{
+		const Vector3 tip = tail3 + (tail3 - tail2) * m_enemyProfile->tailTipExtend;
+		const float radius = m_enemyProfile->tailTipRadius * Combat::EnemyReachScale();
+		if (bendTail)
+			tailSpheres.push_back({ tip, radius, 3 });
+		else
+			spheres.emplace_back(tip, radius);
+	}
 	if (spheres.empty())
 		return;
 
@@ -6620,6 +6684,88 @@ void GameScene::PushEnemyBodyOutOfWalls()
 		}
 	}
 	push.y = 0.0f;
+
+	// 尾が壁にめり込んでいたら、めり込んだ分だけ尾を壁から離す向きへ曲げる(次のフレームの姿勢から効く)。
+	float tailDepth = -1.0e9f;     // 一番深いめり込み(負なら壁から離れている距離)
+	Vector3 tailInward{};          // そのときの壁の内向きの法線
+	const TailSphere* tailHit = nullptr;
+	for (const auto& wallObject : m_walls)
+	{
+		const PLANEINFO pi = wallObject->getEquation().GetPlaneInfo();
+		Vector3 normal(pi.plane.a, 0.0f, pi.plane.c);
+		const float length = normal.Length();
+		if (length <= 0.0001f)
+			continue;
+		normal /= length;
+		const float planeD = pi.plane.d / length;
+		const float inside = planeD >= 0.0f ? 1.0f : -1.0f;
+		for (const TailSphere& sphere : tailSpheres)
+		{
+			const float depth = sphere.radius -
+				((normal.Dot(sphere.center + push) + planeD) * inside - ARENA_WALL_DEPTH * 0.5f);
+			if (depth > tailDepth)
+			{
+				tailDepth = depth;
+				tailInward = normal * inside;
+				tailHit = &sphere;
+			}
+		}
+	}
+	// 壁から少し(尾の先の太さ程度)離れるまでは「触れている」とみなし、曲げを戻さない
+	// (戻してはまた当たって曲げる、を毎フレーム繰り返すと尾が震える)。
+	const float touchMargin = m_enemyProfile->tailTipRadius * Combat::EnemyReachScale();
+	m_enemyTailTouchingWall = tailHit != nullptr && tailDepth > -touchMargin;
+	if (tailHit != nullptr && tailDepth > 0.0f)
+	{
+		// tailYaw を1ラジアン増やしたとき、めり込んだ点がワールドでどちらへどれだけ動くか。
+		// BuildEnemyTellRotations と同じく、尾の骨(Tail1・Tail2・Tail3 へ 4:3.5:2.5 で分ける)を、
+		// 骨のローカルで「モデルの上(upModel)」に当たる軸まわりに回したときの動きを、骨の行列から求める。
+		// 骨の行列や描画の行列に裏返しが入っていても、向きを取り違えない。
+		const Vector3 upModel(0.0f, 0.0f, -1.0f);
+		const Matrix4x4 world = e.getRenderSRT().GetMatrix();
+		const Vector3 pointModel = Vector3::Transform(tailHit->center, world.Invert());
+		const auto& globals = m_enemyAnimationMesh->GetDebugBoneMatrices();
+		const std::pair<EnemyBone, float> shares[] = {
+			{ EnemyBone::Tail1, 0.40f }, { EnemyBone::Tail2, 0.35f }, { EnemyBone::Tail3, 0.25f } };
+		Vector3 motion(0.0f, 0.0f, 0.0f);
+		for (int i = 0; i < tailHit->bones; ++i)
+		{
+			const auto found = globals.find(m_enemyProfile->Bone(shares[i].first));
+			if (found == globals.end())
+				continue;
+			const Matrix4x4& global = found->second;
+			Matrix4x4 rotation = global;
+			rotation._41 = rotation._42 = rotation._43 = 0.0f;
+			Vector3 axisLocal = Vector3::TransformNormal(upModel, rotation.Invert());
+			if (axisLocal.LengthSquared() < 0.000001f)
+				continue;
+			axisLocal.Normalize();
+			// 回転の行列(行ベクトル)では、軸 a まわりに少し回すと点 p は a×p の向きへ動く。
+			const Vector3 pointLocal = Vector3::Transform(pointModel, global.Invert());
+			const Vector3 motionModel = Vector3::TransformNormal(axisLocal.Cross(pointLocal), global);
+			motion += Vector3::TransformNormal(motionModel, world) * shares[i].second;
+		}
+		motion.y = 0.0f;
+		float gain = motion.Dot(tailInward);
+		// 尾がほぼ壁へまっすぐ向いているときは、横へ曲げても壁から離れにくい。
+		// 曲げると尾の届く長さが縮むので、今曲げている側(なければ壁から離れる側)へ大きめに曲げる。
+		const float minGain = motion.Length() * 0.3f;
+		if (std::abs(gain) < minGain)
+		{
+			const float side = std::abs(m_enemyTailWallBend) > 0.01f ? (m_enemyTailWallBend > 0.0f ? 1.0f : -1.0f)
+				: (gain >= 0.0f ? 1.0f : -1.0f);
+			gain = side * minGain;
+		}
+		// 壁の面ちょうどで止めると、回り込みで体が向きを変えるたびにまためり込むので、少し(尾の先の太さの3割)離す。
+		constexpr float TAIL_WALL_BEND_LIMIT = 1.4f;
+		if (std::abs(gain) > 0.0001f)
+			m_enemyTailWallBend = std::clamp(m_enemyTailWallBend + (tailDepth + touchMargin * 0.3f) / gain,
+				-TAIL_WALL_BEND_LIMIT, TAIL_WALL_BEND_LIMIT);
+		// 曲げ切っても尾の先の太さより深くめり込むとき(壁へまっすぐ尾を振り込んだときなど)だけ、
+		// 超えた分を体で押す。尾が壁を大きく突き抜けて見えないように。
+		if (std::abs(m_enemyTailWallBend) >= TAIL_WALL_BEND_LIMIT - 0.0001f && tailDepth > touchMargin)
+			push += tailInward * (tailDepth - touchMargin);
+	}
 	if (push.LengthSquared() < 0.0001f)
 		return;
 

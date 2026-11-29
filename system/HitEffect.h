@@ -4,29 +4,24 @@
 #include <cmath>
 #include <vector>
 
-#include "CIndexBuffer.h"
-#include "CMaterial.h"
-#include "CShader.h"
-#include "CVertexBuffer.h"
-#include "CommonTypes.h"
-#include "renderer.h"
+#include "EffectBatch.h"
 
 /**
  * @class HitEffect
- * @brief 命中した点から飛ぶ火花と、衝撃の閃光を描く。
+ * @brief 命中した点に出す、閃光・斬撃の跡・衝撃の輪・火花・火の粉・煙。
  *
  * @details
  * **特定の武器やキャラクターに依存しない。**
  * 必要なのは「当たったワールド座標」と「弾く向き」だけなので、
  * プレイヤーの剣・敵の攻撃・別のモデルへ差し替えた武器、どれにも同じものを使える。
  *
- * テクスチャを使わずに火花らしく見せるため、次の3つを組み合わせている。
- *  1. 火花1本を「白熱した細い芯」と「その外側の広がった輝き」の2枚重ねで描く。
- *     単色の板1枚だとのっぺりして安っぽく見えるため。
- *  2. 色を寿命で変える(白熱 → 橙 → 赤)。温度が下がっていくように見せる。
- *  3. 先端を太く根元を細くした涙型にする。等幅の帯だと棒に見える。
+ * 1回の命中は、時間差のある層を重ねて作る(格闘ゲームやアクションゲームのヒット演出の定番)。
+ *  1. 0〜0.1秒  … 白い閃光と光条の星。「当たった」瞬間を一番明るく見せる。
+ *  2. 0〜0.2秒  … 刃の向きに沿った三日月の斬撃跡と、広がる衝撃の輪。
+ *  3. 0〜0.5秒  … 筋を引いて飛ぶ火花(重力と空気抵抗で弧を描いて落ちる)。
+ *  4. 0〜0.9秒  … ゆっくり漂って消える火の粉と、薄い煙。余韻を残す。
  *
- * さらに、命中の瞬間だけ大きな閃光を1枚重ねて衝撃を強調する。
+ * 画像は EffectBatch のテクスチャ配列(Kenney Particle Pack)から選ぶ。
  *
  * 使い方:
  *   Initialize()               … シーンの初期化時に1度
@@ -37,58 +32,30 @@
 class HitEffect
 {
 public:
+	/// 当たり方。斬撃は三日月の跡を出し、打撃(爆発・体当たり)は代わりに破片と煙を多めに出す。
+	enum class Kind
+	{
+		Slash,
+		Impact,
+	};
+
 	void Initialize(std::size_t maxSparks = 96)
 	{
-		m_maxSparks = std::max<std::size_t>(maxSparks, 1);
+		m_maxSparks = std::max<std::size_t>(maxSparks, 1) * 2;
 		m_sparks.clear();
 		m_sparks.reserve(m_maxSparks);
-
-		// 火花1本につき2枚(芯と輝き)、加えて閃光の光条ぶんを確保する。
-		m_maxQuads = m_maxSparks * 2 + FLASH_RAY_COUNT;
-		m_vertices.assign(m_maxQuads * 4, VERTEX_3D{});
-		for (auto& v : m_vertices)
-		{
-			v.Normal = Vector3(0.0f, 1.0f, 0.0f);
-			v.TexCoord = Vector2(0.0f, 0.0f);
-			v.Diffuse = Color(1.0f, 1.0f, 1.0f, 0.0f);
-		}
-		m_vertexBuffer.Create(m_vertices);
-
-		std::vector<uint32_t> indices;
-		indices.reserve(m_maxQuads * 6);
-		for (std::size_t i = 0; i < m_maxQuads; ++i)
-		{
-			const uint32_t base = static_cast<uint32_t>(i * 4);
-			indices.push_back(base + 0);
-			indices.push_back(base + 1);
-			indices.push_back(base + 2);
-			indices.push_back(base + 2);
-			indices.push_back(base + 1);
-			indices.push_back(base + 3);
-		}
-		m_indexBuffer.Create(indices);
-
-		MATERIAL material{};
-		material.Ambient = Color(0.0f, 0.0f, 0.0f, 0.0f);
-		material.Diffuse = Color(1.0f, 1.0f, 1.0f, 1.0f);
-		material.Emission = Color(0.0f, 0.0f, 0.0f, 0.0f);
-		material.Specular = Color(0.0f, 0.0f, 0.0f, 0.0f);
-		material.Shiness = 0.0f;
-		material.TextureEnable = FALSE;
-		m_material.Create(material);
-
-		// 面の向きで明暗が変わると火花が途中で暗くなるため無照明で描く。
-		m_shader.Create(
-			"shader/unlitTextureVS.hlsl",
-			"shader/unlitTexturePS.hlsl");
-
+		m_bursts.clear();
+		m_smokes.clear();
+		// 火花1つ=筋と光の2枚。閃光は1回あたり最大7枚。煙は1枚ずつ。
+		m_batch.Initialize(m_maxSparks * 2 + MAX_BURSTS * 8 + MAX_SMOKES + 16);
 		m_initialized = true;
 	}
 
 	void Clear()
 	{
 		m_sparks.clear();
-		m_flashAge = m_flashLifetime;
+		m_bursts.clear();
+		m_smokes.clear();
 	}
 
 	/**
@@ -97,12 +64,14 @@ public:
 	 * @param direction 主に飛ばしたい向き(刃の進行方向など)。正規化不要。
 	 * @param count 火花の本数。
 	 * @param scale 大きさの倍率。強い攻撃ほど大きくする。
+	 * @param kind 斬撃か打撃か。
 	 */
 	void Spawn(
 		const Vector3& position,
 		const Vector3& direction,
 		int count = 34,
-		float scale = 1.0f)
+		float scale = 1.0f,
+		Kind kind = Kind::Slash)
 	{
 		if (!m_initialized)
 			return;
@@ -112,47 +81,74 @@ public:
 			mainDir = Vector3(0.0f, 1.0f, 0.0f);
 		mainDir.Normalize();
 
-		// 命中の瞬間の閃光。
-		m_flashPosition = position;
-		m_flashAge = 0.0f;
-		m_flashScale = scale;
+		if (m_bursts.size() >= MAX_BURSTS)
+			m_bursts.erase(m_bursts.begin());
+		Burst burst;
+		burst.position = position;
+		burst.direction = mainDir;
+		burst.scale = scale;
+		burst.kind = kind;
+		burst.rotation = m_random.Range(0.0f, 6.2831853f);
+		m_bursts.push_back(burst);
 
+		// --- 火花 ---
 		for (int i = 0; i < count; ++i)
 		{
 			if (m_sparks.size() >= m_maxSparks)
-				break;
+				m_sparks.erase(m_sparks.begin());
 
-			// 乱数生成器を持ち込まず、通し番号から散らす。
-			m_spawnCounter = (m_spawnCounter + 7919u) % 65521u;
-			const float a = static_cast<float>((m_spawnCounter * 31u) % 628u) * 0.01f;
-			const float b = static_cast<float>((m_spawnCounter * 17u) % 628u) * 0.01f;
-			const float r0 = static_cast<float>((m_spawnCounter * 13u) % 1000u) * 0.001f;
-			const float r1 = static_cast<float>((m_spawnCounter * 29u) % 1000u) * 0.001f;
-
-			// 主方向へ寄せつつ、全方向へも散らす。
-			// 一方向へ揃えすぎると噴射のように見えるため、球状の散らしを混ぜる。
-			const Vector3 spread(
-				std::sinf(a) * std::cosf(b),
-				std::cosf(a),
-				std::sinf(a) * std::sinf(b));
-			Vector3 velocity = mainDir * (0.9f + r0 * 0.8f) + spread * 1.15f;
+			// 主方向へ寄せつつ、全方向へも散らす。一方向へ揃えすぎると噴射に見える。
+			Vector3 velocity = mainDir * m_random.Range(0.6f, 1.6f) + m_random.Direction() * 1.1f;
 			if (velocity.LengthSquared() < 0.0001f)
 				velocity = mainDir;
 			velocity.Normalize();
 
-			// 速さと寿命に大きな差をつける。揃っていると花火の球のように見え、
-			// 火花らしいばらつきが出ない。
-			const float speedRatio = 0.35f + r0 * r0 * 1.65f;
-
+			// 速さと寿命に大きな差をつける。揃っていると花火の球のように見える。
+			const float r = m_random.Next01();
+			const float speedRatio = 0.30f + r * r * 1.9f;
 			Spark spark;
 			spark.position = position;
 			spark.velocity = velocity * (BURST_SPEED * speedRatio * scale);
-			spark.age = 0.0f;
-			spark.lifetime = 0.18f + r1 * 0.30f;
-			// 速い火花ほど長く伸ばす。実際の火花も速いものほど尾が長い。
-			spark.length = (1.6f + speedRatio * 4.5f) * scale;
-			spark.width = (0.045f + r1 * 0.075f) * scale;
+			spark.lifetime = m_random.Range(0.20f, 0.50f);
+			spark.width = m_random.Range(0.35f, 0.60f) * scale;
+			spark.streak = m_random.Range(0.045f, 0.075f); // 速さ×この秒数ぶん尾を引く
 			m_sparks.push_back(spark);
+		}
+
+		// --- 漂う火の粉 ---(遅く、長く残る。重力も弱い)
+		const int embers = std::max(3, count / 3);
+		for (int i = 0; i < embers; ++i)
+		{
+			if (m_sparks.size() >= m_maxSparks)
+				m_sparks.erase(m_sparks.begin());
+			Spark ember;
+			ember.position = position + m_random.Direction() * (1.5f * scale);
+			ember.velocity = (mainDir * 0.4f + m_random.Direction()) * (BURST_SPEED * 0.22f * scale);
+			ember.lifetime = m_random.Range(0.45f, 0.95f);
+			ember.width = m_random.Range(0.18f, 0.35f) * scale;
+			ember.streak = 0.0f;
+			ember.ember = true;
+			ember.phase = m_random.Range(0.0f, 6.28f);
+			m_sparks.push_back(ember);
+		}
+
+		// --- 煙 ---(打撃は多め。斬撃は薄く1〜2個で、余韻だけ)
+		const int smokes = kind == Kind::Impact ? 6 : 1;
+		for (int i = 0; i < smokes; ++i)
+		{
+			if (m_smokes.size() >= MAX_SMOKES)
+				m_smokes.erase(m_smokes.begin());
+			Smoke smoke;
+			smoke.position = position + m_random.Direction() * (2.0f * scale);
+			smoke.velocity = (mainDir * 0.5f + m_random.Direction() * 0.6f + Vector3(0, 0.5f, 0)) *
+				(kind == Kind::Impact ? 26.0f : 12.0f) * scale;
+			smoke.size = m_random.Range(5.0f, 8.0f) * scale * (kind == Kind::Impact ? 1.4f : 1.0f);
+			smoke.lifetime = m_random.Range(0.6f, 1.0f);
+			smoke.rotation = m_random.Range(0.0f, 6.28f);
+			smoke.spin = m_random.Range(-1.2f, 1.2f);
+			smoke.tex = (i % 2 == 0) ? Fx::SmokeSoft : Fx::SmokeWisp;
+			smoke.alpha = kind == Kind::Impact ? 0.50f : 0.12f;
+			m_smokes.push_back(smoke);
 		}
 	}
 
@@ -160,192 +156,177 @@ public:
 	{
 		if (deltaSeconds <= 0.0f)
 			return;
+		m_time += deltaSeconds;
 
-		m_flashAge += deltaSeconds;
+		for (auto& burst : m_bursts)
+			burst.age += deltaSeconds;
+		m_bursts.erase(std::remove_if(m_bursts.begin(), m_bursts.end(),
+			[](const Burst& b) { return b.age >= BURST_LIFETIME; }), m_bursts.end());
 
 		for (auto& spark : m_sparks)
 		{
 			spark.age += deltaSeconds;
 			spark.position += spark.velocity * deltaSeconds;
 			// 空気抵抗で減速させる。等速で飛ぶと直線的で作り物に見える。
-			spark.velocity *= std::max(0.0f, 1.0f - DRAG * deltaSeconds);
-			spark.velocity.y -= GRAVITY * deltaSeconds;
+			const float drag = spark.ember ? EMBER_DRAG : DRAG;
+			spark.velocity *= std::exp(-drag * deltaSeconds);
+			spark.velocity.y -= (spark.ember ? EMBER_GRAVITY : GRAVITY) * deltaSeconds;
 		}
-		m_sparks.erase(
-			std::remove_if(
-				m_sparks.begin(),
-				m_sparks.end(),
-				[](const Spark& s) { return s.age >= s.lifetime; }),
-			m_sparks.end());
+		m_sparks.erase(std::remove_if(m_sparks.begin(), m_sparks.end(),
+			[](const Spark& s) { return s.age >= s.lifetime; }), m_sparks.end());
+
+		for (auto& smoke : m_smokes)
+		{
+			smoke.age += deltaSeconds;
+			smoke.velocity *= std::exp(-2.5f * deltaSeconds);
+			smoke.velocity.y += 6.0f * deltaSeconds;
+			smoke.position += smoke.velocity * deltaSeconds;
+			smoke.rotation += smoke.spin * deltaSeconds;
+		}
+		m_smokes.erase(std::remove_if(m_smokes.begin(), m_smokes.end(),
+			[](const Smoke& s) { return s.age >= s.lifetime; }), m_smokes.end());
 	}
 
 	bool IsEmpty() const
 	{
-		return m_sparks.empty() && m_flashAge >= m_flashLifetime;
+		return m_sparks.empty() && m_bursts.empty() && m_smokes.empty();
 	}
 
 	/**
-	 * @brief 火花と閃光を描画する。
+	 * @brief 描画する。
 	 * @param viewMatrix カメラのビュー行列。板をカメラへ正対させるために使う。
 	 */
 	void Draw(const Matrix4x4& viewMatrix)
 	{
-		if (!m_initialized)
-			return;
-		if (m_sparks.empty() && m_flashAge >= m_flashLifetime)
+		if (!m_initialized || IsEmpty())
 			return;
 
-		// ビュー行列からカメラの基底を取り出す。行ベクトル規約なので列が基底になる。
-		const Vector3 cameraRight(viewMatrix._11, viewMatrix._21, viewMatrix._31);
-		const Vector3 cameraUp(viewMatrix._12, viewMatrix._22, viewMatrix._32);
-		const Vector3 cameraForward(viewMatrix._13, viewMatrix._23, viewMatrix._33);
+		m_batch.Begin(viewMatrix);
+		const Vector3 right = m_batch.CameraRight();
+		const Vector3 up = m_batch.CameraUp();
 
-		std::size_t quad = 0;
+		const Color white(1.0f, 1.0f, 1.0f, 1.0f);
+		const Color hot(1.0f, 0.88f, 0.55f, 1.0f);
+		const Color orange(1.0f, 0.52f, 0.14f, 1.0f);
+		const Color red(0.80f, 0.16f, 0.04f, 1.0f);
 
-		// --- 命中の閃光 ---
-		// 一瞬だけ光らせ、火花が広がる前に衝撃を伝える。
-		//
-		// 四角い板1枚で光らせると、テクスチャが無いため輪郭がそのまま箱に見えて
-		// かえって安っぽくなる(実際に試して失敗した)。
-		// 代わりに中心から放射する光条を並べ、星状の閃光として描く。
-		// 中心を明るく、先端を透明にすることで、板の輪郭が見えなくなる。
-		if (m_flashAge < m_flashLifetime)
+		// --- 煙 ---(光らないので半透明。遠い順に並べて描く。うねりながら、ちぎれて消える)
+		for (const Smoke& smoke : m_smokes)
 		{
-			const float t = std::clamp(m_flashAge / m_flashLifetime, 0.0f, 1.0f);
-			const float alpha = (1.0f - t) * (1.0f - t);
-			for (std::size_t i = 0; i < FLASH_RAY_COUNT; ++i)
+			const float t = std::clamp(smoke.age / smoke.lifetime, 0.0f, 1.0f);
+			const float size = smoke.size * (0.6f + 0.9f * Fx::EaseOut(t, 2.0f));
+			const float alpha = smoke.alpha * std::min(1.0f, t * 6.0f) * (1.0f - t * 0.5f);
+			// 出たばかりは火で照らされて橙がかり、すぐ灰色へ。
+			const Color tint = Fx::Lerp(Color(0.55f, 0.40f, 0.30f, 1.0f), Color(0.32f, 0.31f, 0.30f, 1.0f), t * 3.0f);
+			EffectBatch::Style style{ smoke.tex, 0.0f, 0.0f };
+			style.erode = t;
+			style.distort = 0.04f;
+			style.phase = smoke.rotation * 11.0f + m_time * 0.7f;
+			m_batch.Sprite(smoke.position, size, smoke.rotation, Fx::WithAlpha(tint, alpha), style);
+		}
+
+		// --- 閃光・斬撃跡・衝撃の輪 ---
+		for (const Burst& b : m_bursts)
+		{
+			const float s = b.scale;
+			const float age = b.age;
+
+			// 外側のにじむ光(橙)。まわりの空気が熱を持ったように見せる。
+			// にじみ(EffectGlow)が広がりを足すので、板そのものは控えめにする。
 			{
-				if (quad >= m_maxQuads)
-					break;
-
-				const float angle =
-					(6.2831853f / static_cast<float>(FLASH_RAY_COUNT)) *
-					static_cast<float>(i);
-				// 光条ごとに長さを変える。すべて同じだと歯車のように見える。
-				const float lengthScale = (i % 2 == 0) ? 1.0f : 0.55f;
-				const float rayLength =
-					(1.8f + t * 5.0f) * lengthScale * m_flashScale;
-				const float rayWidth = (0.55f * (1.0f - t) + 0.12f) * m_flashScale;
-
-				// カメラ平面上で放射方向と、それに垂直な幅方向を作る。
-				const Vector3 rayDir =
-					cameraRight * std::cosf(angle) + cameraUp * std::sinf(angle);
-				const Vector3 raySide =
-					(cameraRight * -std::sinf(angle) + cameraUp * std::cosf(angle)) *
-					rayWidth;
-
-				const Vector3 tip = m_flashPosition + rayDir * rayLength;
-				const Color center(1.0f, 0.96f, 0.82f, alpha);
-				const Color edge(1.0f, 0.72f, 0.30f, 0.0f);
-				PushQuad(
-					quad++,
-					tip - raySide * 0.15f, tip + raySide * 0.15f,
-					m_flashPosition - raySide, m_flashPosition + raySide,
-					edge, edge, center, center);
+				const float t = std::clamp(age / 0.22f, 0.0f, 1.0f);
+				m_batch.Sprite(b.position, (5.0f + 4.0f * t) * s, 0.0f,
+					Fx::WithAlpha(orange, 0.25f * (1.0f - t) * (1.0f - t)), { Fx::Glow, 1.0f, 0.0f, 1.0f });
+			}
+			// 白い芯の閃光。最初の数フレームだけ光る。
+			// 大きく強くすると、にじみと重なって白い塊になり、斬撃の跡が隠れた(撮影で確認)。
+			// 火球の爆発など打撃のときは爆発側にも閃光があるので、さらに控えめにする。
+			{
+				const float flash = b.kind == Kind::Impact ? 0.45f : 0.8f;
+				const float t = std::clamp(age / 0.08f, 0.0f, 1.0f);
+				const float a = (1.0f - t) * (1.0f - t) * flash;
+				m_batch.Sprite(b.position, (5.5f - 1.5f * t) * s, b.rotation,
+					Fx::WithAlpha(white, a), { Fx::Flare, 1.0f, 1.0f, 1.0f });
+				m_batch.Sprite(b.position, (4.5f + 3.0f * t) * s, b.rotation * 0.5f,
+					Fx::WithAlpha(hot, a * 0.8f), { Fx::BurstStar, 1.0f, 0.6f, 0.8f });
+			}
+			// トゲトゲに弾ける光(火花の塊)。すぐ広がり、欠けながら消える。
+			{
+				const float t = std::clamp(age / 0.16f, 0.0f, 1.0f);
+				EffectBatch::Style style{ Fx::Burst, 1.0f, 0.4f, 1.0f };
+				style.erode = t * 0.8f;
+				style.phase = b.rotation * 20.0f;
+				m_batch.Sprite(b.position, (3.0f + 7.0f * Fx::EaseOut(t)) * s, b.rotation + 0.7f,
+					Fx::WithAlpha(orange, 0.7f * (1.0f - t * 0.5f)), style);
+			}
+			if (b.kind == Kind::Slash)
+			{
+				// 斬撃の跡。刃の進む向きを画面へ写し、三日月の弧がその向きに沿うよう回す。
+				// 画像の三日月は「下に膨らんだ弧」なので、弧の接線=画面の横向きを刃の向きへ合わせる。
+				// 色の付いた太い弧に、白く細い芯を重ねる。消えるときは端から欠けていく。
+				const float t = std::clamp(age / 0.22f, 0.0f, 1.0f);
+				const float angle = std::atan2(b.direction.Dot(up), b.direction.Dot(right));
+				const float w = (12.0f + 6.0f * Fx::EaseOut(t)) * s;
+				const float h = w * (0.40f - 0.18f * t);
+				const float a = 1.0f - t * t;
+				EffectBatch::Style outer{ Fx::Slash, 1.0f, 0.3f, 1.0f };
+				outer.erode = t * 0.9f;
+				outer.phase = b.rotation * 17.0f;
+				m_batch.Sprite(b.position, w, h, angle,
+					Fx::WithAlpha(Color(1.0f, 0.62f, 0.22f, 1.0f), a), outer);
+				EffectBatch::Style core{ Fx::Slash, 1.0f, 1.0f, 1.2f };
+				core.erode = std::min(1.0f, t * 1.3f);
+				core.phase = outer.phase;
+				m_batch.Sprite(b.position, w * 0.96f, h * 0.45f, angle,
+					Fx::WithAlpha(white, a), core);
+			}
+			else
+			{
+				// 打撃は衝撃の輪が広がり、土くれが割れて飛ぶ。
+				{
+					const float t = std::clamp(age / 0.20f, 0.0f, 1.0f);
+					const float radius = (2.0f + 13.0f * Fx::EaseOut(t)) * s;
+					m_batch.Sprite(b.position, radius, 0.0f,
+						Fx::WithAlpha(Color(1.0f, 0.85f, 0.65f, 1.0f), 0.35f * (1.0f - t) * (1.0f - t)),
+						{ Fx::RingThin, 1.0f, 0.3f, 0.6f });
+				}
+				const float t = std::clamp(age / 0.30f, 0.0f, 1.0f);
+				EffectBatch::Style debris{ Fx::Debris, 0.0f, 0.0f };
+				debris.erode = t;
+				debris.phase = b.rotation * 9.0f;
+				m_batch.Sprite(b.position + Vector3(0.0f, -2.0f * t * s, 0.0f),
+					(4.0f + 9.0f * Fx::EaseOut(t)) * s, b.rotation,
+					Fx::WithAlpha(Color(0.30f, 0.24f, 0.18f, 1.0f), 0.85f), debris);
 			}
 		}
 
-		// --- 火花本体 ---
+		// --- 火花・火の粉 ---(強くにじませて、光の粒が飛んでいるように見せる)
 		for (const Spark& spark : m_sparks)
 		{
-			if (quad + 2 > m_maxQuads)
-				break;
-
-			const float ageRatio = std::clamp(spark.age / spark.lifetime, 0.0f, 1.0f);
-			const float alpha = (1.0f - ageRatio) * (1.0f - ageRatio);
-
-			Vector3 dir = spark.velocity;
-			if (dir.LengthSquared() < 0.0001f)
-				dir = Vector3(0.0f, 1.0f, 0.0f);
-			dir.Normalize();
-
-			Vector3 side = dir.Cross(cameraForward);
-			if (side.LengthSquared() < 0.0001f)
-				side = cameraRight;
-			side.Normalize();
-
-			const Vector3 head = spark.position;
-			const Vector3 tail = spark.position - dir * spark.length;
-
+			const float t = std::clamp(spark.age / spark.lifetime, 0.0f, 1.0f);
 			// 温度が下がるように色を変える。白熱 → 橙 → 赤。
-			const Color hot(1.0f, 0.98f, 0.90f, 1.0f);
-			const Color warm(1.0f, 0.62f, 0.18f, 1.0f);
-			const Color cool(0.85f, 0.16f, 0.05f, 1.0f);
-			const Color tint = ageRatio < 0.5f
-				? LerpColor(hot, warm, ageRatio * 2.0f)
-				: LerpColor(warm, cool, (ageRatio - 0.5f) * 2.0f);
-
-			// 形は「先端が点、尾へ向かって広がって消える」彗星型にする。
-			//
-			// 最初は先端を幅広にしていたが、先端が平らな辺になるため
-			// 板や木片のように見えて安っぽかった(実際に試して失敗した)。
-			// 先端を点に近づけると、同じ四角形1枚でも線状の火花に見える。
-
-			// 外側の輝き。芯より太く薄い板で、まわりの光を表す。
+			const Color tint = t < 0.4f ? Fx::Lerp(hot, orange, t / 0.4f) : Fx::Lerp(orange, red, (t - 0.4f) / 0.6f);
+			if (spark.ember)
 			{
-				const Vector3 wide = side * (spark.width * 2.4f);
-				Color glowHead = tint;
-				glowHead.w = alpha * 0.35f;
-				Color glowTail = tint;
-				glowTail.w = 0.0f;
-				PushQuad(
-					quad++,
-					tail - wide, tail + wide,
-					head - wide * 0.18f, head + wide * 0.18f,
-					glowTail, glowTail, glowHead, glowHead);
+				// 火の粉はまたたく。
+				const float twinkle = 0.65f + 0.35f * std::sin(m_time * 28.0f + spark.phase);
+				const float a = (1.0f - t) * twinkle;
+				m_batch.Sprite(spark.position, spark.width * 1.6f, 0.0f,
+					Fx::WithAlpha(tint, a), { Fx::Glow, 1.0f, 0.9f, 2.0f });
+				continue;
 			}
-
-			// 白熱した芯。細く明るくして、火花の「線」を作る。
-			{
-				const Vector3 thin = side * spark.width;
-				Color coreHead = LerpColor(tint, Color(1.0f, 1.0f, 1.0f, 1.0f), 0.65f);
-				coreHead.w = alpha;
-				Color coreTail = tint;
-				coreTail.w = 0.0f;
-				PushQuad(
-					quad++,
-					tail - thin, tail + thin,
-					head - thin * 0.12f, head + thin * 0.12f,
-					coreTail, coreTail, coreHead, coreHead);
-			}
+			const float a = (1.0f - t) * (1.0f - t * 0.5f);
+			// 尾の長さは速さに比例させる(速いものほど長い筋)。止まりかけると点に縮む。
+			const Vector3 tail = spark.position - spark.velocity * spark.streak;
+			m_batch.Stretched(tail, spark.position, spark.width * 2.5f,
+				Fx::WithAlpha(tint, a), { Fx::Streak, 1.0f, 1.0f, 2.0f });
+			// 先端の小さな光。筋だけだと細すぎて遠目に見えない。
+			m_batch.Sprite(spark.position, spark.width * 1.2f, 0.0f,
+				Fx::WithAlpha(tint, a *  0.8f), { Fx::Glow, 1.0f, 0.8f, 2.0f });
 		}
 
-		// 余った分は完全に透明へ潰す。
-		for (std::size_t i = quad; i < m_maxQuads; ++i)
-		{
-			for (int k = 0; k < 4; ++k)
-			{
-				m_vertices[i * 4 + k].Position = Vector3(0.0f, 0.0f, 0.0f);
-				m_vertices[i * 4 + k].Diffuse = Color(0.0f, 0.0f, 0.0f, 0.0f);
-			}
-		}
-		m_vertexBuffer.Modify(m_vertices);
-
-		m_material.SetDiffuse(Color(1.0f, 1.0f, 1.0f, 1.0f));
-		m_material.Update();
-		m_shader.SetGPU();
-		m_material.SetGPU();
-		m_vertexBuffer.SetGPU();
-		m_indexBuffer.SetGPU();
-
-		Matrix4x4 world = Matrix4x4::Identity;
-		Renderer::SetWorldMatrix(&world);
-
-		ID3D11DeviceContext* context = Renderer::GetDeviceContext();
-		context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-
-		Renderer::DisableCulling(false);
-		// 加算合成にする。重なった火花ほど明るくなり、光っているように見える。
-		// 半透明合成だと重なっても明るくならず、紙を貼ったような見た目になる。
-		Renderer::SetBlendState(BS_ADDITIVE);
-		Renderer::SetDepthEnable(false);
-
-		context->DrawIndexed(static_cast<unsigned int>(quad * 6), 0, 0);
-
-		// 以降の描画へ影響しないよう戻す。
-		Renderer::SetDepthEnable(true);
-		Renderer::SetBlendState(BS_ALPHABLEND);
-		Renderer::DisableCulling(true);
+		// 命中の閃光は体の向こうでも見せたいので、深度を比べずに描く(以前と同じ)。
+		m_batch.Flush(false);
 	}
 
 private:
@@ -355,56 +336,48 @@ private:
 		Vector3 velocity{};
 		float age = 0.0f;
 		float lifetime = 0.3f;
-		float length = 6.0f;
-		float width = 1.0f;
+		float width = 0.1f;
+		float streak = 0.04f;
+		float phase = 0.0f;
+		bool ember = false;
+	};
+	struct Burst
+	{
+		Vector3 position{};
+		Vector3 direction{};
+		float age = 0.0f;
+		float scale = 1.0f;
+		float rotation = 0.0f;
+		Kind kind = Kind::Slash;
+	};
+	struct Smoke
+	{
+		Vector3 position{};
+		Vector3 velocity{};
+		float age = 0.0f;
+		float lifetime = 0.8f;
+		float size = 5.0f;
+		float rotation = 0.0f;
+		float spin = 0.0f;
+		float alpha = 0.3f;
+		int tex = Fx::SmokeSoft;
 	};
 
-	static Color LerpColor(const Color& a, const Color& b, float t)
-	{
-		t = std::clamp(t, 0.0f, 1.0f);
-		return Color(
-			a.x + (b.x - a.x) * t,
-			a.y + (b.y - a.y) * t,
-			a.z + (b.z - a.z) * t,
-			a.w + (b.w - a.w) * t);
-	}
+	static constexpr std::size_t MAX_BURSTS = 12;
+	static constexpr std::size_t MAX_SMOKES = 48;
+	static constexpr float BURST_LIFETIME = 0.32f;
+	static constexpr float BURST_SPEED = 52.0f;
+	static constexpr float GRAVITY = 160.0f;
+	static constexpr float DRAG = 3.0f;
+	static constexpr float EMBER_GRAVITY = 18.0f;
+	static constexpr float EMBER_DRAG = 2.2f;
 
-	void PushQuad(
-		std::size_t index,
-		const Vector3& p0, const Vector3& p1,
-		const Vector3& p2, const Vector3& p3,
-		const Color& c0, const Color& c1,
-		const Color& c2, const Color& c3)
-	{
-		const std::size_t v = index * 4;
-		m_vertices[v + 0].Position = p0;
-		m_vertices[v + 0].Diffuse = c0;
-		m_vertices[v + 1].Position = p1;
-		m_vertices[v + 1].Diffuse = c1;
-		m_vertices[v + 2].Position = p2;
-		m_vertices[v + 2].Diffuse = c2;
-		m_vertices[v + 3].Position = p3;
-		m_vertices[v + 3].Diffuse = c3;
-	}
-
-	// 閃光を構成する光条の本数。
-	static constexpr std::size_t FLASH_RAY_COUNT = 10;
-	static constexpr float BURST_SPEED = 46.0f;
-	static constexpr float GRAVITY = 220.0f;
-	static constexpr float DRAG = 3.2f;
-
+	EffectBatch m_batch;
+	Fx::Random m_random;
 	std::vector<Spark> m_sparks;
-	std::vector<VERTEX_3D> m_vertices;
-	CVertexBuffer<VERTEX_3D> m_vertexBuffer;
-	CIndexBuffer m_indexBuffer;
-	CMaterial m_material;
-	CShader m_shader;
-	std::size_t m_maxSparks = 96;
-	std::size_t m_maxQuads = 0;
-	unsigned int m_spawnCounter = 1u;
-	Vector3 m_flashPosition{};
-	float m_flashAge = 1.0f;
-	float m_flashScale = 1.0f;
-	static constexpr float m_flashLifetime = 0.12f;
+	std::vector<Burst> m_bursts;
+	std::vector<Smoke> m_smokes;
+	std::size_t m_maxSparks = 192;
+	float m_time = 0.0f;
 	bool m_initialized = false;
 };
