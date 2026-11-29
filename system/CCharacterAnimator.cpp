@@ -790,6 +790,16 @@ void CCharacterAnimator::MeasureLocomotionFootPhases(CAnimationMesh& mesh)
 	}
 
 	m_footPhaseMeasured = true;
+
+	// 攻撃から初めて戻る瞬間に重くならないよう、位相合わせで使う足の位置を先に作っておく。
+	// 位相そのものは変えない(ここで合わせると歩き始めの位相が変わる)。
+	{
+		const float savedPhase = m_blendSpacePhase;
+		const std::unordered_map<std::string, Matrix4x4> restPose = {
+			{ m_leftLeg, mesh.GetRestLocalMatrix(m_leftLeg) } };
+		ResyncLocomotionPhase(mesh, restPose);
+		m_blendSpacePhase = savedPhase;
+	}
 }
 
 void CCharacterAnimator::BuildLegWarp(
@@ -901,21 +911,36 @@ void CCharacterAnimator::ResyncLocomotionPhase(
 	if (reference == nullptr)
 		return;
 
-	const std::vector<std::string> legBones = {
-		m_leftLeg, m_leftKnee, m_leftFoot, m_rightLeg, m_rightKnee, m_rightFoot };
+	constexpr int SAMPLES = 48;
+	if (m_resyncFootSamplesClip != reference || m_resyncFootSamples.size() != SAMPLES)
+	{
+		// 位相ごとの足の位置はクリップで決まるので、初回(クリップが替わったとき)だけ求める。
+		const std::vector<std::string> legBones = {
+			m_leftLeg, m_leftKnee, m_leftFoot, m_rightLeg, m_rightKnee, m_rightFoot };
+		m_resyncFootSamples.clear();
+		m_resyncFootSamples.reserve(SAMPLES);
+		for (int i = 0; i < SAMPLES; ++i)
+		{
+			const float phase = static_cast<float>(i) / static_cast<float>(SAMPLES);
+			const auto clipPose = mesh.SampleLocalPose(reference, phase, legBones);
+			m_resyncFootSamples.emplace_back(
+				FootPositionFromPelvis(mesh, clipPose, m_leftLeg, m_leftKnee, m_leftFoot),
+				FootPositionFromPelvis(mesh, clipPose, m_rightLeg, m_rightKnee, m_rightFoot));
+		}
+		m_resyncFootSamplesClip = reference;
+	}
+
 	const Vector3 left = FootPositionFromPelvis(mesh, pose, m_leftLeg, m_leftKnee, m_leftFoot);
 	const Vector3 right = FootPositionFromPelvis(mesh, pose, m_rightLeg, m_rightKnee, m_rightFoot);
 
-	constexpr int SAMPLES = 48;
 	float best = 1.0e9f;
 	float bestPhase = m_blendSpacePhase;
 	for (int i = 0; i < SAMPLES; ++i)
 	{
 		const float phase = static_cast<float>(i) / static_cast<float>(SAMPLES);
-		const auto clipPose = mesh.SampleLocalPose(reference, phase, legBones);
 		const float distance =
-			(FootPositionFromPelvis(mesh, clipPose, m_leftLeg, m_leftKnee, m_leftFoot) - left).Length() +
-			(FootPositionFromPelvis(mesh, clipPose, m_rightLeg, m_rightKnee, m_rightFoot) - right).Length();
+			(m_resyncFootSamples[i].first - left).Length() +
+			(m_resyncFootSamples[i].second - right).Length();
 		if (distance < best)
 		{
 			best = distance;

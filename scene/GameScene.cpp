@@ -49,6 +49,7 @@
 #include <cstdio>
 #include <fstream>
 #include <string>
+#include "../system/FrameProfiler.h"
 
 player* GameScene::getplayer()
 {
@@ -1571,7 +1572,7 @@ void GameScene::update(uint64_t deltatime)
 		m_player->setLockOnTarget(true, m_enemies.front()->getSRT().pos);
 	else
 		m_player->setLockOnTarget(false, Vector3(0.0f, 0.0f, 0.0f));
-	m_player->update(deltatime, m_camera.GetYaw(), lockPlayerMovement, sprinting, canDodge);
+	{ PROFILE_CPU("プレイヤーの更新"); m_player->update(deltatime, m_camera.GetYaw(), lockPlayerMovement, sprinting, canDodge); }
 
 	SRT playerSrt = m_player->getSRT();
 	GM31::GE::Collision::BoundingSphere nextPlayerSphere = transformBSphere(m_localbsplayer, playerSrt);
@@ -1607,6 +1608,7 @@ void GameScene::update(uint64_t deltatime)
 	}
 	if (m_playerAnimationMesh && m_player)
 	{
+		PROFILE_CPU("プレイヤーのアニメ");
 		// 移動のブレンドツリーへ渡す、キャラクターから見た速度(単位/秒)。
 		// 壁に押し戻された分を含めるため、入力ではなく実際に動いた量から求める
 		// (壁に向かって歩き続けても、その場で足踏みしないように)。
@@ -1871,12 +1873,12 @@ void GameScene::update(uint64_t deltatime)
 		e->setSRT(enemySrt);
 		e->setVel(adjustedEnemyMove);
 	}
-	UpdateEnemyAnimation(deltaSeconds);
+	{ PROFILE_CPU("敵のアニメ更新"); UpdateEnemyAnimation(deltaSeconds); }
 	// 体(頭・首・胴・尾・脚)が壁にめり込んでいたら、体ごと内側へ押し戻す。
 	// 上の壁の処理は敵の位置の球1つだけで見ていて、長い体の頭や尾は壁を突き抜けていた。
 	PushEnemyBodyOutOfWalls();
 	// 敵の動きの演出は、骨の姿勢が決まった後で骨の位置から出す。
-	UpdateEnemyMotionEffects(deltaSeconds);
+	{ PROFILE_CPU("敵のエフェクト更新"); UpdateEnemyMotionEffects(deltaSeconds); }
 
 	resolveEnemyCollisions(m_enemies, m_localbsenemy);
 	resolvePlayerEnemyCollisions(
@@ -1939,8 +1941,8 @@ void GameScene::update(uint64_t deltatime)
 		// 予兆と判定を読ませたいこのゲームの方針とも噛み合う。
 		UpdateAttackTimelineEvents();
 	}
-	m_playerWeaponTrail.Update(deltaSeconds);
-	m_hitEffect.Update(deltaSeconds);
+	{ PROFILE_CPU("剣の軌跡の更新"); m_playerWeaponTrail.Update(deltaSeconds); }
+	{ PROFILE_CPU("火花の更新"); m_hitEffect.Update(deltaSeconds); }
 	if (battleFinishing)
 	{
 		// 決着の後は戦闘判定を動かさない(倒れた後に当たらないように)。
@@ -1951,6 +1953,7 @@ void GameScene::update(uint64_t deltatime)
 	}
 	else if (!m_enemies.empty())
     {
+		PROFILE_CPU("戦闘判定");
         const Vector3 enemyPosition = m_enemies.front()->getSRT().pos;
 		Vector3 swordBase{};
 		Vector3 swordTip{};
@@ -4408,12 +4411,12 @@ void GameScene::draw(uint64_t deltatime)
 	// ライトから見た深度を作ってから、通常のカメラで描き直す2パス構成。
 	// 影パス用のシェーダーはライトのビュー射影行列を専用の定数バッファ(b7)から
 	// 直接読むため、カメラのビュー・射影行列は触らずに済んでいる。
-	RenderShadowMap();
+	{ PROFILE_SCOPE("影"); RenderShadowMap(); }
 
 	m_camera.Draw();
 	// 空。飛来の場面と同じ夕焼けにする(闘技場の壁の上に見える)。
 	// 以前は画面を消す色の青がそのまま見えていて、夕焼けの直後に空の色が変わってしまった。
-	m_flightBackdrop.DrawSky(m_camera.GetPosition());
+	{ PROFILE_SCOPE("空"); m_flightBackdrop.DrawSky(m_camera.GetPosition()); }
 
 	// 3軸カラー
 	Color axiscol[3] = {
@@ -4445,18 +4448,19 @@ void GameScene::draw(uint64_t deltatime)
 	}
 
 	// 闘技場の外の地面。床より十分下に置いてあり、闘技場の内側では床に隠れる。
-	m_outskirts.Draw();
+	{ PROFILE_SCOPE("外の地面"); m_outskirts.Draw(); }
 
 	// 闘技場に石の床と外周ブロックを描画する。
 	// 実際の衝突平面は後で描画し、ここでは見た目だけの外殻として
 	// m_wallsと同じ変換を使う。
 	// 床はマス目付き(ArenaFloor)。大きさと高さは初期化時に決めている。
-	m_arenaFloor.Draw();
+	{ PROFILE_SCOPE("床"); m_arenaFloor.Draw(); }
 
 	Renderer::DisableCulling(false);
 	if (m_arenaStoneWall.IsReady())
 	{
 		// 胸壁の付いた石の城壁(Poly Haven「Modular Fort 01」のモデルを16枚並べたもの)。
+		PROFILE_SCOPE("城壁");
 		m_arenaStoneWall.Draw();
 	}
 	else
@@ -4477,6 +4481,7 @@ void GameScene::draw(uint64_t deltatime)
 
 	// モチEΝを描画
 	{
+		PROFILE_SCOPE("プレイヤーの描画");
 	// プレイヤモチEΝの姿勢惁Eｱを取征E
 		SRT srt = m_player->getRenderSRT();
 		Matrix4x4 worldmtx{};
@@ -4491,6 +4496,7 @@ void GameScene::draw(uint64_t deltatime)
 
 	// 敵を描画
 	for (auto& e : m_enemies) {
+		PROFILE_SCOPE("敵の描画");
 		SRT srt = e->getRenderSRT();
 		Matrix4x4 worldmtx{};
 		worldmtx = srt.GetMatrix();
@@ -4514,27 +4520,27 @@ void GameScene::draw(uint64_t deltatime)
 	}
 
 	// キャラクターのブラー。ここより後に描く剣の軌跡・火花・UIはぼけない。
-	RenderCharacterMotionBlur();
+	{ PROFILE_SCOPE("モーションブラー"); RenderCharacterMotionBlur(); }
 
 	// ここから火球までのエフェクトは、光の分を別の画像へも書き出し、最後にぼかして画面へ足す。
-	EffectGlow::Get().BeginEffects();
+	{ PROFILE_SCOPE("光のにじみ(準備)"); EffectGlow::Get().BeginEffects(); }
 	// 剣の軌跡は半透明なので、キャラクターを描いた後に重ねる。
 	// 色は金色寄りにする。以前の白に近い色(1.0, 0.94, 0.72)は、床を明るい灰色のマス目にしてから
 	// 床に溶けてほとんど見えなくなった(2026-10-26に画面で確認)。
-	m_playerWeaponTrail.Draw(Color(1.0f, 0.78f, 0.30f, 1.0f));
+	{ PROFILE_SCOPE("剣の軌跡"); m_playerWeaponTrail.Draw(Color(1.0f, 0.78f, 0.30f, 1.0f)); }
 	// 命中の火花と閃光。カメラへ正対させるためビュー行列を渡す。
 	// 色は火花側が寿命に応じて白熱→橙→赤と変えるので、ここでは指定しない。
-	m_hitEffect.Draw(m_camera.GetViewMatrix());
+	{ PROFILE_SCOPE("火花・閃光"); m_hitEffect.Draw(m_camera.GetViewMatrix()); }
 	// 敵の攻撃の通り道。剣の軌跡(金色)と見分けられ、明るい灰色の床にも溶けない赤寄りの色にする
 	// (白っぽい色は、剣の軌跡で床に溶けて見えなかったことがある)。
 	const Color enemyTrailColor(0.95f, 0.30f, 0.18f, 0.65f);
-	m_enemyTailTrail.Draw(enemyTrailColor);
-	m_enemyHeadTrail.Draw(enemyTrailColor);
+	{ PROFILE_SCOPE("敵の軌跡(尾)"); m_enemyTailTrail.Draw(enemyTrailColor); }
+	{ PROFILE_SCOPE("敵の軌跡(頭)"); m_enemyHeadTrail.Draw(enemyTrailColor); }
 	// 土煙・地面の衝撃の輪・咆哮の衝撃波。半透明なので、加算合成の炎より先に描く。
-	m_enemyMotionFx.Draw(m_camera.GetViewMatrix());
+	{ PROFILE_SCOPE("土煙・衝撃波"); m_enemyMotionFx.Draw(m_camera.GetViewMatrix()); }
 	// 敵の火球と、吐く前に口に溜まる火。火花と同じく加算合成で、キャラクターの後に重ねる。
-	m_enemyFireball.Draw(m_camera.GetViewMatrix());
-	EffectGlow::Get().EndEffects();
+	{ PROFILE_SCOPE("火球"); m_enemyFireball.Draw(m_camera.GetViewMatrix()); }
+	{ PROFILE_SCOPE("光のにじみ(合成)"); EffectGlow::Get().EndEffects(); }
 	// タイムラインエディターを開いている間は、エディターの3D表示(剣先の通り道・剣の箱)だけを出す。
 	DrawTimelineEditor3D();
 	if (m_drawAttackCollisionDebug && !m_enemyIntroActive && !m_timelineEditor.IsOpen())
@@ -4664,7 +4670,7 @@ void GameScene::draw(uint64_t deltatime)
 		m_timelineEditor.Draw(m_timelineAnalysis, m_timelineBladeHitsEnemy);
 		return;
 	}
-	DrawGameplayHud();
+	{ PROFILE_SCOPE("HUD"); DrawGameplayHud(); }
 	DrawEnemyIntroOverlay();
 	DrawBattleFinishOverlay();
 	DrawPauseOverlay();

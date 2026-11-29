@@ -1,4 +1,5 @@
 #include	<cstdint>
+#include	<algorithm>
 #include    <string>
 #include	<fstream>
 #include	<cwchar>
@@ -15,6 +16,7 @@
 #include    "system/GameFlow.h"
 #include    "system/SoundManager.h"
 #include    "system/StartupLog.h"
+#include    "system/FrameProfiler.h"
 
 namespace
 {
@@ -98,6 +100,22 @@ bool ResolveDebugVisible()
 		return true;
 	return LoadSetting("devmode") == "1";
 }
+
+// フレームの上限(既定120)。
+uint64_t ResolveFpsLimit()
+{
+	const std::string value = LoadSetting("fps_limit");
+	if (value.empty())
+		return 120;
+	try
+	{
+		return static_cast<uint64_t>((std::max)(0, std::stoi(value)));
+	}
+	catch (...)
+	{
+		return 120;
+	}
+}
 }
 
 void gameinit()
@@ -115,6 +133,14 @@ void gameinit()
 
 	// デバッグUIの初期化
 	DebugUI::Init(Renderer::GetDevice(), Renderer::GetDeviceContext());
+	// 処理時間の計測。perf_log=ファイル名 で1秒ごとのまとめとカクついたフレームの内訳を書く。
+	{
+		const std::string hitch = LoadSetting("perf_hitch_ms");
+		const std::string exitSeconds = LoadSetting("perf_exit_seconds");
+		FrameProfiler::Get().Init(Renderer::GetDevice(), Renderer::GetDeviceContext(),
+			LoadSetting("perf_log"), hitch.empty() ? 25.0f : std::stof(hitch),
+			exitSeconds.empty() ? 0.0f : std::stof(exitSeconds));
+	}
 	SoundManager::Init();
 	LogStartup("DebugUI/Sound init done");
 
@@ -195,10 +221,16 @@ void gamedraw(uint64_t deltatime)
 {
 	// レンダリング前処理
 	Renderer::Begin();
-	DebugUI::BeginFrame();
+	{
+		PROFILE_CPU("ImGui開始");
+		DebugUI::BeginFrame();
+	}
 
 	// シーンマネージャの描画
-	SceneManager::Draw(deltatime);
+	{
+		PROFILE_SCOPE("描画");
+		SceneManager::Draw(deltatime);
+	}
 	static bool firstFrameLogged = false;
 	if (!firstFrameLogged)
 	{
@@ -207,10 +239,18 @@ void gamedraw(uint64_t deltatime)
 	}
 
 	// デバッグUIの描画
-	DebugUI::Render();
+	{
+		PROFILE_SCOPE("ImGui描画");
+		DebugUI::Render();
+	}
 
 	// レンダリング後処理
-	Renderer::End();
+	FrameProfiler::Get().EndGpuFrame();
+	{
+		PROFILE_CPU("Present待ち");
+		Renderer::End();
+		FrameProfiler::Get().OnPresented(Renderer::GetSwapChain());
+	}
 }
 
 void gamedispose() 
@@ -223,6 +263,7 @@ void gamedispose()
 	SoundManager::Shutdown();
 
 	// レンダラの終了処理
+	FrameProfiler::Get().Shutdown();
 	Renderer::Dispose();
 
 }
@@ -231,17 +272,30 @@ void gameloop()
 {
 	uint64_t delta_time = 0;
 
-	// フレームの待ち時間を計算する
-	static FPS fpsrate(65);
+	// フレームの上限。以前は65(垂直同期で60に揃っていた)。
+	// dev_settings.ini の fps_limit で変えられる(0で上限なし)。垂直同期を使う(vsync=1)なら画面の更新に揃う。
+	static FPS fpsrate(ResolveFpsLimit());
+
+	// 表示待ちの絵が溜まらないよう、次の絵を描いてよくなるまで待つ(フリップ方式のとき)。
+	// 入力を読むのはこの後なので、操作してから画面に出るまでが短くなる。
+	Renderer::WaitForNextFrame();
 
 	// 前回実行されてからの経過時間を計算する
 	delta_time = fpsrate.BeginFrame();
+	FrameProfiler::Get().BeginFrame();
 
 	// 更新処理、描画処理を呼び出す
-	gameupdate(delta_time);
+	{
+		PROFILE_CPU("更新");
+		gameupdate(delta_time);
+	}
 	gamedraw(delta_time);
 
 	// 規定時間までWAIT
-	fpsrate.EndFrame();
+	{
+		PROFILE_CPU("FPS上限の待ち");
+		fpsrate.EndFrame();
+	}
+	FrameProfiler::Get().EndFrame();
 
 }
