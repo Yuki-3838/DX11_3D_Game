@@ -6050,31 +6050,88 @@ void GameScene::init()
 void GameScene::LoadPlayerAssetsOnWorker()
 {
 	const CharacterModelProfile& playerProfile = GetPlayerModelProfile();
-	// 影生成パス用の深度専用シェーダー。
-	// 本描画とは別に、ライトから見た深度だけを書き込むために使う。
-	m_shadowDepthShader.Create(
-		"shader/shadowDepthVS.hlsl",
-		"shader/shadowDepthPS.hlsl");
-	m_shadowDepthSkinShader.Create(
-		"shader/shadowDepthSkinVS.hlsl",
-		"shader/shadowDepthPS.hlsl");
-	// デバイスしか使わないので、ここ(裏のスレッド)で作ってよい。
-	m_motionBlur.Init();
-	m_motionBlurEnabled = GetDevSetting("motion_blur", "1") != "0";
+	// クリップはモデルごとの表(CharacterModelProfile)から引く。iniのキーで差し替えられる。
+	const auto locomotionClip = [&playerProfile](LocomotionClipSlot slot) {
+		return playerProfile.locomotionClips[static_cast<size_t>(slot)];
+	};
+
+	// 読むクリップ(ファイルと名前)を先に決めておく。読むかどうかの条件は、下で使うときと同じものをここで1回だけ見る。
+	std::vector<std::pair<std::string, std::string>> clipLoads;
+	clipLoads.emplace_back(locomotionClip(LocomotionClipSlot::WalkForward), "walk");
+	clipLoads.emplace_back(locomotionClip(LocomotionClipSlot::RunForward), "run");
+	// 待機モーション。idleクリップは何種類かあるので、これもiniで差し替えられるようにする。
+	clipLoads.emplace_back(GetDevSetting("idle", playerProfile.idleClip), "idle");
+	for (int index = 0; index < 3; ++index)
 	{
-		const std::string blurStrength = GetDevSetting("motion_blur_strength", "");
-		if (!blurStrength.empty())
-			m_motionBlur.SetStrength(std::stof(blurStrength));
+		clipLoads.emplace_back(Combat::PlayerComboStepOf(false, index + 1).clipFile, "weak_attack_" + std::to_string(index + 1));
+		clipLoads.emplace_back(Combat::PlayerComboStepOf(true, index + 1).clipFile, "heavy_attack_" + std::to_string(index + 1));
 	}
-	m_motionBlur.SetDebugViewEnabled(GetDevSetting("motion_blur_debug", "0") == "1");
-	// エフェクトの光のにじみ。消すと光る板だけになる(見比べ用)。
-	EffectGlow::Get().Init();
-	EffectGlow::Get().SetEnabled(GetDevSetting("effect_glow", "1") != "0");
+	// 移動のブレンドツリーの8本(左右が逆に見える場合は dev_settings.ini で差し替えられる。キーは LocomotionClipKey)。
+	// 無いクリップ(ファイル名が空)は読まない。同じ歩調の前向きクリップで代用される。
+	std::array<bool, static_cast<size_t>(LocomotionClipSlot::Count)> hasBlendClip{};
+	for (size_t index = 0; index < hasBlendClip.size(); ++index)
 	{
-		const std::string glowIntensity = GetDevSetting("effect_glow_intensity", "");
-		if (!glowIntensity.empty())
-			EffectGlow::Get().SetIntensity(std::stof(glowIntensity));
+		const auto slot = static_cast<LocomotionClipSlot>(index);
+		const std::string file = GetDevSetting(LocomotionClipKey(slot), locomotionClip(slot));
+		hasBlendClip[index] = !file.empty();
+		if (hasBlendClip[index])
+			clipLoads.emplace_back(file, std::string("blend_") + LocomotionClipKey(slot));
 	}
+	// 被弾ののけぞり。手持ちのクリップにある「impact」を使う(新規アセットは追加しない)。
+	const std::string impactFile = GetDevSetting("impact", playerProfile.impactClip);
+	if (!impactFile.empty())
+		clipLoads.emplace_back(impactFile, "impact");
+	// ダッシュ攻撃(走りながら弱攻撃)。モンハンの片手剣の突進斬りの役。
+	clipLoads.emplace_back(Combat::PlayerDashAttackStep().clipFile, "dash_attack");
+	// 力尽きるモーション(決着の演出)。dev_settings.ini の death で差し替えて見比べられる。
+	// 騎士には力尽きるクリップが無いので、そのときは設定しない(立ったまま決着の演出になる)。
+	const std::string deathFile = GetDevSetting("death", playerProfile.deathClip);
+	if (!deathFile.empty())
+		clipLoads.emplace_back(deathFile, "death");
+	// 回避の前転。クリップが無い(読めない)ときはプログラムで組んだ前転になる。
+	// dev_settings.ini の dodge で差し替えて見比べられる(dodge=none でプログラムの前転)。
+	const std::string dodgeFile = GetDevSetting("dodge", playerProfile.dodgeClip);
+	const bool hasDodgeClip = !dodgeFile.empty() && dodgeFile != "none" && std::filesystem::exists(dodgeFile);
+	if (hasDodgeClip)
+		clipLoads.emplace_back(dodgeFile, "dodge");
+
+	// シェーダー・クリップ・騎士のモデルは互いに使わないので、3本に分けて同時に読む。
+	// 保存ファイル(cache/)の無い初回(別のPCで最初に起動したときなど)は、順に読むとDebug版で約7秒かかっていた
+	// (シェーダー約1.7秒・モデル約3.7秒・クリップ17本約1.7秒)。
+	// - クリップは CAnimationData が1つずつ自分の Assimp::Importer で読むので、モデルの読み込み(AssimpPerse の共有の
+	//   作業領域を LoadMutex で守っている)と同時に動いてよい(敵の先読み EnemyPreload も同じ形で読んでいる)。
+	// - m_playerAnimationData はクリップのスレッドだけが触り、受け取るまで(get)ほかからは触らない。
+	// - シェーダーと光のにじみ・モーションブラーの準備はデバイスしか使わない(ShaderBlobCache は中で排他している)。
+	std::future<void> clipsLoaded = std::async(std::launch::async, [this, &clipLoads]() {
+		for (const auto& [file, name] : clipLoads)
+			m_playerAnimationData.LoadAnimation(file, name);
+	});
+	std::future<void> shadersLoaded = std::async(std::launch::async, [this]() {
+		// 影生成パス用の深度専用シェーダー。
+		// 本描画とは別に、ライトから見た深度だけを書き込むために使う。
+		m_shadowDepthShader.Create(
+			"shader/shadowDepthVS.hlsl",
+			"shader/shadowDepthPS.hlsl");
+		m_shadowDepthSkinShader.Create(
+			"shader/shadowDepthSkinVS.hlsl",
+			"shader/shadowDepthPS.hlsl");
+		m_motionBlur.Init();
+		m_motionBlurEnabled = GetDevSetting("motion_blur", "1") != "0";
+		{
+			const std::string blurStrength = GetDevSetting("motion_blur_strength", "");
+			if (!blurStrength.empty())
+				m_motionBlur.SetStrength(std::stof(blurStrength));
+		}
+		m_motionBlur.SetDebugViewEnabled(GetDevSetting("motion_blur_debug", "0") == "1");
+		// エフェクトの光のにじみ。消すと光る板だけになる(見比べ用)。
+		EffectGlow::Get().Init();
+		EffectGlow::Get().SetEnabled(GetDevSetting("effect_glow", "1") != "0");
+		{
+			const std::string glowIntensity = GetDevSetting("effect_glow_intensity", "");
+			if (!glowIntensity.empty())
+				EffectGlow::Get().SetIntensity(std::stof(glowIntensity));
+		}
+	});
 
 	m_playerAnimationMesh = std::make_unique<CAnimationMesh>();
 	m_playerAnimationMesh->LoadWithoutRenderResources(g_loadmodel[0].filename, g_loadmodel[0].texdirectoryname);
@@ -6086,14 +6143,9 @@ void GameScene::LoadPlayerAssetsOnWorker()
 	m_playerAnimator.Initialize(*m_playerAnimationMesh, playerProfile);
 	// 部位ごとの受ける形(頭・胴・腕・脚)を作る骨を、モデルの表から選んでおく。
 	ResolvePlayerJointBones();
-	// クリップはモデルごとの表(CharacterModelProfile)から引く。iniのキーで差し替えられる。
-	const auto locomotionClip = [&playerProfile](LocomotionClipSlot slot) {
-		return playerProfile.locomotionClips[static_cast<size_t>(slot)];
-	};
-	m_playerAnimationData.LoadAnimation(locomotionClip(LocomotionClipSlot::WalkForward), "walk");
-	m_playerAnimationData.LoadAnimation(locomotionClip(LocomotionClipSlot::RunForward), "run");
-	// 待機モーション。idleクリップは何種類かあるので、これもiniで差し替えられるようにする。
-	m_playerAnimationData.LoadAnimation(GetDevSetting("idle", playerProfile.idleClip), "idle");
+
+	// ここから下はクリップを使うので、読み終わるのを待つ。
+	clipsLoaded.get();
 	m_playerWalkAnimation = m_playerAnimationData.GetAnimation("walk", 0);
 	aiAnimation* playerRunAnimation = m_playerAnimationData.GetAnimation("run", 0);
 	std::array<aiAnimation*, 3> weakAttackAnimations{};
@@ -6102,8 +6154,6 @@ void GameScene::LoadPlayerAssetsOnWorker()
 	{
 		const std::string weakName = "weak_attack_" + std::to_string(index + 1);
 		const std::string heavyName = "heavy_attack_" + std::to_string(index + 1);
-		m_playerAnimationData.LoadAnimation(Combat::PlayerComboStepOf(false, index + 1).clipFile, weakName);
-		m_playerAnimationData.LoadAnimation(Combat::PlayerComboStepOf(true, index + 1).clipFile, heavyName);
 		weakAttackAnimations[index] = m_playerAnimationData.GetAnimation(weakName.c_str(), 0);
 		heavyAttackAnimations[index] = m_playerAnimationData.GetAnimation(heavyName.c_str(), 0);
 	}
@@ -6112,20 +6162,16 @@ void GameScene::LoadPlayerAssetsOnWorker()
 
 	// 移動のブレンドツリー。前後左右 × 歩き/走り の8本を速度で混ぜる。
 	// どのクリップをどの方向へ使うかはモデルごとの表(CharacterModelProfile::locomotionClips)。
-	// 左右が逆に見える場合は dev_settings.ini で差し替えられる(ビルド不要。キーは LocomotionClipKey)。
 	{
 		// 並び順は CCharacterAnimator の [方向(前,右,後,左) x 2 + 歩調(歩き,走り)] に合わせる。
 		std::array<aiAnimation*, 8> blendClips{};
 		static_assert(std::tuple_size_v<decltype(blendClips)> == static_cast<size_t>(LocomotionClipSlot::Count));
 		for (size_t index = 0; index < blendClips.size(); ++index)
 		{
-			const auto slot = static_cast<LocomotionClipSlot>(index);
-			const std::string defaultFile = locomotionClip(slot);
-			const std::string file = GetDevSetting(LocomotionClipKey(slot), defaultFile);
-			if (file.empty())
+			if (!hasBlendClip[index])
 				continue; // 無いクリップは同じ歩調の前向きクリップで代用される
+			const auto slot = static_cast<LocomotionClipSlot>(index);
 			const std::string name = std::string("blend_") + LocomotionClipKey(slot);
-			m_playerAnimationData.LoadAnimation(file, name);
 			blendClips[index] = m_playerAnimationData.GetAnimation(name.c_str(), 0);
 		}
 		m_playerAnimator.SetLocomotionBlendSpace(
@@ -6137,45 +6183,19 @@ void GameScene::LoadPlayerAssetsOnWorker()
 	}
 	m_playerAnimator.SetIdleAnimation(playerIdleAnimation);
 	m_playerAnimator.SetAttackAnimations(weakAttackAnimations, heavyAttackAnimations);
-	// 被弾ののけぞり。手持ちのクリップにある「impact」を使う(新規アセットは追加しない)。
-	{
-		const std::string impactFile = GetDevSetting("impact", playerProfile.impactClip);
-		if (!impactFile.empty())
-		{
-			m_playerAnimationData.LoadAnimation(impactFile, "impact");
-			m_playerAnimator.SetImpactAnimation(m_playerAnimationData.GetAnimation("impact", 0));
-		}
-	}
-	// ダッシュ攻撃(走りながら弱攻撃)。モンハンの片手剣の突進斬りの役。
-	m_playerAnimationData.LoadAnimation(Combat::PlayerDashAttackStep().clipFile, "dash_attack");
+	if (!impactFile.empty())
+		m_playerAnimator.SetImpactAnimation(m_playerAnimationData.GetAnimation("impact", 0));
 	m_playerAnimator.SetDashAttackAnimation(m_playerAnimationData.GetAnimation("dash_attack", 0));
-	// 力尽きるモーション(決着の演出)。dev_settings.ini の death で差し替えて見比べられる。
-	// 騎士には力尽きるクリップが無いので、そのときは設定しない(立ったまま決着の演出になる)。
+	if (!deathFile.empty())
 	{
-		const std::string deathFile = GetDevSetting("death", playerProfile.deathClip);
-		if (!deathFile.empty())
-		{
-			m_playerAnimationData.LoadAnimation(deathFile, "death");
-			m_playerAnimator.SetDeathAnimation(m_playerAnimationData.GetAnimation("death", 0));
-			m_playerAnimator.SetDeathRootMotionScale(playerProfile.deathRootMotion ? 1.0f : 0.0f);
-		}
-		else
-		{
-			m_playerAnimator.SetDeathAnimation(nullptr);
-		}
+		m_playerAnimator.SetDeathAnimation(m_playerAnimationData.GetAnimation("death", 0));
+		m_playerAnimator.SetDeathRootMotionScale(playerProfile.deathRootMotion ? 1.0f : 0.0f);
 	}
-	// 回避の前転。クリップが無い(読めない)ときはプログラムで組んだ前転になる。
-	// dev_settings.ini の dodge で差し替えて見比べられる(dodge=none でプログラムの前転)。
+	else
 	{
-		const std::string dodgeFile = GetDevSetting("dodge", playerProfile.dodgeClip);
-		aiAnimation* dodgeAnimation = nullptr;
-		if (!dodgeFile.empty() && dodgeFile != "none" && std::filesystem::exists(dodgeFile))
-		{
-			m_playerAnimationData.LoadAnimation(dodgeFile, "dodge");
-			dodgeAnimation = m_playerAnimationData.GetAnimation("dodge", 0);
-		}
-		m_playerAnimator.SetDodgeAnimation(dodgeAnimation);
+		m_playerAnimator.SetDeathAnimation(nullptr);
 	}
+	m_playerAnimator.SetDodgeAnimation(hasDodgeClip ? m_playerAnimationData.GetAnimation("dodge", 0) : nullptr);
 
 	// 攻撃中の腰の回転の取り込み方(調整用)。0=取り込まない / 1=バインド姿勢からの変化 / 2=クリップのまま
 	m_playerAnimator.SetAttackHipsRotationMode(std::stoi(GetDevSetting(
@@ -6186,6 +6206,7 @@ void GameScene::LoadPlayerAssetsOnWorker()
 		std::cout << "[Player] walk animation not loaded" << std::endl;
 	if (playerRunAnimation == nullptr)
 		std::cout << "[Player] run animation not loaded" << std::endl;
+	shadersLoaded.get();
 	// 飛来の場面の裏で読むときは、ここで読み込みが終わる(ローディングの長さを見るため)。
 	LogStartup("game: worker assets loaded");
 }

@@ -182,7 +182,10 @@
     <ClCompile Include="..\system\OneVsOneCombat.cpp" />
     <ClCompile Include="..\system\AttackTimelineEditor.cpp" />
     <ClCompile Include="..\system\SphereDrawer.cpp" />
-    <ClCompile Include="..\system\stb.cpp" />
+    <ClCompile Include="..\system\stb.cpp">
+      <Optimization Condition="'$(Configuration)'=='Debug'">MaxSpeed</Optimization>
+      <BasicRuntimeChecks Condition="'$(Configuration)'=='Debug'">Default</BasicRuntimeChecks>
+    </ClCompile>
     <ClCompile Include="..\system\stbperlin.cpp" />
     <ClCompile Include="..\system\TriangleDrawer.cpp" />
     <ClCompile Include="..\system\utility.cpp" />
