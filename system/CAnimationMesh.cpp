@@ -1148,14 +1148,20 @@ void CAnimationMesh::ApplyBlendedRotationPose(
 	std::unordered_map<std::string, SRTQ> blendedPose;
 	blendedPose.reserve(std::max(fromPose.size(), toPose.size()));
 
-	// to側にあるボーンを基準にし、位置・スケールは補間せずto側を使う。
-	// 敵のワールド移動や接地はSRT側が管理するため、ここで位置を混ぜない。
+	// to側にあるボーンを基準にする。スケールは補間せずto側を使う。
+	// ボーンの位置(親から見た位置)も回転と同じ割合で混ぜる。敵のワールド移動はSRT側が管理するが、
+	// 腰の高さ・前後の位置はクリップのボーンの位置に入っている。以前は位置をto側にしていたため、
+	// 腰の高さが違うクリップへつなぐと、つなぎの最初のフレームで体ごと飛んだ
+	// (下がる走り→周りを歩く で、記録で体と4本の足が1フレームに約4下がった)。
 	for (const auto& [boneName, toSrtq] : toPose)
 	{
 		SRTQ blended = toSrtq;
 		const auto fromIt = fromPose.find(boneName);
 		if (fromIt != fromPose.end())
+		{
 			blended.quat = Quaternion::Slerp(fromIt->second.quat, toSrtq.quat, rate);
+			blended.pos = Vector3::Lerp(fromIt->second.pos, toSrtq.pos, rate);
+		}
 		blendedPose.emplace(boneName, blended);
 	}
 
@@ -1225,13 +1231,35 @@ float CAnimationMesh::GetAnimatedLowestAlong(const Vector3& upAxis) const
 	if (m_vertices.empty())
 		return 0.0f;
 
-	std::array<const BONE*, MAX_BONE> bonesByIndex{};
+	// 欲しいのは「upAxis 方向の高さ」1つだけなので、頂点を行列で丸ごと変形しない。
+	// 行ベクトル規約で p' = (x, y, z, 1) * M のとき、p'・up = x*(1行目・up) + y*(2行目・up) + z*(3行目・up) + (4行目・up)。
+	// 骨ごとにこの4つの係数を先に求めておけば、頂点ごとは掛け算と足し算だけで済む(式は以前と同じ)。
+	// 以前は頂点ごとに Vector3::Transform を最大4回呼んでいて、敵(Wyvern)で毎フレーム約2.5ms(Debug版)かかっていた。
+	struct BoneHeight
+	{
+		float x = 0.0f;
+		float y = 0.0f;
+		float z = 0.0f;
+		float w = 0.0f;
+		bool valid = false;
+	};
+	std::array<BoneHeight, MAX_BONE> boneHeights{};
 	for (const auto& [name, bone] : m_BoneDictionary)
 	{
 		(void)name;
-		if (bone.idx >= 0 && bone.idx < MAX_BONE)
-			bonesByIndex[bone.idx] = &bone;
+		if (bone.idx < 0 || bone.idx >= MAX_BONE)
+			continue;
+		const Matrix4x4& m = bone.Matrix;
+		BoneHeight& h = boneHeights[bone.idx];
+		h.x = m._11 * upAxis.x + m._12 * upAxis.y + m._13 * upAxis.z;
+		h.y = m._21 * upAxis.x + m._22 * upAxis.y + m._23 * upAxis.z;
+		h.z = m._31 * upAxis.x + m._32 * upAxis.y + m._33 * upAxis.z;
+		h.w = m._41 * upAxis.x + m._42 * upAxis.y + m._43 * upAxis.z;
+		h.valid = true;
 	}
+	const float upX = upAxis.x;
+	const float upY = upAxis.y;
+	const float upZ = upAxis.z;
 
 	float lowestHeight = (std::numeric_limits<float>::max)();
 	bool hasVertex = false;
@@ -1245,7 +1273,10 @@ float CAnimationMesh::GetAnimatedLowestAlong(const Vector3& upAxis) const
 		if (vertexIndex < m_groundingIgnoredVertices.size() && m_groundingIgnoredVertices[vertexIndex])
 			continue;
 		const VERTEX_3D& vertex = m_vertices[vertexIndex];
-		Vector3 skinned{};
+		const float px = vertex.Position.x;
+		const float py = vertex.Position.y;
+		const float pz = vertex.Position.z;
+		float height = 0.0f;
 		float weightSum = 0.0f;
 		for (int slot = 0; slot < 4; ++slot)
 		{
@@ -1254,26 +1285,26 @@ float CAnimationMesh::GetAnimatedLowestAlong(const Vector3& upAxis) const
 			if (boneIndex < 0 || boneIndex >= MAX_BONE || weight <= 0.0f)
 				continue;
 
-			const BONE* bone = bonesByIndex[boneIndex];
-			if (bone == nullptr)
+			const BoneHeight& h = boneHeights[boneIndex];
+			if (!h.valid)
 				continue;
 
-			skinned += Vector3::Transform(vertex.Position, bone->Matrix) * weight;
+			height += (px * h.x + py * h.y + pz * h.z + h.w) * weight;
 			weightSum += weight;
 		}
 
+		const float restHeight = px * upX + py * upY + pz * upZ;
 		if (weightSum > 0.0001f)
 		{
 			// GPU側と同じく、4ウェイトへ収まらなかった残りは恒等変換で補う。
 			if (weightSum < 1.0f)
-				skinned += vertex.Position * (1.0f - weightSum);
+				height += restHeight * (1.0f - weightSum);
 		}
 		else
 		{
-			skinned = vertex.Position;
+			height = restHeight;
 		}
 
-		const float height = skinned.Dot(upAxis);
 		if (height < lowestHeight)
 		{
 			lowestHeight = height;

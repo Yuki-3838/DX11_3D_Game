@@ -108,6 +108,7 @@
     <ClInclude Include="..\system\ModelCache.h" />
     <ClInclude Include="..\system\StartupLog.h" />
     <ClInclude Include="..\system\ShaderBlobCache.h" />
+    <ClInclude Include="..\system\FrameProfiler.h" />
     <ClInclude Include="..\system\GameInput.h" />
     <ClInclude Include="..\system\SphereDrawer.h" />
     <ClInclude Include="..\system\stb_image.h" />
@@ -181,7 +182,10 @@
     <ClCompile Include="..\system\OneVsOneCombat.cpp" />
     <ClCompile Include="..\system\AttackTimelineEditor.cpp" />
     <ClCompile Include="..\system\SphereDrawer.cpp" />
-    <ClCompile Include="..\system\stb.cpp" />
+    <ClCompile Include="..\system\stb.cpp">
+      <Optimization Condition="'$(Configuration)'=='Debug'">MaxSpeed</Optimization>
+      <BasicRuntimeChecks Condition="'$(Configuration)'=='Debug'">Default</BasicRuntimeChecks>
+    </ClCompile>
     <ClCompile Include="..\system\stbperlin.cpp" />
     <ClCompile Include="..\system\TriangleDrawer.cpp" />
     <ClCompile Include="..\system\utility.cpp" />

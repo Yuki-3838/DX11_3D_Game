@@ -1,5 +1,6 @@
 #include "DebugUI.h"
 #include "renderer.h"
+#include "FrameProfiler.h"
 #include <fstream>
 
 namespace
@@ -210,6 +211,8 @@ void DebugUI::Render() {
         ImGui::Text("フレームレート: %.1f fps", io.Framerate);
         ImGui::Text("1フレームの時間: %.3f ミリ秒", 1000.0f / io.Framerate);
         ImGui::End();
+        // どの処理に何ミリ秒かかっているか(CPU/GPU)。
+        FrameProfiler::Get().DrawImGui();
 
         for (auto& f : m_debugfunction)
         {

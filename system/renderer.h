@@ -140,6 +140,13 @@ private:
     static ComPtr<ID3D11Device> m_Device;
     static ComPtr<ID3D11DeviceContext> m_DeviceContext;
     static ComPtr<IDXGISwapChain> m_SwapChain;
+    // フリップ方式のとき、次のフレームを描き始めてよくなったら合図が来る(SetMaximumFrameLatency)。
+    static HANDLE m_FrameLatencyWaitable;
+    static bool m_FlipModel;
+    // Present の垂直同期(0で待たない)。
+    static UINT m_SyncInterval;
+    // ティアリング許可(垂直同期を外して窓のまま上限なしに回すため)。
+    static bool m_AllowTearing;
     static ComPtr<ID3D11RenderTargetView> m_RenderTargetView;
     static ComPtr<ID3D11DepthStencilView> m_DepthStencilView;
 
@@ -176,6 +183,9 @@ public:
     static void Dispose();
     static void Begin();
     static void End();
+    // フレームの頭で呼ぶ。表示待ちの絵が溜まりすぎないよう、次の絵を描いてよくなるまで待つ。
+    static void WaitForNextFrame();
+    static bool IsFlipModel() { return m_FlipModel; }
     // 撮影・調整用。いまのバックバッファをPNGで保存する(Presentの前に呼ぶ)。
     // 画面を撮るのではなくゲーム自身が描いた絵を書き出すので、ウィンドウが
     // 他のウィンドウの後ろにあっても撮れる(前面へ出してフォーカスを奪わずに済む)。
@@ -229,8 +239,10 @@ public:
      * @brief ライトから見たビュー射影行列を設定する。
      * @param lightViewProjection 影の生成と参照の両方で使う行列。
      * @param enabled 影を有効にするか。falseなら本描画で影を落とさない。
+     * @param normalOffset キャラクターが影を調べる位置を法線の向きへずらす量(ワールド単位)。
+     *        斜めの面に出る縞(シャドウアクネ)を消すため。シャドウマップ1テクセルの大きさ程度にする。
      */
-    static void SetLightViewProjection(const Matrix4x4& lightViewProjection, bool enabled);
+    static void SetLightViewProjection(const Matrix4x4& lightViewProjection, bool enabled, float normalOffset = 0.0f);
 
     /**
      * @brief キャラクターへ加算する色を設定する(被弾フラッシュなど)。

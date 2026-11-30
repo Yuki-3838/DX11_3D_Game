@@ -1,0 +1,19 @@
+Effect texture sources
+======================
+
+All PNG files in this folder come from:
+
+Particle Pack (80+ sprites) by Kenney (www.kenney.nl)
+Page: https://opengameart.org/content/particle-pack-80-sprites
+(also https://kenney.nl/assets/particle-pack)
+File used: https://opengameart.org/sites/default/files/kenney_particlePack.zip
+License: CC0 1.0 (public domain; commercial use permitted, attribution not required)
+See Kenney_License.txt (copied from the zip).
+
+Files used here (unchanged from the pack):
+circle_05, flare_01, star_08, star_06, scorch_01, circle_02, circle_04,
+slash_01, trace_01, smoke_04, smoke_07, smoke_02, fire_01, flame_01,
+flame_02, flame_04, dirt_01, twirl_01, scorch_02, smoke_10
+
+They are loaded as one texture array by system/EffectBatch.h (EffectTextures::FILES).
+The order there must match the Fx::Tex enum.

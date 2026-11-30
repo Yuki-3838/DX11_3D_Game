@@ -386,7 +386,13 @@ dist/
 
 # Fab で購入した有料アセット(Wyvern)。公開リポジトリには入れない。
 # tools/ue_export_fbx.py で書き出して置く(置き方は docs/実装ログ.md の 2026-11-12 Wyvern の項)。
-assets/model/Wyvern/
+# ただし自前で作った尾回転のモーション(tools/blender_make_wyvern_tail_spin.py で作る、骨だけの FBX)は入れる。
+# フォルダごと除外すると中のファイルを入れ直せないので、中身を除外してから anim/ と尾回転の2つだけ戻す。
+assets/model/Wyvern/*
+!assets/model/Wyvern/anim/
+assets/model/Wyvern/anim/*
+!assets/model/Wyvern/anim/Anim_Wyvern_TailSpin_L.fbx
+!assets/model/Wyvern/anim/Anim_Wyvern_TailSpin_R.fbx
 
 # 購入した有料アセット(騎士)。公開リポジトリには入れない。
 # tools/blender_export_knight.py で .blend から書き出して置く。

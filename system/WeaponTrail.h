@@ -1,15 +1,10 @@
 #pragma once
 
 #include <algorithm>
+#include <cmath>
 #include <vector>
-#include <wrl/client.h>
 
-#include "CIndexBuffer.h"
-#include "CMaterial.h"
-#include "CShader.h"
-#include "CVertexBuffer.h"
-#include "CommonTypes.h"
-#include "renderer.h"
+#include "EffectBatch.h"
 
 /**
  * @class WeaponTrail
@@ -23,6 +18,14 @@
  * `weaponBone`が解決できていればそのまま動く。
  *
  * 敵やほかのキャラクターの武器にも、同じようにインスタンスを1つ持たせれば使える。
+ *
+ * 見た目の作り(以前は頂点色の帯1枚で、速い振りでは角ばった折れ線に見えていた):
+ *  - 記録した点の間を Catmull-Rom 曲線で細かく補い、速い振りでも滑らかな弧にする。
+ *  - 帯を3層重ねる。
+ *      1. 色の付いた本体 … 半分は背景を隠す半透明にして、明るい床の上でも色が沈まないようにする。
+ *      2. 流れる模様   … 煙の画像を帯に沿って流し、帯の中にムラ(気流)を出す。
+ *      3. 刃先の白い線 … 先端側の細い帯を白熱させ、「刃がここを通った」縁をはっきりさせる。
+ *  - 先端の新しい側ほど明るく、古い側と根元側は透明へ消す。
  *
  * 使い方:
  *   Initialize()         … シーンの初期化時に1度
@@ -43,63 +46,8 @@ public:
 		m_lifetime = std::max(lifetimeSeconds, 0.01f);
 		m_nodes.clear();
 		m_nodes.reserve(m_maxNodes);
-
-		// 分割数ぶんの四角形(=2三角形)を張れるだけの頂点・インデックスを先に確保する。
-		// 毎フレームの確保を避けるため、以後はModify()で中身だけ書き換える。
-		const std::size_t vertexCount = m_maxNodes * 2;
-		const std::size_t quadCount = m_maxNodes - 1;
-
-		m_vertices.assign(vertexCount, VERTEX_3D{});
-		for (auto& v : m_vertices)
-		{
-			v.Normal = Vector3(0.0f, 1.0f, 0.0f);
-			v.TexCoord = Vector2(0.0f, 0.0f);
-			v.Diffuse = Color(1.0f, 1.0f, 1.0f, 0.0f);
-		}
-		m_vertexBuffer.Create(m_vertices);
-
-		std::vector<uint32_t> indices;
-		indices.reserve(quadCount * 6);
-		for (std::size_t i = 0; i < quadCount; ++i)
-		{
-			const uint32_t base = static_cast<uint32_t>(i * 2);
-			// 表裏どちらから見ても消えないよう、カリングは描画時に切る。
-			indices.push_back(base + 0);
-			indices.push_back(base + 1);
-			indices.push_back(base + 2);
-			indices.push_back(base + 2);
-			indices.push_back(base + 1);
-			indices.push_back(base + 3);
-		}
-		m_indexBuffer.Create(indices);
-		m_indexCount = static_cast<unsigned int>(indices.size());
-
-		MATERIAL material{};
-		material.Ambient = Color(0.0f, 0.0f, 0.0f, 0.0f);
-		material.Diffuse = Color(1.0f, 1.0f, 1.0f, 1.0f);
-		material.Emission = Color(0.0f, 0.0f, 0.0f, 0.0f);
-		material.Specular = Color(0.0f, 0.0f, 0.0f, 0.0f);
-		material.Shiness = 0.0f;
-		material.TextureEnable = FALSE;
-		m_material.Create(material);
-
-		// 面の向きで明暗が変わると軌跡が途中で暗くなるため、無照明で描く。
-		m_shader.Create(
-			"shader/unlitTextureVS.hlsl",
-			"shader/unlitTexturePS.hlsl");
-
-		// 深度は「比べるが書き込まない」。
-		// 比べないと、体の向こう側を通った軌跡まで体の手前に描かれる(キャラクターに被って見える)。
-		// 書き込むと、半透明の軌跡どうしで後ろ側が消える。
-		// Rendererにはこの組み合わせが無いので、軌跡だけで使う状態をここで作る。
-		D3D11_DEPTH_STENCIL_DESC depthDesc{};
-		depthDesc.DepthEnable = TRUE;
-		depthDesc.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ZERO;
-		depthDesc.DepthFunc = D3D11_COMPARISON_LESS_EQUAL;
-		depthDesc.StencilEnable = FALSE;
-		m_depthTestNoWrite.Reset();
-		Renderer::GetDevice()->CreateDepthStencilState(&depthDesc, m_depthTestNoWrite.GetAddressOf());
-
+		// 区間ごとに SUBDIVISION 分割し、本体2枚+模様1枚+刃先2枚を張る(余裕を見て6枚分)。
+		m_batch.Initialize(m_maxNodes * SUBDIVISION * 6 + 8);
 		m_initialized = true;
 	}
 
@@ -133,6 +81,10 @@ public:
 		// 体の周りを回す振りで腕や胴体の上に帯がかかる。
 		const Vector3 ribbonBase = base + (tip - base) * RIBBON_START_ON_BLADE;
 		m_nodes.push_back({ ribbonBase, tip, 0.0f });
+		m_distance += (m_nodes.size() >= 2)
+			? (m_nodes.back().tip - m_nodes[m_nodes.size() - 2].tip).Length()
+			: 0.0f;
+		m_nodes.back().distance = m_distance;
 	}
 
 	/** 古い軌跡を消す。毎フレーム呼ぶ。 */
@@ -140,6 +92,7 @@ public:
 	{
 		if (deltaSeconds <= 0.0f)
 			return;
+		m_time += deltaSeconds;
 		for (auto& node : m_nodes)
 			node.age += deltaSeconds;
 		m_nodes.erase(
@@ -159,64 +112,96 @@ public:
 		if (!m_initialized || m_nodes.size() < 2)
 			return;
 
-		// 新しいほど濃く、根元ほど薄くする。
-		for (std::size_t i = 0; i < m_nodes.size(); ++i)
+		// 曲線で補った点の列を作る。
+		m_samples.clear();
+		const std::size_t n = m_nodes.size();
+		for (std::size_t i = 0; i + 1 < n; ++i)
 		{
-			const Node& node = m_nodes[i];
-			const float ageRatio = std::clamp(node.age / m_lifetime, 0.0f, 1.0f);
-			// 古さで薄くする。二乗にして、消え際を早くする。
-			const float lifeAlpha = (1.0f - ageRatio) * (1.0f - ageRatio);
-
-			Color tipColor = color;
-			tipColor.w = color.w * lifeAlpha;
-			Color baseColor = color;
-			// 刃の根元側は薄くして、リボンの内側を自然に消す。
-			// リボンを刃の途中から張るようにしたので、根元側を消しすぎると帯が細く見える。
-			baseColor.w = color.w * lifeAlpha * 0.30f;
-
-			m_vertices[i * 2 + 0].Position = node.base;
-			m_vertices[i * 2 + 0].Diffuse = baseColor;
-			m_vertices[i * 2 + 1].Position = node.tip;
-			m_vertices[i * 2 + 1].Diffuse = tipColor;
+			const Node& p0 = m_nodes[i == 0 ? 0 : i - 1];
+			const Node& p1 = m_nodes[i];
+			const Node& p2 = m_nodes[i + 1];
+			const Node& p3 = m_nodes[std::min(i + 2, n - 1)];
+			for (std::size_t s = 0; s < SUBDIVISION; ++s)
+			{
+				const float t = static_cast<float>(s) / static_cast<float>(SUBDIVISION);
+				Sample sample;
+				sample.base = CatmullRom(p0.base, p1.base, p2.base, p3.base, t);
+				sample.tip = CatmullRom(p0.tip, p1.tip, p2.tip, p3.tip, t);
+				sample.age = p1.age + (p2.age - p1.age) * t;
+				sample.distance = p1.distance + (p2.distance - p1.distance) * t;
+				m_samples.push_back(sample);
+			}
 		}
-		// 使わない分は完全に透明かつ最後の点へ潰し、面が残らないようにする。
-		for (std::size_t i = m_nodes.size(); i < m_maxNodes; ++i)
+		m_samples.push_back({ m_nodes.back().base, m_nodes.back().tip, m_nodes.back().age, m_nodes.back().distance });
+
+		m_batch.Begin(Matrix4x4::Identity);
+		const Color white(1.0f, 1.0f, 1.0f, 1.0f);
+		// 刃先の線の色。軌跡の色を白へ寄せる。
+		const Color edgeColor = Fx::Lerp(color, white, 0.80f);
+
+		for (std::size_t i = 0; i + 1 < m_samples.size(); ++i)
 		{
-			m_vertices[i * 2 + 0].Position = m_nodes.back().base;
-			m_vertices[i * 2 + 0].Diffuse = Color(0.0f, 0.0f, 0.0f, 0.0f);
-			m_vertices[i * 2 + 1].Position = m_nodes.back().base;
-			m_vertices[i * 2 + 1].Diffuse = Color(0.0f, 0.0f, 0.0f, 0.0f);
+			const Sample& a = m_samples[i];     // 古い側
+			const Sample& b = m_samples[i + 1]; // 新しい側
+			const float fadeA = LifeFade(a.age);
+			const float fadeB = LifeFade(b.age);
+			if (fadeA <= 0.0f && fadeB <= 0.0f)
+				continue;
+
+			// 帯を根元から先端へ段に分けた位置。
+			const auto along = [](const Sample& s, float k) { return s.base + (s.tip - s.base) * k; };
+			const Vector3 aMid = along(a, 0.70f), bMid = along(b, 0.70f);
+			const Vector3 aEdge = along(a, 0.80f), bEdge = along(b, 0.80f);
+			const Vector3 aLine = along(a, 0.95f), bLine = along(b, 0.95f);
+
+			// 1. 本体。根元は透明で、先端へ向けて濃くなる。
+			//    ほとんど半透明(加算 0.2)にして、色の濃い帯として見せる。
+			//    加算を多くすると明るい砂の床の上で白っぽい薄い板になった(撮影で確認)。
+			const EffectBatch::Style body{ Fx::None, 0.2f, 0.0f, 0.35f };
+			const Color bodyColor(color.x * 0.95f, color.y * 0.72f, color.z * 0.45f, 1.0f);
+			const float bodyAlpha = color.w * 0.75f;
+			m_batch.Quad(a.base, b.base, aMid, bMid,
+				Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0),
+				Fx::WithAlpha(bodyColor, 0.0f), Fx::WithAlpha(bodyColor, 0.0f),
+				Fx::WithAlpha(bodyColor, bodyAlpha * 0.8f * fadeA), Fx::WithAlpha(bodyColor, bodyAlpha * 0.8f * fadeB), body);
+			m_batch.Quad(aMid, bMid, a.tip, b.tip,
+				Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0),
+				Fx::WithAlpha(bodyColor, bodyAlpha * 0.8f * fadeA), Fx::WithAlpha(bodyColor, bodyAlpha * 0.8f * fadeB),
+				Fx::WithAlpha(bodyColor, bodyAlpha * fadeA), Fx::WithAlpha(bodyColor, bodyAlpha * fadeB), body);
+
+			// 2. 流れる模様。帯に沿った距離で画像を貼り、時間で少しずつずらす。
+			//    加算で足すので、模様の濃いところが光の筋として浮かぶ。
+			const float scroll = m_time * 0.8f;
+			const float ua = a.distance * TEXTURE_PER_UNIT - scroll;
+			const float ub = b.distance * TEXTURE_PER_UNIT - scroll;
+			const EffectBatch::Style streaks{ Fx::SmokeWisp, 1.0f, 0.5f };
+			const Color glow = Fx::Lerp(color, white, 0.35f);
+			const float streakAlpha = color.w * 0.9f;
+			m_batch.Quad(a.base, b.base, a.tip, b.tip,
+				Vector2(ua, 0.15f), Vector2(ub, 0.15f), Vector2(ua, 0.85f), Vector2(ub, 0.85f),
+				Fx::WithAlpha(glow, 0.0f), Fx::WithAlpha(glow, 0.0f),
+				Fx::WithAlpha(glow, streakAlpha * fadeA), Fx::WithAlpha(glow, streakAlpha * fadeB), streaks);
+
+			// 3. 刃先の白い線。8割の位置から明るくなり、95%で最も明るく、先端でやや落とす。
+			//    新しい側ほど強く光る。
+			const float edgeA = std::pow(fadeA, 1.5f) * color.w;
+			const float edgeB = std::pow(fadeB, 1.5f) * color.w;
+			// 刃先の線は強くにじませ、光の刃が通った跡に見せる。
+			const EffectBatch::Style edge{ Fx::None, 1.0f, 0.0f, 1.8f };
+			m_batch.Quad(aEdge, bEdge, aLine, bLine,
+				Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0),
+				Fx::WithAlpha(edgeColor, 0.0f), Fx::WithAlpha(edgeColor, 0.0f),
+				Fx::WithAlpha(edgeColor, edgeA), Fx::WithAlpha(edgeColor, edgeB), edge);
+			m_batch.Quad(aLine, bLine, a.tip, b.tip,
+				Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0),
+				Fx::WithAlpha(edgeColor, edgeA), Fx::WithAlpha(edgeColor, edgeB),
+				Fx::WithAlpha(edgeColor, edgeA * 0.6f), Fx::WithAlpha(edgeColor, edgeB * 0.6f), edge);
 		}
-		m_vertexBuffer.Modify(m_vertices);
 
-		m_material.SetDiffuse(Color(1.0f, 1.0f, 1.0f, 1.0f));
-		m_material.Update();
-
-		m_shader.SetGPU();
-		m_material.SetGPU();
-		m_vertexBuffer.SetGPU();
-		m_indexBuffer.SetGPU();
-
-		Matrix4x4 world = Matrix4x4::Identity;
-		Renderer::SetWorldMatrix(&world);
-
-		ID3D11DeviceContext* context = Renderer::GetDeviceContext();
-		context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-
-		// リボンは薄い板なので、裏返っても消えないようカリングを切る。
-		// 深度は比べるが書き込まない(Initialize()の説明を参照)。
-		Renderer::DisableCulling(false);
-		Renderer::SetBlendState(BS_ALPHABLEND);
-		if (m_depthTestNoWrite)
-			context->OMSetDepthStencilState(m_depthTestNoWrite.Get(), 0);
-		else
-			Renderer::SetDepthEnable(false);
-
-		context->DrawIndexed(m_indexCount, 0, 0);
-
-		// 以降の描画へ影響しないよう戻す。
-		Renderer::SetDepthEnable(true);
-		Renderer::DisableCulling(true);
+		// 深度は「比べるが書き込まない」。
+		// 比べないと、体の向こう側を通った軌跡まで体の手前に描かれる(キャラクターに被って見える)。
+		// 帯は描いた順(古い→新しい)で重ねたいので、並べ替えない。
+		m_batch.Flush(true, false);
 	}
 
 private:
@@ -225,20 +210,44 @@ private:
 		Vector3 base{};
 		Vector3 tip{};
 		float age = 0.0f;
+		float distance = 0.0f; ///< 軌跡の始まりから先端が進んだ長さ(模様を貼る位置)
+	};
+	struct Sample
+	{
+		Vector3 base{};
+		Vector3 tip{};
+		float age = 0.0f;
+		float distance = 0.0f;
 	};
 
-	std::vector<Node> m_nodes;
-	std::vector<VERTEX_3D> m_vertices;
-	CVertexBuffer<VERTEX_3D> m_vertexBuffer;
-	CIndexBuffer m_indexBuffer;
-	CMaterial m_material;
-	CShader m_shader;
+	/// 古さによる薄れ方。新しいうちはほぼそのまま、消え際に一気に落とす。
+	float LifeFade(float age) const
+	{
+		const float t = std::clamp(age / m_lifetime, 0.0f, 1.0f);
+		return (1.0f - t) * (1.0f - t);
+	}
+
+	static Vector3 CatmullRom(const Vector3& p0, const Vector3& p1, const Vector3& p2, const Vector3& p3, float t)
+	{
+		const float t2 = t * t;
+		const float t3 = t2 * t;
+		return (p1 * 2.0f + (p2 - p0) * t + (p0 * 2.0f - p1 * 5.0f + p2 * 4.0f - p3) * t2 +
+			(p1 * 3.0f - p0 - p2 * 3.0f + p3) * t3) * 0.5f;
+	}
+
 	// 刃の根元を0・先端を1としたときの、リボンを張り始める位置。
 	static constexpr float RIBBON_START_ON_BLADE = 0.35f;
+	// 記録した点の間をいくつに分けるか。
+	static constexpr std::size_t SUBDIVISION = 4;
+	// 模様の画像を、軌跡の長さ何単位ごとに1回貼るか(の逆数)。
+	static constexpr float TEXTURE_PER_UNIT = 0.035f;
 
-	Microsoft::WRL::ComPtr<ID3D11DepthStencilState> m_depthTestNoWrite;
+	EffectBatch m_batch;
+	std::vector<Node> m_nodes;
+	std::vector<Sample> m_samples;
 	std::size_t m_maxNodes = 24;
 	float m_lifetime = 0.16f;
-	unsigned int m_indexCount = 0;
+	float m_time = 0.0f;
+	float m_distance = 0.0f;
 	bool m_initialized = false;
 };

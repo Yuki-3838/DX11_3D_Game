@@ -143,7 +143,8 @@ public:
 
 	// 平行光源から見た深度を書き込み、キャラクターの形をした影を作る。
 	void RenderShadowMap();
-	Matrix4x4 BuildLightViewProjection() const;
+	// outOrthoSize: 影を掛ける範囲の一辺(ワールド単位)。テクセルの大きさを求めるのに使う。
+	Matrix4x4 BuildLightViewProjection(float* outOrthoSize = nullptr) const;
 	// キャラクターの動きを速度バッファへ描き、今の画面へブラーを掛ける。
 	// 剣の軌跡や火花までぼけないよう、キャラクターを描いた直後に呼ぶ。
 	void RenderCharacterMotionBlur();
@@ -197,6 +198,27 @@ private:
 	aiAnimation* m_enemyTailSpinAnimations[2]{};
 	// 前の更新で尾回転のモーションを当てていたか(抜けるときのつなぎの始まりを差し替えるため)。
 	bool m_enemyTailSpinClipWasActive = false;
+	// 尾回転のモーションを最後に当てていたときの状態(隙まで流しきったか、回っている途中で抜けたかを見分ける)。
+	enemy::MotionState m_enemyTailSpinClipLastState = enemy::MotionState::Approach;
+	// 尾回転のモーションを途中で抜けたつなぎの間か(enemy::setSpinExitYawWeight で描く向きを合わせる)。
+	bool m_enemySpinExitBlend = false;
+	// 描く向きを合わせる割合 = m_enemySpinExitYawScale × (1 − つなぎの進み)。
+	// つなぎの途中で次のつなぎが始まると(咆哮の入りなど)、つなぎ元はその時点の混ざった姿勢になり、
+	// 体の回転はもう一部しか残っていない。そのときの割合を引き継がないと、描く向きだけが回り始めの向きへ戻り、
+	// 体がぐるりと回ってから戻った(記録で6フレームの間に約130°)。
+	float m_enemySpinExitYawScale = 1.0f;
+	float m_enemySpinExitYawWeightLast = 0.0f;
+	// 画面に描いた体の向き(後ろ脚の付け根の左右を結ぶ線の向き、ワールドの水平の角度)。前の更新の値。
+	// 尾回転のクリップは体の向きの回転まで入っていて、回っている途中のクリップの向きは物理の向きと少しずれる
+	// (回る向きを合わせた後の記録で最大約5°。合わせる前は回る向きが逆で、最大約140°ずれていた)。途中で抜けるときは、
+	// 物理の向きを画面に描いていた向きへ合わせてからつなぐ(ずれたまま抜けると、つなぎの間に体がその分回る)。
+	float m_enemyLastHipHeading = 0.0f;
+	bool m_enemyLastHipHeadingValid = false;
+	// 上の角度と物理の向きの差(立ち姿勢のときの値。尾回転の溜めの間に測る)。
+	float m_enemySpinHeadingOffset = 0.0f;
+	bool m_enemySpinHeadingOffsetValid = false;
+	// 尾回転を途中で抜けるときのつなぎの長さ。怯みのつなぎ(0.06秒)のままだと、浮かせた前足が4フレームで床へ落ちた。
+	static constexpr float ENEMY_SPIN_INTERRUPT_BLEND_SECONDS = 0.15f;
 	// 怯み(Damage)・威嚇(Scream2)・瀕死の歩き(crawl)。無いモデルは nullptr。
 	aiAnimation* m_enemyDamageAnimation = nullptr;
 	aiAnimation* m_enemyThreatAnimation = nullptr;
@@ -498,6 +520,10 @@ private:
 	void PushEnemyBodyOutOfWalls();
 	// このフレームで壁から押し戻した量(撮影のログ用)。
 	Vector3 m_enemyWallPush{};
+	// 尾の中ほどから先が壁に触れたとき、体を押す代わりに尾を壁から離す向きへ曲げる量(tailYaw に足すラジアン)。
+	float m_enemyTailWallBend = 0.0f;
+	// このフレームで尾が壁に触れていたか(触れていない間だけ、曲げをゆっくり戻す)。
+	bool m_enemyTailTouchingWall = false;
 	// 敵の骨のワールド座標。モデルが読めていない・骨が無いときは false。
 	bool GetEnemyBoneWorld(const char* bone, Vector3& out) const;
 	// 敵の動きに付ける演出を出す・進める。アニメーションの姿勢を確定した後に毎フレーム呼ぶ

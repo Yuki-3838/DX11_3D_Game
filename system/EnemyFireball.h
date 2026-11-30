@@ -4,13 +4,8 @@
 #include <cmath>
 #include <vector>
 
-#include "CIndexBuffer.h"
-#include "CMaterial.h"
-#include "CShader.h"
-#include "CVertexBuffer.h"
 #include "CombatAttackTable.h"
-#include "CommonTypes.h"
-#include "renderer.h"
+#include "EffectBatch.h"
 
 /**
  * @class EnemyFireball
@@ -24,8 +19,11 @@
  * 狙いは**吐いた瞬間のプレイヤーの足元**で、飛んでいる間は追いかけない。
  * 「敵がプレイヤーを見続ける」のではなく「狙った場所へ撃つ」ので、吐く瞬間に横へずれれば外れる。
  *
- * 見た目はテクスチャを使わず、中心が明るく縁が透明な円盤(扇形の三角形)を重ねて作る。
- * HitEffect と同じく加算合成で描くので、重なったところほど明るく燃えて見える。
+ * 見た目は EffectBatch の炎・煙の画像(Kenney Particle Pack)を回しながら重ねて作る。
+ *  - 火球 … 逆向きに回る2枚の炎+白熱した芯。回転で「渦を巻いて燃えている」ように見せる。
+ *  - 尾   … 通った場所に炎を置き、炎が冷めると黒い煙に変わって昇っていく。
+ *  - 爆発 … 閃光の後、十数個の炎の塊が飛び散り、冷めながら黒煙へ変わってちぎれて消える。
+ *           火の粉が弧を描いて飛び、床は橙に照らされ、焦げ跡が残る。
  *
  * 使い方:
  *   Initialize()                    … シーンの初期化時に1度
@@ -47,42 +45,7 @@ public:
 
 	void Initialize()
 	{
-		m_vertices.assign(MAX_QUADS * 4, VERTEX_3D{});
-		for (auto& v : m_vertices)
-		{
-			v.Normal = Vector3(0.0f, 1.0f, 0.0f);
-			v.TexCoord = Vector2(0.0f, 0.0f);
-			v.Diffuse = Color(1.0f, 1.0f, 1.0f, 0.0f);
-		}
-		m_vertexBuffer.Create(m_vertices);
-
-		std::vector<uint32_t> indices;
-		indices.reserve(MAX_QUADS * 6);
-		for (std::size_t i = 0; i < MAX_QUADS; ++i)
-		{
-			const uint32_t base = static_cast<uint32_t>(i * 4);
-			indices.push_back(base + 0);
-			indices.push_back(base + 1);
-			indices.push_back(base + 2);
-			indices.push_back(base + 2);
-			indices.push_back(base + 1);
-			indices.push_back(base + 3);
-		}
-		m_indexBuffer.Create(indices);
-
-		MATERIAL material{};
-		material.Ambient = Color(0.0f, 0.0f, 0.0f, 0.0f);
-		material.Diffuse = Color(1.0f, 1.0f, 1.0f, 1.0f);
-		material.Emission = Color(0.0f, 0.0f, 0.0f, 0.0f);
-		material.Specular = Color(0.0f, 0.0f, 0.0f, 0.0f);
-		material.Shiness = 0.0f;
-		material.TextureEnable = FALSE;
-		m_material.Create(material);
-
-		// 炎は自分で光っているので、面の向きで暗くならないよう無照明で描く。
-		m_shader.Create(
-			"shader/unlitTextureVS.hlsl",
-			"shader/unlitTexturePS.hlsl");
+		m_batch.Initialize(MAX_QUADS);
 		m_initialized = true;
 	}
 
@@ -91,6 +54,9 @@ public:
 		m_balls.clear();
 		m_puffs.clear();
 		m_blasts.clear();
+		m_blastPuffs.clear();
+		m_sparks.clear();
+		m_scorches.clear();
 		m_mouthCharge = 0.0f;
 	}
 
@@ -142,6 +108,7 @@ public:
 		if (deltaSeconds <= 0.0f)
 			return;
 		m_time += deltaSeconds;
+		m_groundY = groundY;
 
 		for (auto& ball : m_balls)
 		{
@@ -154,9 +121,13 @@ public:
 			{
 				ball.puffTimer -= PUFF_INTERVAL;
 				Puff puff;
-				puff.position = ball.position;
+				puff.position = ball.position + m_random.Direction() * (Combat::Tuning::ENEMY_FIREBALL_RADIUS * 0.4f);
 				// 少しだけ上へ昇らせる。熱い煙は上へ流れる。
-				puff.velocity = Vector3(0.0f, 6.0f, 0.0f);
+				puff.velocity = Vector3(0.0f, 6.0f, 0.0f) + m_random.Direction() * 4.0f;
+				puff.rotation = m_random.Range(0.0f, 6.28f);
+				puff.spin = m_random.Range(-3.0f, 3.0f);
+				puff.tex = Fx::Flame1 + static_cast<int>(m_random.Next01() * 3.0f) % 3;
+				puff.smokeTex = m_random.Next01() < 0.5f ? Fx::SmokeSoft : Fx::SmokePuffy;
 				m_puffs.push_back(puff);
 			}
 
@@ -191,8 +162,19 @@ public:
 			{
 				Blast blast;
 				blast.position = impact.position;
+				blast.rotation = m_random.Range(0.0f, 6.28f);
+				blast.onGround = impact.position.y <= groundY + 0.5f;
 				m_blasts.push_back(blast);
+				SpawnBlastParticles(impact.position, blast.onGround);
 				events.push_back(impact);
+				// 地面で爆発したら焦げ跡を残す。
+				if (blast.onGround)
+				{
+					if (m_scorches.size() >= MAX_SCORCHES)
+						m_scorches.erase(m_scorches.begin());
+					m_scorches.push_back({ Vector3(impact.position.x, groundY, impact.position.z),
+						m_random.Range(0.0f, 6.28f), 0.0f });
+				}
 			}
 		}
 		m_balls.erase(
@@ -204,18 +186,63 @@ public:
 		{
 			puff.age += deltaSeconds;
 			puff.position += puff.velocity * deltaSeconds;
+			puff.rotation += puff.spin * deltaSeconds;
+			// 炎が冷めて煙になったら、浮力で上へ昇る。
+			puff.velocity.y += 14.0f * deltaSeconds;
 		}
 		m_puffs.erase(
 			std::remove_if(m_puffs.begin(), m_puffs.end(),
 				[](const Puff& p) { return p.age >= PUFF_LIFETIME; }),
 			m_puffs.end());
 
+		// 爆発の炎の塊。勢いよく広がってから空気に止められ、冷めながら昇る。
+		for (auto& p : m_blastPuffs)
+		{
+			p.age += deltaSeconds;
+			p.velocity *= std::exp(-BLAST_PUFF_DRAG * deltaSeconds);
+			p.velocity.y += BLAST_PUFF_BUOYANCY * deltaSeconds;
+			p.position += p.velocity * deltaSeconds;
+			p.rotation += p.spin * deltaSeconds;
+		}
+		m_blastPuffs.erase(
+			std::remove_if(m_blastPuffs.begin(), m_blastPuffs.end(),
+				[](const BlastPuff& p) { return p.age >= p.lifetime; }),
+			m_blastPuffs.end());
+
+		// 飛び散る火の粉。重力で弧を描いて落ちる。
+		for (auto& s : m_sparks)
+		{
+			s.age += deltaSeconds;
+			s.velocity *= std::exp(-SPARK_DRAG * deltaSeconds);
+			s.velocity.y -= SPARK_GRAVITY * deltaSeconds;
+			s.position += s.velocity * deltaSeconds;
+			if (s.position.y < groundY + 0.3f && s.velocity.y < 0.0f)
+			{
+				// 床で跳ねて勢いを失う。
+				s.position.y = groundY + 0.3f;
+				s.velocity.y *= -0.3f;
+				s.velocity.x *= 0.5f;
+				s.velocity.z *= 0.5f;
+			}
+		}
+		m_sparks.erase(
+			std::remove_if(m_sparks.begin(), m_sparks.end(),
+				[](const Spark& s) { return s.age >= s.lifetime; }),
+			m_sparks.end());
+
 		for (auto& blast : m_blasts)
 			blast.age += deltaSeconds;
 		m_blasts.erase(
 			std::remove_if(m_blasts.begin(), m_blasts.end(),
-				[](const Blast& b) { return b.age >= BLAST_LIFETIME; }),
+				[](const Blast& b) { return b.age >= BLAST_VISUAL_LIFETIME; }),
 			m_blasts.end());
+
+		for (auto& scorch : m_scorches)
+			scorch.age += deltaSeconds;
+		m_scorches.erase(
+			std::remove_if(m_scorches.begin(), m_scorches.end(),
+				[](const Scorch& s) { return s.age >= SCORCH_LIFETIME; }),
+			m_scorches.end());
 	}
 
 	/** デバッグ表示用。飛んでいる火球の位置。 */
@@ -230,113 +257,246 @@ public:
 	{
 		if (!m_initialized)
 			return;
-		if (m_balls.empty() && m_puffs.empty() && m_blasts.empty() && m_mouthCharge <= 0.0f)
+		if (m_balls.empty() && m_puffs.empty() && m_blasts.empty() && m_scorches.empty() &&
+			m_blastPuffs.empty() && m_sparks.empty() && m_mouthCharge <= 0.0f)
 			return;
 
-		const Vector3 cameraRight(viewMatrix._11, viewMatrix._21, viewMatrix._31);
-		const Vector3 cameraUp(viewMatrix._12, viewMatrix._22, viewMatrix._32);
+		const Color hot(1.0f, 0.90f, 0.62f, 1.0f);
+		const Color flame(1.0f, 0.42f, 0.06f, 1.0f);
+		const Color ember(0.70f, 0.12f, 0.02f, 1.0f);
+		const Color soot(0.10f, 0.09f, 0.085f, 1.0f);
+		const float R = Combat::Tuning::ENEMY_FIREBALL_RADIUS;
+		const float BR = Combat::Tuning::ENEMY_FIREBALL_EXPLOSION_RADIUS;
 
-		std::size_t quad = 0;
-		const Color hot(1.0f, 0.95f, 0.70f, 1.0f);
-		const Color flame(1.0f, 0.55f, 0.12f, 1.0f);
-		const Color ember(0.75f, 0.14f, 0.03f, 1.0f);
+		// --- 床に寝かせるもの ---(焦げ跡と、炎に照らされた床。体に被らないよう深度を比べる)
+		m_batch.Begin(viewMatrix);
+		for (const Scorch& scorch : m_scorches)
+		{
+			const float t = std::clamp(scorch.age / SCORCH_LIFETIME, 0.0f, 1.0f);
+			const float fadeIn = std::min(1.0f, scorch.age / 0.15f);
+			const float alpha = 0.75f * fadeIn * (1.0f - t * t);
+			const float c = std::cos(scorch.rotation), s = std::sin(scorch.rotation);
+			const float size = BR * 1.1f;
+			const Vector3 ax = Vector3(c, 0.0f, s) * size;
+			const Vector3 az = Vector3(-s, 0.0f, c) * size;
+			const Vector3 center = scorch.position + Vector3(0.0f, 0.35f, 0.0f);
+			m_batch.Flat(center, ax, az, Fx::WithAlpha(soot, alpha), { Fx::Scorch, 0.0f, 0.0f });
+			// 焦げた直後は、焦げ跡がまだ赤く燃えている。まだらに欠けながら消える。
+			const float glow = std::max(0.0f, 1.0f - scorch.age / 2.0f);
+			if (glow > 0.0f)
+			{
+				EffectBatch::Style embers{ Fx::Scorch, 1.0f, 0.3f };
+				embers.glow = 1.2f;
+				embers.erode = 1.0f - glow;
+				embers.phase = scorch.rotation * 10.0f;
+				m_batch.Flat(center + Vector3(0.0f, 0.05f, 0.0f), ax * 0.8f, az * 0.8f,
+					Fx::WithAlpha(ember, glow * 1.0f), embers);
+			}
+		}
+		// 炎に照らされた床。光源を置く代わりに、床へ橙の光を寝かせて「まわりが照らされている」ように見せる。
+		const auto groundLight = [&](const Vector3& source, float radius, float strength)
+		{
+			const float height = source.y - m_groundY;
+			if (strength <= 0.0f || height > radius)
+				return;
+			// 高いほど床に届く光は弱く、広く。
+			const float falloff = 1.0f - std::max(0.0f, height) / radius;
+			const float r = radius * (1.0f + 0.4f * (1.0f - falloff));
+			const Vector3 center(source.x, m_groundY + 0.4f, source.z);
+			m_batch.Flat(center, Vector3(r, 0.0f, 0.0f), Vector3(0.0f, 0.0f, r),
+				Fx::WithAlpha(Color(1.0f, 0.45f, 0.10f, 1.0f), strength * falloff * falloff),
+				{ Fx::Glow, GROUND_LIGHT_ADDITIVE, 0.0f, 0.1f });
+		};
+		for (const Ball& ball : m_balls)
+			groundLight(ball.position, R * 9.0f, 0.45f);
+		for (const Blast& blast : m_blasts)
+		{
+			const float t = std::clamp(blast.age / 0.9f, 0.0f, 1.0f);
+			groundLight(blast.position + Vector3(0.0f, BR * 0.3f, 0.0f), BR * 3.2f, 0.55f * (1.0f - t) * (1.0f - t));
+		}
+		if (m_mouthCharge > 0.0f)
+			groundLight(m_mouthPosition, R * 10.0f, 0.35f * m_mouthCharge);
+		m_batch.Flush(true);
 
-		// 揺らぎ。炎の大きさを少しずつ変えて、燃えている感じを出す(乱数を持ち込まず時間から作る)。
+		// --- 炎・煙 ---(以前と同じく深度を比べない。体の陰で炎が欠けると火球が見えなくなる)
+		m_batch.Begin(viewMatrix);
+
+		// 揺らぎ。炎の大きさを少しずつ変えて、燃えている感じを出す。
 		const auto flicker = [this](float phase)
 		{
 			return 1.0f + 0.12f * std::sin(m_time * 31.0f + phase) +
 				0.07f * std::sin(m_time * 53.0f + phase * 1.7f);
 		};
+		// 炎の描き方。画像を揺らめかせ、強くにじませる。
+		const auto fireStyle = [this](int tex, float heat, float phase, float erode, float additive = FLAME_ADDITIVE)
+		{
+			EffectBatch::Style style{ tex, additive, heat };
+			style.glow = 0.9f;
+			style.distort = 0.07f;
+			style.phase = phase + m_time * 2.5f;
+			style.erode = erode;
+			return style;
+		};
+		// 煙の描き方。光らず、うねりながらちぎれて消える。
+		const auto smokeStyle = [this](int tex, float phase, float erode)
+		{
+			EffectBatch::Style style{ tex, 0.0f, 0.0f };
+			style.glow = 0.0f;
+			style.distort = 0.04f;
+			style.phase = phase + m_time * 0.8f;
+			style.erode = erode;
+			return style;
+		};
 
 		// --- 口に溜まる火(吐く前の合図) ---
-		// 溜まるほど大きく明るくなる。叩き付けも上体を反らすので、これで火球だと見分けられる。
+		// 溜まるほど大きく明るくなり、まわりの空気を吸い込む渦が回る。
 		if (m_mouthCharge > 0.0f)
 		{
 			const float c = m_mouthCharge;
-			const float size = (1.0f + 3.2f * c) * flicker(0.0f);
-			quad = PushDisc(quad, m_mouthPosition, size * 2.4f,
-				WithAlpha(flame, 0.30f * c), cameraRight, cameraUp);
-			quad = PushDisc(quad, m_mouthPosition, size,
-				WithAlpha(hot, 0.85f * c), cameraRight, cameraUp);
+			const float size = (1.0f + 3.4f * c) * flicker(0.0f);
+			EffectBatch::Style swirl{ Fx::Swirl, 1.0f, 0.3f };
+			swirl.glow = 0.8f;
+			m_batch.Sprite(m_mouthPosition, size * 3.2f, -m_time * 6.0f,
+				Fx::WithAlpha(flame, 0.55f * c), swirl);
+			m_batch.Sprite(m_mouthPosition, size * 2.6f, 0.0f,
+				Fx::WithAlpha(flame, 0.45f * c), { Fx::Glow, 1.0f, 0.0f });
+			m_batch.Sprite(m_mouthPosition, size * 1.6f, m_time * 4.0f,
+				Fx::WithAlpha(hot, 0.95f * c), fireStyle(Fx::Fire, 0.6f, 0.0f, 0.0f));
+			m_batch.Sprite(m_mouthPosition, size * 1.2f, 0.0f,
+				Fx::WithAlpha(hot, 0.9f * c * c), { Fx::Flare, 1.0f, 1.0f, 2.0f });
 		}
 
 		// --- 尾を引く炎 ---
-		// 古いものほど大きく広がり、橙から暗い赤へ冷えて消える。
+		// 出た直後は炎、半分を過ぎると黒い煙に入れ替わって昇っていく。どちらもちぎれながら消える。
 		for (const Puff& puff : m_puffs)
 		{
 			const float t = std::clamp(puff.age / PUFF_LIFETIME, 0.0f, 1.0f);
-			const float size = Combat::Tuning::ENEMY_FIREBALL_RADIUS * (0.9f + 1.4f * t);
-			const Color tint = LerpColor(flame, ember, t);
-			quad = PushDisc(quad, puff.position, size,
-				WithAlpha(tint, 0.55f * (1.0f - t) * (1.0f - t)), cameraRight, cameraUp);
+			const float seed = puff.rotation * 7.0f;
+			// 煙(先に積む。遠い順に並べ替えるが、同じ場所では炎が手前に来るように)。
+			{
+				const float smokeT = std::clamp((t - 0.25f) / 0.75f, 0.0f, 1.0f);
+				const float a = 0.55f * std::min(1.0f, smokeT * 4.0f);
+				m_batch.Sprite(puff.position, R * (1.2f + 2.2f * smokeT), puff.rotation * 0.5f,
+					Fx::WithAlpha(Fx::Lerp(Color(0.30f, 0.20f, 0.14f, 1.0f), soot, smokeT * 2.0f), a),
+					smokeStyle(puff.smokeTex, seed, smokeT * smokeT));
+			}
+			{
+				const float flameT = std::clamp(t / 0.45f, 0.0f, 1.0f);
+				const float a = 1.0f - flameT * flameT;
+				m_batch.Sprite(puff.position, R * (1.0f + 1.0f * flameT), puff.rotation,
+					Fx::WithAlpha(Fx::Lerp(flame, ember, flameT), a),
+					fireStyle(puff.tex, 0.4f * (1.0f - flameT), seed, flameT * 0.9f));
+			}
 		}
 
 		// --- 火球本体 ---
-		// 外側の炎・内側の炎・白熱した芯の3枚を重ねる。
 		for (std::size_t i = 0; i < m_balls.size(); ++i)
 		{
 			const Ball& ball = m_balls[i];
 			const float f = flicker(static_cast<float>(i) * 2.1f);
-			const float r = Combat::Tuning::ENEMY_FIREBALL_RADIUS;
-			quad = PushDisc(quad, ball.position, r * 2.6f * f,
-				WithAlpha(flame, 0.35f), cameraRight, cameraUp);
-			quad = PushDisc(quad, ball.position, r * 1.5f * f,
-				WithAlpha(LerpColor(flame, hot, 0.4f), 0.85f), cameraRight, cameraUp);
-			quad = PushDisc(quad, ball.position, r * 0.8f,
-				WithAlpha(hot, 1.0f), cameraRight, cameraUp);
+			const float spin = m_time * 9.0f + static_cast<float>(i);
+			m_batch.Sprite(ball.position, R * 3.4f * f, 0.0f,
+				Fx::WithAlpha(flame, 0.30f), { Fx::Glow, 1.0f, 0.0f, 1.0f });
+			m_batch.Sprite(ball.position, R * 2.2f * f, spin,
+				Fx::WithAlpha(flame, 0.95f), fireStyle(Fx::Flame2, 0.4f, static_cast<float>(i) * 13.0f, 0.0f));
+			m_batch.Sprite(ball.position, R * 1.9f * f, -spin * 1.3f,
+				Fx::WithAlpha(Fx::Lerp(flame, hot, 0.4f), 0.95f), fireStyle(Fx::Fire, 0.6f, static_cast<float>(i) * 7.0f, 0.0f));
+			m_batch.Sprite(ball.position, R * 1.0f, 0.0f,
+				Fx::WithAlpha(hot, 0.9f), { Fx::Flare, 1.0f, 1.0f, 1.2f });
 		}
 
 		// --- 着弾の爆発 ---
-		// 一気に爆発の半径まで膨らんで消える。最初の一瞬は白く、すぐ橙へ冷える。
 		for (const Blast& blast : m_blasts)
 		{
-			const float t = std::clamp(blast.age / BLAST_LIFETIME, 0.0f, 1.0f);
-			const float grow = 1.0f - (1.0f - t) * (1.0f - t) * (1.0f - t);
-			const float radius = Combat::Tuning::ENEMY_FIREBALL_EXPLOSION_RADIUS * (0.35f + 0.9f * grow);
-			const float fade = (1.0f - t) * (1.0f - t);
+			const float age = blast.age;
 			// 地面から少し浮かせる。爆発の中心が地面の高さだと、下半分が床に隠れたように見える。
-			const Vector3 center = blast.position + Vector3(0.0f, radius * 0.35f, 0.0f);
-			quad = PushDisc(quad, center, radius * 1.3f,
-				WithAlpha(LerpColor(flame, ember, t), 0.40f * fade), cameraRight, cameraUp);
-			quad = PushDisc(quad, center, radius * 0.75f,
-				WithAlpha(LerpColor(hot, flame, std::min(1.0f, t * 2.5f)), 0.9f * fade),
-				cameraRight, cameraUp);
-		}
+			const Vector3 center = blast.position + Vector3(0.0f, BR * 0.35f, 0.0f);
 
-		// 余った分は完全に透明へ潰す。
-		for (std::size_t i = quad; i < MAX_QUADS; ++i)
-		{
-			for (int k = 0; k < 4; ++k)
+			// 1. 閃光(0〜0.12秒)。画面ごと白く光ったように強くにじませる。
 			{
-				m_vertices[i * 4 + k].Position = Vector3(0.0f, 0.0f, 0.0f);
-				m_vertices[i * 4 + k].Diffuse = Color(0.0f, 0.0f, 0.0f, 0.0f);
+				const float t = std::clamp(age / 0.12f, 0.0f, 1.0f);
+				const float a = (1.0f - t) * (1.0f - t);
+				m_batch.Sprite(center, BR * (1.2f + 0.6f * t), blast.rotation,
+					Fx::WithAlpha(hot, a * 0.8f), { Fx::BurstStar, 1.0f, 0.6f, 1.2f });
+				m_batch.Sprite(center, BR * 2.0f, 0.0f,
+					Fx::WithAlpha(flame, 0.40f * a), { Fx::Glow, 1.0f, 0.0f, 1.0f });
+			}
+			// 2. 芯の火の玉(0〜0.3秒)。炎の塊(下の粒)が広がる前の、ひとかたまりの火。
+			{
+				const float t = std::clamp(age / 0.30f, 0.0f, 1.0f);
+				const float grow = Fx::EaseOut(t, 3.0f);
+				m_batch.Sprite(center, BR * (0.5f + 0.7f * grow), blast.rotation,
+					Fx::WithAlpha(Fx::Lerp(hot, flame, t), 1.0f - t),
+					fireStyle(Fx::Fire, 0.5f * (1.0f - t), blast.rotation * 5.0f, t * 0.8f, BLAST_FIRE_ADDITIVE));
+			}
+			// 3. 地面を走る衝撃の輪(地面で爆発したときだけ)
+			if (blast.onGround)
+			{
+				const float t = std::clamp(age / 0.35f, 0.0f, 1.0f);
+				const float r = BR * (0.3f + 1.8f * Fx::EaseOut(t));
+				m_batch.Flat(blast.position + Vector3(0.0f, 0.6f, 0.0f),
+					Vector3(r, 0.0f, 0.0f), Vector3(0.0f, 0.0f, r),
+					Fx::WithAlpha(flame, 0.7f * (1.0f - t) * (1.0f - t)), { Fx::RingSoft, 1.0f, 0.4f, 0.6f });
+				// 巻き上がる砂。輪と一緒に外へ広がる低い土煙。
+				const float dustT = std::clamp(age / 1.1f, 0.0f, 1.0f);
+				const float dr = BR * (0.6f + 1.6f * Fx::EaseOut(dustT, 2.5f));
+				m_batch.Flat(blast.position + Vector3(0.0f, 1.2f + 2.0f * dustT, 0.0f),
+					Vector3(dr, 0.0f, 0.0f), Vector3(0.0f, 0.0f, dr),
+					Fx::WithAlpha(Color(0.62f, 0.52f, 0.40f, 1.0f), 0.5f * (1.0f - dustT)),
+					smokeStyle(Fx::SmokeRing, blast.rotation * 3.0f, dustT));
+			}
+			// 4. 立ち昇る黒煙(0.2〜1.6秒)。炎の塊が煙へ変わった後に残る、大きな煙の柱。
+			{
+				const float t = std::clamp((age - 0.2f) / (BLAST_VISUAL_LIFETIME - 0.2f), 0.0f, 1.0f);
+				if (age > 0.2f)
+				{
+					const float a = 0.5f * std::min(1.0f, t * 5.0f);
+					const Vector3 rise(0.0f, BR * 1.6f * Fx::EaseOut(t, 2.0f), 0.0f);
+					m_batch.Sprite(center + rise, BR * (0.8f + 0.9f * Fx::EaseOut(t, 2.0f)), -blast.rotation - t,
+						Fx::WithAlpha(soot, a), smokeStyle(Fx::SmokePuffy, blast.rotation * 9.0f, t));
+				}
 			}
 		}
-		m_vertexBuffer.Modify(m_vertices);
 
-		m_material.SetDiffuse(Color(1.0f, 1.0f, 1.0f, 1.0f));
-		m_material.Update();
-		m_shader.SetGPU();
-		m_material.SetGPU();
-		m_vertexBuffer.SetGPU();
-		m_indexBuffer.SetGPU();
+		// 爆発の炎の塊。白熱→橙→赤→黒煙と冷めながら、ちぎれて消える。
+		for (const BlastPuff& p : m_blastPuffs)
+		{
+			const float t = std::clamp(p.age / p.lifetime, 0.0f, 1.0f);
+			const float size = p.size * (0.55f + 0.9f * Fx::EaseOut(t, 2.5f));
+			// 煙になった姿(後半)。炎と同じ場所に、少し大きく。
+			const float smokeT = std::clamp((t - 0.30f) / 0.70f, 0.0f, 1.0f);
+			if (smokeT > 0.0f)
+			{
+				m_batch.Sprite(p.position, size * 1.15f, p.rotation * 0.6f,
+					Fx::WithAlpha(Fx::Lerp(Color(0.28f, 0.17f, 0.11f, 1.0f), soot, smokeT), 0.6f * std::min(1.0f, smokeT * 3.0f)),
+					smokeStyle(p.smokeTex, p.seed, smokeT * smokeT * 0.9f + 0.1f * smokeT));
+			}
+			// 炎の姿(前半)。
+			const float fireT = std::clamp(t / 0.55f, 0.0f, 1.0f);
+			if (fireT < 1.0f)
+			{
+				Color tint = fireT < 0.3f
+					? Fx::Lerp(Fx::Lerp(hot, flame, 0.7f), flame, fireT / 0.3f)
+					: Fx::Lerp(flame, ember, (fireT - 0.3f) / 0.7f);
+				m_batch.Sprite(p.position, size, p.rotation,
+					Fx::WithAlpha(tint, 1.0f - fireT * fireT),
+					fireStyle(p.tex, 0.3f * (1.0f - fireT), p.seed, fireT * 0.85f, BLAST_FIRE_ADDITIVE));
+			}
+		}
 
-		Matrix4x4 world = Matrix4x4::Identity;
-		Renderer::SetWorldMatrix(&world);
+		// 火の粉。速さの向きへ伸ばした光の筋にする。
+		for (const Spark& s : m_sparks)
+		{
+			const float t = std::clamp(s.age / s.lifetime, 0.0f, 1.0f);
+			const float a = 1.0f - t * t;
+			const Color tint = Fx::Lerp(hot, flame, std::min(1.0f, t * 2.0f));
+			const Vector3 tail = s.position - s.velocity * SPARK_STREAK_SECONDS;
+			EffectBatch::Style streak{ Fx::Streak, 1.0f, 0.8f };
+			streak.glow = 1.8f;
+			m_batch.Stretched(tail, s.position, s.width, Fx::WithAlpha(tint, a), streak);
+		}
 
-		ID3D11DeviceContext* context = Renderer::GetDeviceContext();
-		context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-
-		Renderer::DisableCulling(false);
-		// 加算合成。重なった炎ほど明るくなり、燃えて光っているように見える。
-		Renderer::SetBlendState(BS_ADDITIVE);
-		Renderer::SetDepthEnable(false);
-
-		context->DrawIndexed(static_cast<unsigned int>(quad * 6), 0, 0);
-
-		Renderer::SetDepthEnable(true);
-		Renderer::SetBlendState(BS_ALPHABLEND);
-		Renderer::DisableCulling(true);
+		m_batch.Flush(false);
 	}
 
 private:
@@ -353,88 +513,126 @@ private:
 		Vector3 position{};
 		Vector3 velocity{};
 		float age = 0.0f;
+		float rotation = 0.0f;
+		float spin = 0.0f;
+		int tex = Fx::Flame1;
+		int smokeTex = Fx::SmokeSoft;
 	};
 	struct Blast
 	{
 		Vector3 position{};
 		float age = 0.0f;
+		float rotation = 0.0f;
+		bool onGround = false;
+	};
+	struct Scorch
+	{
+		Vector3 position{};
+		float rotation = 0.0f;
+		float age = 0.0f;
+	};
+	// 爆発で飛び散る炎の塊。冷めると同じ場所で煙になる。
+	struct BlastPuff
+	{
+		Vector3 position{};
+		Vector3 velocity{};
+		float age = 0.0f;
+		float lifetime = 1.0f;
+		float rotation = 0.0f;
+		float spin = 0.0f;
+		float size = 1.0f;
+		float seed = 0.0f;
+		int tex = Fx::Flame1;
+		int smokeTex = Fx::SmokePuffy;
+	};
+	struct Spark
+	{
+		Vector3 position{};
+		Vector3 velocity{};
+		float age = 0.0f;
+		float lifetime = 1.0f;
+		float width = 0.3f;
 	};
 
-	static Color WithAlpha(Color color, float alpha)
+	/** 爆発の炎の塊と火の粉を出す。塊ごとに向き・速さ・大きさを変えて、もこもこした火の玉にする。 */
+	void SpawnBlastParticles(const Vector3& position, bool onGround)
 	{
-		color.w = alpha;
-		return color;
-	}
-
-	static Color LerpColor(const Color& a, const Color& b, float t)
-	{
-		t = std::clamp(t, 0.0f, 1.0f);
-		return Color(
-			a.x + (b.x - a.x) * t,
-			a.y + (b.y - a.y) * t,
-			a.z + (b.z - a.z) * t,
-			a.w + (b.w - a.w) * t);
-	}
-
-	/**
-	 * @brief カメラへ向けた円盤を1枚積む。中心が明るく、縁へ向けて透明になる。
-	 *
-	 * 四角い板1枚だと輪郭が箱に見える(HitEffect の閃光で試して失敗した)ので、
-	 * 中心から縁への扇形を DISC_SEGMENTS 枚並べる。四角形の2点を中心へ重ねて三角形として使う。
-	 * @return 次に使う四角形の番号。足りなくなったら積まずにそのまま返す。
-	 */
-	std::size_t PushDisc(
-		std::size_t quad,
-		const Vector3& center,
-		float radius,
-		const Color& centerColor,
-		const Vector3& cameraRight,
-		const Vector3& cameraUp)
-	{
-		if (quad + DISC_SEGMENTS > MAX_QUADS || centerColor.w <= 0.001f)
-			return quad;
-		Color edgeColor = centerColor;
-		edgeColor.w = 0.0f;
-		constexpr float TWO_PI = 6.2831853f;
-		for (std::size_t s = 0; s < DISC_SEGMENTS; ++s)
+		const float BR = Combat::Tuning::ENEMY_FIREBALL_EXPLOSION_RADIUS;
+		const Vector3 center = position + Vector3(0.0f, BR * 0.3f, 0.0f);
+		for (int i = 0; i < BLAST_PUFF_COUNT; ++i)
 		{
-			const float a0 = TWO_PI * static_cast<float>(s) / static_cast<float>(DISC_SEGMENTS);
-			const float a1 = TWO_PI * static_cast<float>(s + 1) / static_cast<float>(DISC_SEGMENTS);
-			const Vector3 rim0 = center +
-				(cameraRight * std::cos(a0) + cameraUp * std::sin(a0)) * radius;
-			const Vector3 rim1 = center +
-				(cameraRight * std::cos(a1) + cameraUp * std::sin(a1)) * radius;
-			// 添字の並びは (0,1,2) と (2,1,3)。0と1を中心に重ねると、(0,1,2)は潰れて消え、
-			// (2,1,3) = 縁0・中心・縁1 の三角形だけが残る。
-			const std::size_t v = quad * 4;
-			m_vertices[v + 0].Position = center;
-			m_vertices[v + 0].Diffuse = centerColor;
-			m_vertices[v + 1].Position = center;
-			m_vertices[v + 1].Diffuse = centerColor;
-			m_vertices[v + 2].Position = rim0;
-			m_vertices[v + 2].Diffuse = edgeColor;
-			m_vertices[v + 3].Position = rim1;
-			m_vertices[v + 3].Diffuse = edgeColor;
-			++quad;
+			if (m_blastPuffs.size() >= MAX_BLAST_PUFFS)
+				break;
+			Vector3 dir = m_random.Direction();
+			// 地面で爆発したら、下へは広がらず横と上へ。
+			if (onGround)
+				dir.y = std::abs(dir.y) * 0.8f + 0.15f;
+			dir.Normalize();
+			BlastPuff p;
+			p.position = center + dir * (BR * m_random.Range(0.05f, 0.25f));
+			p.velocity = dir * (BR * m_random.Range(2.2f, 4.6f));
+			p.lifetime = m_random.Range(0.75f, 1.25f);
+			p.rotation = m_random.Range(0.0f, 6.28f);
+			p.spin = m_random.Range(-2.0f, 2.0f);
+			p.size = BR * m_random.Range(0.38f, 0.62f);
+			p.seed = m_random.Range(0.0f, 100.0f);
+			p.tex = Fx::Flame1 + i % 3;
+			p.smokeTex = (i % 2 == 0) ? Fx::SmokePuffy : Fx::SmokeSoft;
+			m_blastPuffs.push_back(p);
 		}
-		return quad;
+		for (int i = 0; i < SPARK_COUNT; ++i)
+		{
+			if (m_sparks.size() >= MAX_SPARKS)
+				break;
+			Vector3 dir = m_random.Direction();
+			dir.y = std::abs(dir.y) + 0.35f;
+			dir.Normalize();
+			Spark s;
+			s.position = center + dir * (BR * 0.2f);
+			s.velocity = dir * m_random.Range(70.0f, 150.0f);
+			s.lifetime = m_random.Range(0.5f, 1.1f);
+			s.width = m_random.Range(0.25f, 0.5f);
+			m_sparks.push_back(s);
+		}
 	}
 
-	static constexpr std::size_t DISC_SEGMENTS = 12;
-	// 円盤1枚=12枚の四角形。火球3枚+爆発2枚+口の火2枚+尾の炎を数十枚まかなえる数にする。
-	static constexpr std::size_t MAX_QUADS = DISC_SEGMENTS * 120;
+	// 火球数個+尾の炎と煙(火球1つあたり約40個×2枚)+爆発の塊と火の粉+焦げ跡。
+	static constexpr std::size_t MAX_QUADS = 1024;
+	static constexpr int BLAST_PUFF_COUNT = 16;
+	static constexpr std::size_t MAX_BLAST_PUFFS = 96;
+	static constexpr float BLAST_PUFF_DRAG = 4.5f;
+	static constexpr float BLAST_PUFF_BUOYANCY = 14.0f;
+	static constexpr int SPARK_COUNT = 28;
+	static constexpr std::size_t MAX_SPARKS = 160;
+	static constexpr float SPARK_DRAG = 1.6f;
+	static constexpr float SPARK_GRAVITY = 140.0f;
+	// 火の粉の筋の長さ(この秒数ぶん前の位置まで伸ばす)。
+	static constexpr float SPARK_STREAK_SECONDS = 0.035f;
+	static constexpr std::size_t MAX_SCORCHES = 6;
 	static constexpr float PUFF_INTERVAL = 0.025f;
-	static constexpr float PUFF_LIFETIME = 0.32f;
-	static constexpr float BLAST_LIFETIME = 0.38f;
+	static constexpr float PUFF_LIFETIME = 0.90f;
+	// 爆発の見た目が消えるまで(黒煙まで含む)。当たり判定は着弾の瞬間だけなので関係しない。
+	static constexpr float BLAST_VISUAL_LIFETIME = 1.6f;
+	static constexpr float SCORCH_LIFETIME = 6.0f;
+	// 炎の加算の度合い。1(完全な加算)だと明るい砂の床の上で白く飛び、炎の形も色も消えた(撮影で確認)。
+	// 半分ほど背景を隠す半透明にして、昼の屋外でも橙の炎として見えるようにする。
+	static constexpr float FLAME_ADDITIVE = 0.55f;
+	// 炎に照らされた床の光の加算の度合い。明るい砂の床へそのまま足すと黄白く飛ぶだけなので、
+	// 半分以上を半透明にして、床の色を橙へ寄せる。
+	static constexpr float GROUND_LIGHT_ADDITIVE = 0.35f;
+	// 爆発の炎の塊の加算の度合い。十数枚が重なるので、火球の炎(FLAME_ADDITIVE)のままだと
+	// 足し算が積み重なって真っ白な塊になった(撮影で確認)。大半を半透明にして、橙の炎の重なりに見せる。
+	static constexpr float BLAST_FIRE_ADDITIVE = 0.25f;
 
+	EffectBatch m_batch;
+	Fx::Random m_random;
 	std::vector<Ball> m_balls;
 	std::vector<Puff> m_puffs;
 	std::vector<Blast> m_blasts;
-	std::vector<VERTEX_3D> m_vertices;
-	CVertexBuffer<VERTEX_3D> m_vertexBuffer;
-	CIndexBuffer m_indexBuffer;
-	CMaterial m_material;
-	CShader m_shader;
+	std::vector<Scorch> m_scorches;
+	std::vector<BlastPuff> m_blastPuffs;
+	std::vector<Spark> m_sparks;
+	float m_groundY = 0.0f;
 	Vector3 m_mouthPosition{};
 	float m_mouthCharge = 0.0f;
 	float m_time = 0.0f;

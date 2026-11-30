@@ -423,6 +423,11 @@ private:
 	float m_lastLocomotionRight = 0.0f;
 	float m_lastLocomotionForward = 1.0f;
 	bool m_footPhaseMeasured = false;
+	// ResyncLocomotionPhase で比べる、基準の歩きクリップの位相ごとの左右の足の位置(腰から見た位置)。
+	// クリップと骨の初期姿勢だけで決まるので、初回に作って覚えておく。
+	// 以前は攻撃・前転から戻るたびに48回クリップを取り出していて、そのフレームだけ約5ms(Debug版)重かった。
+	std::vector<std::pair<Vector3, Vector3>> m_resyncFootSamples;
+	const aiAnimation* m_resyncFootSamplesClip = nullptr;
 	// クリップごとの足運びの位相を測り、止まる姿勢を作る。
 	void MeasureLocomotionFootPhases(CAnimationMesh& mesh);
 	// 今の脚の姿勢に最も近い位相へ合わせ直す。攻撃や前転から移動へ戻るときに使う。

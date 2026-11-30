@@ -8,11 +8,36 @@
 
 #include <stdexcept>
 #include <vector>
+#include <fstream>
+#include <algorithm>
+#include <cstdlib>
 #include <wincodec.h>
+#include <dxgi1_5.h>
 #include "renderer.h"
 
 #pragma comment(lib, "windowscodecs.lib")
 #include "../Application.h"
+
+namespace
+{
+// dev_settings.ini(ローカル専用)から1つの設定を読む。無ければ空文字。
+std::string ReadRendererSetting(const std::string& key)
+{
+    std::ifstream input("dev_settings.ini");
+    std::string line;
+    const std::string prefix = key + "=";
+    while (std::getline(input, line))
+    {
+        if (line.rfind(prefix, 0) != 0)
+            continue;
+        std::string value = line.substr(prefix.size());
+        while (!value.empty() && (value.back() == '\r' || value.back() == ' ' || value.back() == '\t'))
+            value.pop_back();
+        return value;
+    }
+    return {};
+}
+}
 
 //------------------------------------------------------------------------------
 // スタティックメンバ変数の初期化
@@ -23,6 +48,10 @@ D3D_FEATURE_LEVEL       Renderer::m_FeatureLevel = D3D_FEATURE_LEVEL_11_0;
 ComPtr<ID3D11Device> Renderer::m_Device;
 ComPtr<ID3D11DeviceContext> Renderer::m_DeviceContext;
 ComPtr<IDXGISwapChain> Renderer::m_SwapChain;
+HANDLE Renderer::m_FrameLatencyWaitable = nullptr;
+bool Renderer::m_FlipModel = false;
+UINT Renderer::m_SyncInterval = 1;
+bool Renderer::m_AllowTearing = false;
 std::wstring Renderer::m_PendingFrameEndPng;
 ComPtr<ID3D11RenderTargetView> Renderer::m_RenderTargetView;
 ComPtr<ID3D11DepthStencilView> Renderer::m_DepthStencilView;
@@ -58,7 +87,8 @@ namespace
         Matrix4x4 LightViewProjection;
         // x: シャドウマップ1テクセルのUVサイズ(PCFの参照間隔に使う)
         // y: 影を有効にするか(1で有効)
-        // z, w: 予備
+        // z: 影を調べる位置を法線の向きへずらす量(ワールド単位。ノーマルオフセット)
+        // w: 予備
         Vector4 Params;
     };
 }
@@ -91,6 +121,38 @@ void Renderer::Init()
     swapChainDesc.SampleDesc.Quality = 0;
     swapChainDesc.Windowed = TRUE;
 
+    // 画面の出し方。
+    // 以前は古いコピー方式(DISCARD・1枚)で、描き終えた絵が表示待ちで最大3枚溜まっていた。
+    // 60fpsは出ていても、操作してから画面に出るまでに約3フレーム以上遅れる(計測では毎フレーム
+    // Present で約10ms待っていた = 待ち行列がいっぱい)。
+    // フリップ方式にして、溜める枚数を1枚にし、フレームの頭で「次の絵を描いてよい」合図を待つ。
+    // こうすると入力を読んでから表示までが短くなる。dev_settings.ini の swap_flip=0 で以前の方式に戻せる。
+    m_FlipModel = ReadRendererSetting("swap_flip") != "0";
+    const bool wantVsync = ReadRendererSetting("vsync") == "1";
+    m_AllowTearing = false;
+    if (m_FlipModel)
+    {
+        swapChainDesc.BufferCount = 2;
+        swapChainDesc.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
+        swapChainDesc.Flags = DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT;
+        // 垂直同期を外すとき。窓のままでは、画面の合成(60Hzなら60回/秒)が絵を受け取るまで次へ進めず、
+        // 垂直同期を外しても60fpsで止まる。「ティアリング許可」を付けると待たずに次を描ける
+        // (窓が合成されている間は画面は裂けない。全画面と同じ扱いになったときだけ裂けることがある)。
+        if (!wantVsync)
+        {
+            ComPtr<IDXGIFactory5> factory5;
+            BOOL allowTearing = FALSE;
+            if (SUCCEEDED(CreateDXGIFactory1(__uuidof(IDXGIFactory5), reinterpret_cast<void**>(factory5.GetAddressOf()))) &&
+                SUCCEEDED(factory5->CheckFeatureSupport(
+                    DXGI_FEATURE_PRESENT_ALLOW_TEARING, &allowTearing, sizeof(allowTearing))) &&
+                allowTearing)
+            {
+                m_AllowTearing = true;
+                swapChainDesc.Flags |= DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING;
+            }
+        }
+    }
+
     hr = D3D11CreateDeviceAndSwapChain(
         nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, D3D11_CREATE_DEVICE_BGRA_SUPPORT,
         nullptr, 0, D3D11_SDK_VERSION, &swapChainDesc,
@@ -98,6 +160,41 @@ void Renderer::Init()
         m_Device.GetAddressOf(),
         &m_FeatureLevel,
         m_DeviceContext.GetAddressOf());
+    if (FAILED(hr) && m_FlipModel)
+    {
+        // フリップ方式が使えない環境(古いWindowsなど)では、以前の方式で作り直す。
+        m_FlipModel = false;
+        swapChainDesc.BufferCount = 1;
+        m_AllowTearing = false;
+        swapChainDesc.SwapEffect = DXGI_SWAP_EFFECT_DISCARD;
+        swapChainDesc.Flags = 0;
+        hr = D3D11CreateDeviceAndSwapChain(
+            nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, D3D11_CREATE_DEVICE_BGRA_SUPPORT,
+            nullptr, 0, D3D11_SDK_VERSION, &swapChainDesc,
+            m_SwapChain.ReleaseAndGetAddressOf(),
+            m_Device.ReleaseAndGetAddressOf(),
+            &m_FeatureLevel,
+            m_DeviceContext.ReleaseAndGetAddressOf());
+    }
+    // 垂直同期。60Hzの画面でも120fpsで回せるよう、フリップ方式では既定で外す
+    // (フリップ方式なら画面は裂けない。画面を合成する時に一番新しい絵が使われる)。
+    // vsync=1 で画面の更新に揃える(60Hzなら60fps)。以前の方式(swap_flip=0)では常に揃える。
+    m_SyncInterval = (!m_FlipModel || wantVsync) ? 1u : 0u;
+    if (m_FlipModel)
+    {
+        ComPtr<IDXGISwapChain2> swapChain2;
+        if (SUCCEEDED(m_SwapChain.As(&swapChain2)))
+        {
+            // 溜める枚数。1だと最も遅れが短いが、重いフレームが1つあるとそのまま1フレーム落ちる。
+            // 2なら1フレーム分の余裕がある(遅れは約1フレーム増える)。frame_latency=1〜3 で変えられる。
+            const std::string latencySetting = ReadRendererSetting("frame_latency");
+            const UINT latency = latencySetting.empty()
+                ? 2u
+                : static_cast<UINT>((std::max)(1, (std::min)(3, std::atoi(latencySetting.c_str()))));
+            swapChain2->SetMaximumFrameLatency(latency);
+            m_FrameLatencyWaitable = swapChain2->GetFrameLatencyWaitableObject();
+        }
+    }
 
     ComPtr<ID3D11Texture2D> renderTarget;
     hr = m_SwapChain->GetBuffer(0, __uuidof(ID3D11Texture2D), reinterpret_cast<void**>(renderTarget.GetAddressOf()));
@@ -303,12 +400,18 @@ void Renderer::Init()
 
     // 影生成時だけ深度に傾斜バイアスを掛け、自分自身を影と誤判定する
     // シャドウアクネ(縞模様)を防ぐ。
+    // 裏面も描く。ワイバーンの翼の膜のような厚みの無い(片面だけの)形は、
+    // 表がライトの反対を向いた瞬間に裏面カリングで消え、地面へ骨だけの影が落ちていた。
+    // 裏面はライトから見て表面より奥にあるので、光の当たる面の判定は変わらない。
     D3D11_RASTERIZER_DESC shadowRasterDesc{};
     shadowRasterDesc.FillMode = D3D11_FILL_SOLID;
-    shadowRasterDesc.CullMode = D3D11_CULL_BACK;
+    shadowRasterDesc.CullMode = D3D11_CULL_NONE;
     shadowRasterDesc.DepthClipEnable = TRUE;
-    shadowRasterDesc.DepthBias = 2000;
-    shadowRasterDesc.SlopeScaledDepthBias = 2.0f;
+    // 大きすぎると、背中のとげが胴体へ落とす影のような、近い場所への影が消える
+    // (2000 / 2.0 では、とげの付け根の影がほとんど出なかった)。
+    // 光に対して斜めの面の縞は、シェーダー側で境目近くの影を弱めて抑えている。
+    shadowRasterDesc.DepthBias = 600;
+    shadowRasterDesc.SlopeScaledDepthBias = 1.5f;
     shadowRasterDesc.DepthBiasClamp = 0.0f;
     m_Device->CreateRasterizerState(&shadowRasterDesc, m_ShadowRasterizer.GetAddressOf());
 
@@ -356,6 +459,11 @@ void Renderer::Dispose()
     m_LightBuffer.Reset();
     m_MaterialBuffer.Reset();
     m_RenderTargetView.Reset();
+    if (m_FrameLatencyWaitable)
+    {
+        CloseHandle(m_FrameLatencyWaitable);
+        m_FrameLatencyWaitable = nullptr;
+    }
     m_SwapChain.Reset();
     m_DeviceContext.Reset();
     m_Device.Reset();
@@ -376,6 +484,9 @@ void Renderer::Begin()
 
     m_DeviceContext->ClearRenderTargetView(m_RenderTargetView.Get(), clearColor);
     m_DeviceContext->ClearDepthStencilView(m_DepthStencilView.Get(), D3D11_CLEAR_DEPTH, 1.0f, 0);
+    // フリップ方式では Present のたびに描画先(画面)の割り当てが外れるので、毎フレーム付け直す。
+    // 付け直さないと、途中で付け直す処理を通らない画面(タイトルなど)は何も描かれず、消した色だけが映った。
+    RestoreMainRenderTarget();
 }
 
 /**
@@ -391,7 +502,14 @@ void Renderer::End()
         SaveBackBufferPng(m_PendingFrameEndPng.c_str());
         m_PendingFrameEndPng.clear();
     }
-    m_SwapChain->Present(1, 0);
+    m_SwapChain->Present(m_SyncInterval, (m_SyncInterval == 0 && m_AllowTearing) ? DXGI_PRESENT_ALLOW_TEARING : 0);
+}
+
+void Renderer::WaitForNextFrame()
+{
+    // フリップ方式のときだけ。表示待ちの絵が1枚以下になるまで待つ(この後に入力を読むと、表示までが短い)。
+    if (m_FrameLatencyWaitable)
+        WaitForSingleObjectEx(m_FrameLatencyWaitable, 100, TRUE);
 }
 
 bool Renderer::SaveBackBufferPng(const wchar_t* path)
@@ -536,7 +654,7 @@ void Renderer::EndShadowPass()
         m_DeviceContext->PSSetShaderResources(1, 1, m_ShadowSRV.GetAddressOf());
 }
 
-void Renderer::SetLightViewProjection(const Matrix4x4& lightViewProjection, bool enabled)
+void Renderer::SetLightViewProjection(const Matrix4x4& lightViewProjection, bool enabled, float normalOffset)
 {
     if (!m_ShadowBuffer)
         return;
@@ -547,7 +665,7 @@ void Renderer::SetLightViewProjection(const Matrix4x4& lightViewProjection, bool
     param.Params = Vector4(
         1.0f / static_cast<float>(SHADOW_MAP_SIZE),
         enabled ? 1.0f : 0.0f,
-        0.0f,
+        normalOffset,
         0.0f);
     m_DeviceContext->UpdateSubresource(m_ShadowBuffer.Get(), 0, nullptr, &param, 0, 0);
 }

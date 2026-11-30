@@ -62,15 +62,27 @@ namespace EnemyPreload
         load(profile.weakWalkClip, "weak_walk");
     }
 
-    /** 読んだものを返す。読み込みの中身は GameScene と同じ。 */
+    /**
+     * 読んだものを返す。読み込みの中身は GameScene と同じ。
+     *
+     * モデルとクリップは互いに使わないので、クリップは別のスレッドで同時に読む。
+     * 保存ファイル(cache/)の無い初回は、順に読むとDebug版でモデル約2.1秒・クリップ16本約2.4秒かかり、
+     * タイトルですぐ START を押すと、その残りを待つことになっていた。
+     * クリップは CAnimationData が1つずつ自分の Assimp::Importer で読むので、モデルの読み込み
+     * (AssimpPerse の共有の作業領域を LoadMutex で守っている)と同時に動いてよい。
+     */
     inline std::unique_ptr<EnemyPreloadData> LoadNow(const EnemyModelProfile& profile)
     {
         auto data = std::make_unique<EnemyPreloadData>();
         data->profile = &profile;
+        data->clips = std::make_unique<CAnimationData>();
+        CAnimationData& clips = *data->clips;
+        std::future<void> clipsLoaded = std::async(std::launch::async, [&clips, &profile]() {
+            LoadEnemyClips(clips, profile);
+        });
         data->mesh = std::make_unique<CAnimationMesh>();
         data->mesh->LoadWithoutRenderResources(profile.meshPath, profile.textureDirectory);
-        data->clips = std::make_unique<CAnimationData>();
-        LoadEnemyClips(*data->clips, profile);
+        clipsLoaded.get();
         return data;
     }
 

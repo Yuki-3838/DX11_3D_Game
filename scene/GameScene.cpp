@@ -30,6 +30,7 @@
 #include	"../system/PlaneDrawer.h"
 #include	"../system/imgui/imgui.h"
 #include	"../system/DebugUI.h"
+#include	"../system/EffectGlow.h"
 #include	"../system/GameFlow.h"
 #include	"../system/LoadingCaption.h"
 #include	"../system/SoundManager.h"
@@ -48,6 +49,7 @@
 #include <cstdio>
 #include <fstream>
 #include <string>
+#include "../system/FrameProfiler.h"
 
 player* GameScene::getplayer()
 {
@@ -1099,6 +1101,16 @@ void GameScene::UpdateEnemyIntro(float deltaSeconds)
 				playerStartZ.empty() ? 0.0f : std::stof(playerStartZ));
 			m_player->setSRT(start);
 		}
+		// 調整・撮影用: enemy_start_x / enemy_start_z で敵の位置を決める(壁際で攻撃させたときの動きを確かめるため)。
+		const std::string enemyStartZ = GetDevSetting("enemy_start_z", "");
+		const std::string enemyStartX = GetDevSetting("enemy_start_x", "");
+		if ((!enemyStartZ.empty() || !enemyStartX.empty()) && !m_enemies.empty() && m_enemies.front())
+		{
+			SRT start = m_enemies.front()->getSRT();
+			start.pos.x = enemyStartX.empty() ? start.pos.x : std::stof(enemyStartX);
+			start.pos.z = enemyStartZ.empty() ? start.pos.z : std::stof(enemyStartZ);
+			m_enemies.front()->setSRT(start);
+		}
 		// 調整用: enemy_passive=1 で敵を攻撃させない(プレイヤーの攻撃モーションを落ち着いて見るため)。
 		m_enemies.front()->setPassive(GetDevSetting("enemy_passive", "0") == "1");
 		// 調整・撮影用: rage_at_start=1 で戦闘開始と同時に怒らせる。
@@ -1560,7 +1572,7 @@ void GameScene::update(uint64_t deltatime)
 		m_player->setLockOnTarget(true, m_enemies.front()->getSRT().pos);
 	else
 		m_player->setLockOnTarget(false, Vector3(0.0f, 0.0f, 0.0f));
-	m_player->update(deltatime, m_camera.GetYaw(), lockPlayerMovement, sprinting, canDodge);
+	{ PROFILE_CPU("プレイヤーの更新"); m_player->update(deltatime, m_camera.GetYaw(), lockPlayerMovement, sprinting, canDodge); }
 
 	SRT playerSrt = m_player->getSRT();
 	GM31::GE::Collision::BoundingSphere nextPlayerSphere = transformBSphere(m_localbsplayer, playerSrt);
@@ -1596,6 +1608,7 @@ void GameScene::update(uint64_t deltatime)
 	}
 	if (m_playerAnimationMesh && m_player)
 	{
+		PROFILE_CPU("プレイヤーのアニメ");
 		// 移動のブレンドツリーへ渡す、キャラクターから見た速度(単位/秒)。
 		// 壁に押し戻された分を含めるため、入力ではなく実際に動いた量から求める
 		// (壁に向かって歩き続けても、その場で足踏みしないように)。
@@ -1860,12 +1873,12 @@ void GameScene::update(uint64_t deltatime)
 		e->setSRT(enemySrt);
 		e->setVel(adjustedEnemyMove);
 	}
-	UpdateEnemyAnimation(deltaSeconds);
+	{ PROFILE_CPU("敵のアニメ更新"); UpdateEnemyAnimation(deltaSeconds); }
 	// 体(頭・首・胴・尾・脚)が壁にめり込んでいたら、体ごと内側へ押し戻す。
 	// 上の壁の処理は敵の位置の球1つだけで見ていて、長い体の頭や尾は壁を突き抜けていた。
 	PushEnemyBodyOutOfWalls();
 	// 敵の動きの演出は、骨の姿勢が決まった後で骨の位置から出す。
-	UpdateEnemyMotionEffects(deltaSeconds);
+	{ PROFILE_CPU("敵のエフェクト更新"); UpdateEnemyMotionEffects(deltaSeconds); }
 
 	resolveEnemyCollisions(m_enemies, m_localbsenemy);
 	resolvePlayerEnemyCollisions(
@@ -1928,8 +1941,8 @@ void GameScene::update(uint64_t deltatime)
 		// 予兆と判定を読ませたいこのゲームの方針とも噛み合う。
 		UpdateAttackTimelineEvents();
 	}
-	m_playerWeaponTrail.Update(deltaSeconds);
-	m_hitEffect.Update(deltaSeconds);
+	{ PROFILE_CPU("剣の軌跡の更新"); m_playerWeaponTrail.Update(deltaSeconds); }
+	{ PROFILE_CPU("火花の更新"); m_hitEffect.Update(deltaSeconds); }
 	if (battleFinishing)
 	{
 		// 決着の後は戦闘判定を動かさない(倒れた後に当たらないように)。
@@ -1940,6 +1953,7 @@ void GameScene::update(uint64_t deltatime)
 	}
 	else if (!m_enemies.empty())
     {
+		PROFILE_CPU("戦闘判定");
         const Vector3 enemyPosition = m_enemies.front()->getSRT().pos;
 		Vector3 swordBase{};
 		Vector3 swordTip{};
@@ -3245,8 +3259,12 @@ void GameScene::UpdateEnemyAnimation(float deltaSeconds)
 	const EnemyAttackClipBinding* const attackBinding = EnemyAttackBindingFor(attackKind);
 	const bool tailSpinAttack = inAttack && attackKind == Combat::EnemyAttackKind::TailSpin;
 	// 尾回転の専用モーション(あるモデルだけ)。回る向きに合わせて左回り・右回りを選ぶ。
+	// ゲームは左手系(上が+Y)なので、向き(yaw)が増える = 上から見て時計回り = 右回り。
+	// 回る向き spinSign が正のときは右回り([1] = _R)。以前は正で左回り([0] = _L)を選んでいたため、
+	// クリップの体が AI の決めた向き(尾がプレイヤーへ早く届く側)と逆へ回り、尾が反対側から回ってきていた
+	// (記録で、半回転の途中で見た目の向きと物理の向きが最大約140°ずれた。半回転の終わりではどちら回りでも同じ向きになる)。
 	aiAnimation* const tailSpinClip = tailSpinAttack && m_enemies.front()->getTailSpinClipSeconds() >= 0.0f
-		? m_enemyTailSpinAnimations[m_enemies.front()->getSpinSign() > 0.0f ? 0 : 1]
+		? m_enemyTailSpinAnimations[m_enemies.front()->getSpinSign() > 0.0f ? 1 : 0]
 		: nullptr;
 	// 攻撃クリップを使わない攻撃(尾回転・火球・突進)。立ち姿勢か歩きに、首や尾の構えを重ねて見せる。
 	// 火球は上を向いて吐き、突進は走るので、頭を地面へ振り下ろす攻撃クリップとは形が合わない。
@@ -3663,11 +3681,31 @@ void GameScene::UpdateEnemyAnimation(float deltaSeconds)
 	// 尾回転のモーションから抜けるとき。回った後(判定・隙)のクリップの姿勢は体が半回転した向きなので、
 	// そこからつなぐと、描画の向き(抜けた瞬間に回った後の向きへ移る)と二重に回り、つなぎの間だけ体がぐるりと回る。
 	// 隙の終わりは待機の最初のコマを半回転させた姿勢にしてあるので、つなぎの始まりを待機の最初のコマに差し替える。
+	// ただし回っている途中(判定の間)で抜けたとき(怯む・倒れる)は、差し替えずに画面の姿勢からつなぎ、
+	// 二重に回らないよう、つなぎの間は描く向きを回り始めの向きから物理の向きへ移す(enemy::setSpinExitYawWeight)。
+	// 差し替えると、浮かせた前足・持ち上げた体が1フレームで待機の姿勢へ落ちた(記録で足が1フレームに約8下がり、
+	// その画面はモーションブラーで大きくぶれた)。
+	bool spinInterrupted = false;
 	{
 		const bool tailSpinTurned = tailSpinClip != nullptr && animation == tailSpinClip &&
 			(state == enemy::MotionState::Active || state == enemy::MotionState::Recovery);
 		const bool tailSpinClipNow = tailSpinClip != nullptr && animation == tailSpinClip;
-		if (m_enemyTailSpinClipWasActive && !tailSpinClipNow)
+		if (m_enemyTailSpinClipWasActive && !tailSpinClipNow &&
+			m_enemyTailSpinClipLastState == enemy::MotionState::Active)
+		{
+			spinInterrupted = true;
+			// 物理の向きを、前の更新で画面に描いた体の向きへ合わせる(つなぎの終わりの向き = 抜けた瞬間の見た目の向き)。
+			if (m_enemyLastHipHeadingValid && m_enemySpinHeadingOffsetValid)
+			{
+				SRT srt = m_enemies.front()->getSRT();
+				float yaw = m_enemyLastHipHeading - m_enemySpinHeadingOffset;
+				while (yaw > PI) yaw -= PI * 2.0f;
+				while (yaw < -PI) yaw += PI * 2.0f;
+				srt.rot.y = yaw;
+				m_enemies.front()->setSRT(srt);
+			}
+		}
+		else if (m_enemyTailSpinClipWasActive && !tailSpinClipNow)
 		{
 			const auto isSpinClip = [this](const aiAnimation* clip)
 			{
@@ -3688,6 +3726,9 @@ void GameScene::UpdateEnemyAnimation(float deltaSeconds)
 			}
 		}
 		m_enemyTailSpinClipWasActive = tailSpinTurned;
+		m_enemies.front()->setRenderSpinFromClip(tailSpinTurned);
+		if (tailSpinClipNow)
+			m_enemyTailSpinClipLastState = state;
 	}
 
 	// 時刻で再生位置を決めるクリップ(羽ばたき・咆哮)に入る・出るときは、直前の姿勢から短くつなぐ。
@@ -3761,6 +3802,15 @@ void GameScene::UpdateEnemyAnimation(float deltaSeconds)
 		m_enemyAttackBlendActive = true;
 		m_enemyGenericBlend = true;
 	}
+	// 尾回転を途中で抜けたつなぎ(上のどれかで始まったもの)。少し長めにつなぎ、描く向きも合わせる。
+	if (spinInterrupted && m_enemyAttackBlendActive)
+	{
+		m_enemyAttackBlendDuration = std::max(m_enemyAttackBlendDuration, ENEMY_SPIN_INTERRUPT_BLEND_SECONDS);
+		m_enemySpinExitBlend = true;
+		m_enemySpinExitYawScale = 1.0f;
+	}
+	// このフレームの姿勢に混ぜた、つなぎ元の割合(尾回転を途中で抜けたつなぎの間だけ使う)。
+	float spinExitYawWeight = 0.0f;
 
 	bool blendedIntroThisUpdate = false;
 	if (animation != nullptr)
@@ -3802,6 +3852,8 @@ void GameScene::UpdateEnemyAnimation(float deltaSeconds)
 			// 攻撃の入り・決着の後の動きの入り。直前の姿勢から次のクリップの再生位置へ短くつなぐ。
 			const float blendRate = std::clamp(
 				m_enemyAttackBlendTime / m_enemyAttackBlendDuration, 0.0f, 1.0f);
+			if (m_enemySpinExitBlend)
+				spinExitYawWeight = m_enemySpinExitYawScale * (1.0f - blendRate);
 			m_enemyLastSampledAnimation = animation;
 			m_enemyLastSampledFrame = m_enemyAnimationFrame;
 			m_enemyLastSampledFraction = fraction;
@@ -3861,6 +3913,10 @@ void GameScene::UpdateEnemyAnimation(float deltaSeconds)
 		m_enemyAnimationMesh->UpdateManualPose(m_enemyBoneComb, {});
 		m_enemyLastPoseUsableAsBlendFrom = false;
 	}
+	m_enemies.front()->setSpinExitYawWeight(spinExitYawWeight);
+	m_enemySpinExitYawWeightLast = spinExitYawWeight;
+	if (spinExitYawWeight <= 0.0f)
+		m_enemySpinExitBlend = false;
 	// 攻撃ごとのシルエット。クリップの姿勢の上から首・あご・尾・前脚を回し、
 	// 3種類の攻撃を遠目にも見分けられるようにする(接地の計算より前に済ませる)。
 	// 攻撃ごとに専用のクリップがあるモデル(Wyvern)は、クリップの動きだけで見分けられるので構えを重ねない
@@ -4049,6 +4105,26 @@ void GameScene::UpdateEnemyAnimation(float deltaSeconds)
 		{
 			if (enemyObject)
 				enemyObject->setVisualGroundOffsetY(visualGroundOffsetY);
+		}
+	}
+	// 画面に描く体の向き(後ろ脚の付け根の左右を結ぶ線)を控える。尾回転を途中で抜けたときに物理の向きを合わせるのに使う。
+	{
+		Vector3 hipL{}, hipR{};
+		m_enemyLastHipHeadingValid = GetEnemyBoneWorld(EnemyBone::BackUpperL, hipL) &&
+			GetEnemyBoneWorld(EnemyBone::BackUpperR, hipR) &&
+			(std::abs(hipR.x - hipL.x) + std::abs(hipR.z - hipL.z)) > 0.001f;
+		if (m_enemyLastHipHeadingValid)
+		{
+			m_enemyLastHipHeading = std::atan2(hipR.x - hipL.x, hipR.z - hipL.z);
+			// 溜めの間は描く向き = 物理の向きで、クリップもほぼ立ち姿勢なので、ここで差を測っておく。
+			if (tailSpinAttack && state == enemy::MotionState::Windup)
+			{
+				float offset = m_enemyLastHipHeading - m_enemies.front()->getSRT().rot.y;
+				while (offset > PI) offset -= PI * 2.0f;
+				while (offset < -PI) offset += PI * 2.0f;
+				m_enemySpinHeadingOffset = offset;
+				m_enemySpinHeadingOffsetValid = true;
+			}
 		}
 	}
 	m_enemyBoneComb.Update();
@@ -4272,6 +4348,16 @@ void GameScene::AddEnemySecondaryMotion(Combat::EnemyTellPose& tell, float delta
 	// 先は根元より遅れて大きくしなる。
 	tell.tailWhip += (m_enemyTailTip - m_enemyTailLag) * 1.6f * w + m_enemyTailLag * 0.4f * w;
 
+	// 尾が壁に触れている間は、壁から離れる向きへ曲げる(PushEnemyBodyOutOfWalls が量を決める)。
+	// 攻撃の構えの間も効かせる(尾を振る技でも、壁に当たった尾が体ごと押して床を滑らせないように)。
+	// 離れたら少しずつまっすぐへ戻す。すぐ戻すと、また壁に触れて曲がるのを繰り返して尾が震える。
+	if (!m_enemyTailTouchingWall)
+	{
+		const float relax = dt * 0.8f;
+		m_enemyTailWallBend = std::clamp(0.0f, m_enemyTailWallBend - relax, m_enemyTailWallBend + relax);
+	}
+	tell.tailYaw += m_enemyTailWallBend;
+
 	// --- 息づかい ---
 	// Wyvern の待機クリップは首と尾が少し揺れるだけで、腰の高さは1コマも変わらない(Blenderで確認)。
 	// 止まっている間に息をしていないと置物に見えるので、胸の上下・首の上げ下げ・口の開け閉めを足す。
@@ -4293,20 +4379,21 @@ void GameScene::AddEnemySecondaryMotion(Combat::EnemyTellPose& tell, float delta
 		m_enemyLocomotionSpeed > m_enemyProfile->runGroundSpeed * m_enemyModelScale * 0.6f;
 	m_enemyExertion = std::clamp(m_enemyExertion + (exerting ? dt * 0.9f : -dt * 0.28f), 0.0f, 1.0f);
 	const Combat::EnemyCondition condition = e.getCondition();
+	// 胸の上下は、元気なときでも遠目に分かる大きさにする(0.045では止まって見えるとユーザーから指摘)。
 	float breathRate = 0.30f;   // 1秒あたりの呼吸の回数
-	float heaveAmplitude = 0.045f;
-	float neckAmplitude = 0.05f;
+	float heaveAmplitude = 0.085f;
+	float neckAmplitude = 0.08f;
 	float jawBase = 0.0f;
 	float jawPant = 0.03f;
 	float headHang = 0.0f;
 	if (condition == Combat::EnemyCondition::Tired)
 	{
-		breathRate = 0.55f; heaveAmplitude = 0.075f; neckAmplitude = 0.09f;
+		breathRate = 0.55f; heaveAmplitude = 0.12f; neckAmplitude = 0.12f;
 		jawBase = 0.10f; jawPant = 0.14f; headHang = -0.06f;
 	}
 	else if (condition == Combat::EnemyCondition::Dying)
 	{
-		breathRate = 0.80f; heaveAmplitude = 0.10f; neckAmplitude = 0.12f;
+		breathRate = 0.80f; heaveAmplitude = 0.15f; neckAmplitude = 0.15f;
 		jawBase = 0.20f; jawPant = 0.18f; headHang = -0.14f;
 	}
 	if (e.isEnraged())
@@ -4337,7 +4424,9 @@ void GameScene::AddEnemySecondaryMotion(Combat::EnemyTellPose& tell, float delta
 	m_enemyPreviousForwardSpeed = m_enemyForwardSpeed;
 
 	const float bw = m_enemyBreathWeight;
-	tell.chestHeave += (heaveAmplitude * (inhale - 0.35f) + m_enemyBrakeLean) * bw;
+	// 前足は体の真下でほぼ伸びて立っているので、胸を持ち上げる側は大きくできない(脚のIKが届かず前足が浮く)。
+	// 上下の幅を広げた分は、吐いて胸が沈む側(前足の肘が曲がる側)へ多く振る。
+	tell.chestHeave += (heaveAmplitude * (inhale - 0.55f) + m_enemyBrakeLean) * bw;
 	tell.neckPitch += (neckAmplitude * (inhale - 0.5f) + headHang) * bw;
 	// 吐くときに口が開く。疲れているほど大きく開けて喘ぐ。
 	tell.jawOpen += (jawBase + jawPant * (1.0f - inhale)) * bw * jawWeight;
@@ -4390,12 +4479,12 @@ void GameScene::draw(uint64_t deltatime)
 	// ライトから見た深度を作ってから、通常のカメラで描き直す2パス構成。
 	// 影パス用のシェーダーはライトのビュー射影行列を専用の定数バッファ(b7)から
 	// 直接読むため、カメラのビュー・射影行列は触らずに済んでいる。
-	RenderShadowMap();
+	{ PROFILE_SCOPE("影"); RenderShadowMap(); }
 
 	m_camera.Draw();
 	// 空。飛来の場面と同じ夕焼けにする(闘技場の壁の上に見える)。
 	// 以前は画面を消す色の青がそのまま見えていて、夕焼けの直後に空の色が変わってしまった。
-	m_flightBackdrop.DrawSky(m_camera.GetPosition());
+	{ PROFILE_SCOPE("空"); m_flightBackdrop.DrawSky(m_camera.GetPosition()); }
 
 	// 3軸カラー
 	Color axiscol[3] = {
@@ -4427,18 +4516,19 @@ void GameScene::draw(uint64_t deltatime)
 	}
 
 	// 闘技場の外の地面。床より十分下に置いてあり、闘技場の内側では床に隠れる。
-	m_outskirts.Draw();
+	{ PROFILE_SCOPE("外の地面"); m_outskirts.Draw(); }
 
 	// 闘技場に石の床と外周ブロックを描画する。
 	// 実際の衝突平面は後で描画し、ここでは見た目だけの外殻として
 	// m_wallsと同じ変換を使う。
 	// 床はマス目付き(ArenaFloor)。大きさと高さは初期化時に決めている。
-	m_arenaFloor.Draw();
+	{ PROFILE_SCOPE("床"); m_arenaFloor.Draw(); }
 
 	Renderer::DisableCulling(false);
 	if (m_arenaStoneWall.IsReady())
 	{
 		// 胸壁の付いた石の城壁(Poly Haven「Modular Fort 01」のモデルを16枚並べたもの)。
+		PROFILE_SCOPE("城壁");
 		m_arenaStoneWall.Draw();
 	}
 	else
@@ -4459,6 +4549,7 @@ void GameScene::draw(uint64_t deltatime)
 
 	// モチEΝを描画
 	{
+		PROFILE_SCOPE("プレイヤーの描画");
 	// プレイヤモチEΝの姿勢惁Eｱを取征E
 		SRT srt = m_player->getRenderSRT();
 		Matrix4x4 worldmtx{};
@@ -4473,6 +4564,7 @@ void GameScene::draw(uint64_t deltatime)
 
 	// 敵を描画
 	for (auto& e : m_enemies) {
+		PROFILE_SCOPE("敵の描画");
 		SRT srt = e->getRenderSRT();
 		Matrix4x4 worldmtx{};
 		worldmtx = srt.GetMatrix();
@@ -4496,24 +4588,27 @@ void GameScene::draw(uint64_t deltatime)
 	}
 
 	// キャラクターのブラー。ここより後に描く剣の軌跡・火花・UIはぼけない。
-	RenderCharacterMotionBlur();
+	{ PROFILE_SCOPE("モーションブラー"); RenderCharacterMotionBlur(); }
 
+	// ここから火球までのエフェクトは、光の分を別の画像へも書き出し、最後にぼかして画面へ足す。
+	{ PROFILE_SCOPE("光のにじみ(準備)"); EffectGlow::Get().BeginEffects(); }
 	// 剣の軌跡は半透明なので、キャラクターを描いた後に重ねる。
 	// 色は金色寄りにする。以前の白に近い色(1.0, 0.94, 0.72)は、床を明るい灰色のマス目にしてから
 	// 床に溶けてほとんど見えなくなった(2026-10-26に画面で確認)。
-	m_playerWeaponTrail.Draw(Color(1.0f, 0.78f, 0.30f, 1.0f));
+	{ PROFILE_SCOPE("剣の軌跡"); m_playerWeaponTrail.Draw(Color(1.0f, 0.78f, 0.30f, 1.0f)); }
 	// 命中の火花と閃光。カメラへ正対させるためビュー行列を渡す。
 	// 色は火花側が寿命に応じて白熱→橙→赤と変えるので、ここでは指定しない。
-	m_hitEffect.Draw(m_camera.GetViewMatrix());
+	{ PROFILE_SCOPE("火花・閃光"); m_hitEffect.Draw(m_camera.GetViewMatrix()); }
 	// 敵の攻撃の通り道。剣の軌跡(金色)と見分けられ、明るい灰色の床にも溶けない赤寄りの色にする
 	// (白っぽい色は、剣の軌跡で床に溶けて見えなかったことがある)。
 	const Color enemyTrailColor(0.95f, 0.30f, 0.18f, 0.65f);
-	m_enemyTailTrail.Draw(enemyTrailColor);
-	m_enemyHeadTrail.Draw(enemyTrailColor);
+	{ PROFILE_SCOPE("敵の軌跡(尾)"); m_enemyTailTrail.Draw(enemyTrailColor); }
+	{ PROFILE_SCOPE("敵の軌跡(頭)"); m_enemyHeadTrail.Draw(enemyTrailColor); }
 	// 土煙・地面の衝撃の輪・咆哮の衝撃波。半透明なので、加算合成の炎より先に描く。
-	m_enemyMotionFx.Draw(m_camera.GetViewMatrix());
+	{ PROFILE_SCOPE("土煙・衝撃波"); m_enemyMotionFx.Draw(m_camera.GetViewMatrix()); }
 	// 敵の火球と、吐く前に口に溜まる火。火花と同じく加算合成で、キャラクターの後に重ねる。
-	m_enemyFireball.Draw(m_camera.GetViewMatrix());
+	{ PROFILE_SCOPE("火球"); m_enemyFireball.Draw(m_camera.GetViewMatrix()); }
+	{ PROFILE_SCOPE("光のにじみ(合成)"); EffectGlow::Get().EndEffects(); }
 	// タイムラインエディターを開いている間は、エディターの3D表示(剣先の通り道・剣の箱)だけを出す。
 	DrawTimelineEditor3D();
 	if (m_drawAttackCollisionDebug && !m_enemyIntroActive && !m_timelineEditor.IsOpen())
@@ -4643,7 +4738,7 @@ void GameScene::draw(uint64_t deltatime)
 		m_timelineEditor.Draw(m_timelineAnalysis, m_timelineBladeHitsEnemy);
 		return;
 	}
-	DrawGameplayHud();
+	{ PROFILE_SCOPE("HUD"); DrawGameplayHud(); }
 	DrawEnemyIntroOverlay();
 	DrawBattleFinishOverlay();
 	DrawPauseOverlay();
@@ -4682,6 +4777,14 @@ void GameScene::WriteCaptureLog()
 		Vector3 foot{};
 		if (GetEnemyBoneWorld(ENEMY_FOOT_BONES[i], foot))
 			footHeight[i] = foot.y - ARENA_FLOOR_TOP_Y;
+	}
+	// 体の向き(尾の根元から首の根元へ向かう向き、度)。描く向きとクリップの体の回転を合わせた、見た目の向き。
+	// 尾回転を途中で抜けたときなどに、見た目の向きが飛ばないかを確かめる。
+	float bodyDirection = 0.0f;
+	{
+		Vector3 tail{}, neck{};
+		if (GetEnemyBoneWorld(EnemyBone::Tail1, tail) && GetEnemyBoneWorld(EnemyBone::Neck1, neck))
+			bodyDirection = std::atan2(neck.x - tail.x, neck.z - tail.z) * 180.0f / PI;
 	}
 	// 胴の高さ(倒れるクリップで体が地面へ着く瞬間を測る)と、プレイヤーの描画の高さ(接地の確認)。
 	Vector3 enemyBody{};
@@ -4731,7 +4834,7 @@ void GameScene::WriteCaptureLog()
 			attackGap = (std::min)(attackGap, distance - attackShape.radius - hurtShape.radius);
 		}
 	}
-	fprintf(m_captureLog, "%.2f,%d,%d,%.1f,%.1f,%.0f,%.0f,%.1f,%.1f,%.1f,%.1f,%.2f,%.2f,%.2f,%.2f,%zu,%zu,%.2f,%.1f,%.3f,%.2f,%.2f,%.3f,%.2f,%.1f,%d,%.1f,%.1f,%.1f,%.1f,%d,%.2f,%s,%.3f,%.2f,%.2f,%zu,%.3f,%.1f,%d,%.2f,%.2f,%d,%.2f,%d,%d\n",
+	fprintf(m_captureLog, "%.2f,%d,%d,%.1f,%.1f,%.0f,%.0f,%.1f,%.1f,%.1f,%.1f,%.2f,%.2f,%.2f,%.2f,%zu,%zu,%.2f,%.1f,%.3f,%.2f,%.2f,%.3f,%.2f,%.1f,%d,%.1f,%.1f,%.1f,%.1f,%d,%.2f,%s,%.3f,%.2f,%.2f,%zu,%.3f,%.1f,%d,%.2f,%.2f,%d,%.2f,%d,%d,%.1f\n",
 		m_battleSeconds,
 		static_cast<int>(e.getMotionState()),
 		static_cast<int>(e.getAttackKind()),
@@ -4771,7 +4874,8 @@ void GameScene::WriteCaptureLog()
 		m_enemyFootSlideFoot,
 		attackGap,
 		collision.enemyAttackLive ? 1 : 0,
-		collision.playerHurtHitIndex);
+		collision.playerHurtHitIndex,
+		bodyDirection);
 	m_enemyFootSlideMax = 0.0f;
 	m_enemyFootSlideFoot = -1;
 	m_enemyFootPlantErrorMax = 0.0f;
@@ -5952,23 +6056,88 @@ void GameScene::init()
 void GameScene::LoadPlayerAssetsOnWorker()
 {
 	const CharacterModelProfile& playerProfile = GetPlayerModelProfile();
-	// 影生成パス用の深度専用シェーダー。
-	// 本描画とは別に、ライトから見た深度だけを書き込むために使う。
-	m_shadowDepthShader.Create(
-		"shader/shadowDepthVS.hlsl",
-		"shader/shadowDepthPS.hlsl");
-	m_shadowDepthSkinShader.Create(
-		"shader/shadowDepthSkinVS.hlsl",
-		"shader/shadowDepthPS.hlsl");
-	// デバイスしか使わないので、ここ(裏のスレッド)で作ってよい。
-	m_motionBlur.Init();
-	m_motionBlurEnabled = GetDevSetting("motion_blur", "1") != "0";
+	// クリップはモデルごとの表(CharacterModelProfile)から引く。iniのキーで差し替えられる。
+	const auto locomotionClip = [&playerProfile](LocomotionClipSlot slot) {
+		return playerProfile.locomotionClips[static_cast<size_t>(slot)];
+	};
+
+	// 読むクリップ(ファイルと名前)を先に決めておく。読むかどうかの条件は、下で使うときと同じものをここで1回だけ見る。
+	std::vector<std::pair<std::string, std::string>> clipLoads;
+	clipLoads.emplace_back(locomotionClip(LocomotionClipSlot::WalkForward), "walk");
+	clipLoads.emplace_back(locomotionClip(LocomotionClipSlot::RunForward), "run");
+	// 待機モーション。idleクリップは何種類かあるので、これもiniで差し替えられるようにする。
+	clipLoads.emplace_back(GetDevSetting("idle", playerProfile.idleClip), "idle");
+	for (int index = 0; index < 3; ++index)
 	{
-		const std::string blurStrength = GetDevSetting("motion_blur_strength", "");
-		if (!blurStrength.empty())
-			m_motionBlur.SetStrength(std::stof(blurStrength));
+		clipLoads.emplace_back(Combat::PlayerComboStepOf(false, index + 1).clipFile, "weak_attack_" + std::to_string(index + 1));
+		clipLoads.emplace_back(Combat::PlayerComboStepOf(true, index + 1).clipFile, "heavy_attack_" + std::to_string(index + 1));
 	}
-	m_motionBlur.SetDebugViewEnabled(GetDevSetting("motion_blur_debug", "0") == "1");
+	// 移動のブレンドツリーの8本(左右が逆に見える場合は dev_settings.ini で差し替えられる。キーは LocomotionClipKey)。
+	// 無いクリップ(ファイル名が空)は読まない。同じ歩調の前向きクリップで代用される。
+	std::array<bool, static_cast<size_t>(LocomotionClipSlot::Count)> hasBlendClip{};
+	for (size_t index = 0; index < hasBlendClip.size(); ++index)
+	{
+		const auto slot = static_cast<LocomotionClipSlot>(index);
+		const std::string file = GetDevSetting(LocomotionClipKey(slot), locomotionClip(slot));
+		hasBlendClip[index] = !file.empty();
+		if (hasBlendClip[index])
+			clipLoads.emplace_back(file, std::string("blend_") + LocomotionClipKey(slot));
+	}
+	// 被弾ののけぞり。手持ちのクリップにある「impact」を使う(新規アセットは追加しない)。
+	const std::string impactFile = GetDevSetting("impact", playerProfile.impactClip);
+	if (!impactFile.empty())
+		clipLoads.emplace_back(impactFile, "impact");
+	// ダッシュ攻撃(走りながら弱攻撃)。モンハンの片手剣の突進斬りの役。
+	clipLoads.emplace_back(Combat::PlayerDashAttackStep().clipFile, "dash_attack");
+	// 力尽きるモーション(決着の演出)。dev_settings.ini の death で差し替えて見比べられる。
+	// 騎士には力尽きるクリップが無いので、そのときは設定しない(立ったまま決着の演出になる)。
+	const std::string deathFile = GetDevSetting("death", playerProfile.deathClip);
+	if (!deathFile.empty())
+		clipLoads.emplace_back(deathFile, "death");
+	// 回避の前転。クリップが無い(読めない)ときはプログラムで組んだ前転になる。
+	// dev_settings.ini の dodge で差し替えて見比べられる(dodge=none でプログラムの前転)。
+	const std::string dodgeFile = GetDevSetting("dodge", playerProfile.dodgeClip);
+	const bool hasDodgeClip = !dodgeFile.empty() && dodgeFile != "none" && std::filesystem::exists(dodgeFile);
+	if (hasDodgeClip)
+		clipLoads.emplace_back(dodgeFile, "dodge");
+
+	// シェーダー・クリップ・騎士のモデルは互いに使わないので、3本に分けて同時に読む。
+	// 保存ファイル(cache/)の無い初回(別のPCで最初に起動したときなど)は、順に読むとDebug版で約7秒かかっていた
+	// (シェーダー約1.7秒・モデル約3.7秒・クリップ17本約1.7秒)。
+	// - クリップは CAnimationData が1つずつ自分の Assimp::Importer で読むので、モデルの読み込み(AssimpPerse の共有の
+	//   作業領域を LoadMutex で守っている)と同時に動いてよい(敵の先読み EnemyPreload も同じ形で読んでいる)。
+	// - m_playerAnimationData はクリップのスレッドだけが触り、受け取るまで(get)ほかからは触らない。
+	// - シェーダーと光のにじみ・モーションブラーの準備はデバイスしか使わない(ShaderBlobCache は中で排他している)。
+	std::future<void> clipsLoaded = std::async(std::launch::async, [this, &clipLoads]() {
+		for (const auto& [file, name] : clipLoads)
+			m_playerAnimationData.LoadAnimation(file, name);
+	});
+	std::future<void> shadersLoaded = std::async(std::launch::async, [this]() {
+		// 影生成パス用の深度専用シェーダー。
+		// 本描画とは別に、ライトから見た深度だけを書き込むために使う。
+		m_shadowDepthShader.Create(
+			"shader/shadowDepthVS.hlsl",
+			"shader/shadowDepthPS.hlsl");
+		m_shadowDepthSkinShader.Create(
+			"shader/shadowDepthSkinVS.hlsl",
+			"shader/shadowDepthPS.hlsl");
+		m_motionBlur.Init();
+		m_motionBlurEnabled = GetDevSetting("motion_blur", "1") != "0";
+		{
+			const std::string blurStrength = GetDevSetting("motion_blur_strength", "");
+			if (!blurStrength.empty())
+				m_motionBlur.SetStrength(std::stof(blurStrength));
+		}
+		m_motionBlur.SetDebugViewEnabled(GetDevSetting("motion_blur_debug", "0") == "1");
+		// エフェクトの光のにじみ。消すと光る板だけになる(見比べ用)。
+		EffectGlow::Get().Init();
+		EffectGlow::Get().SetEnabled(GetDevSetting("effect_glow", "1") != "0");
+		{
+			const std::string glowIntensity = GetDevSetting("effect_glow_intensity", "");
+			if (!glowIntensity.empty())
+				EffectGlow::Get().SetIntensity(std::stof(glowIntensity));
+		}
+	});
 
 	m_playerAnimationMesh = std::make_unique<CAnimationMesh>();
 	m_playerAnimationMesh->LoadWithoutRenderResources(g_loadmodel[0].filename, g_loadmodel[0].texdirectoryname);
@@ -5980,14 +6149,9 @@ void GameScene::LoadPlayerAssetsOnWorker()
 	m_playerAnimator.Initialize(*m_playerAnimationMesh, playerProfile);
 	// 部位ごとの受ける形(頭・胴・腕・脚)を作る骨を、モデルの表から選んでおく。
 	ResolvePlayerJointBones();
-	// クリップはモデルごとの表(CharacterModelProfile)から引く。iniのキーで差し替えられる。
-	const auto locomotionClip = [&playerProfile](LocomotionClipSlot slot) {
-		return playerProfile.locomotionClips[static_cast<size_t>(slot)];
-	};
-	m_playerAnimationData.LoadAnimation(locomotionClip(LocomotionClipSlot::WalkForward), "walk");
-	m_playerAnimationData.LoadAnimation(locomotionClip(LocomotionClipSlot::RunForward), "run");
-	// 待機モーション。idleクリップは何種類かあるので、これもiniで差し替えられるようにする。
-	m_playerAnimationData.LoadAnimation(GetDevSetting("idle", playerProfile.idleClip), "idle");
+
+	// ここから下はクリップを使うので、読み終わるのを待つ。
+	clipsLoaded.get();
 	m_playerWalkAnimation = m_playerAnimationData.GetAnimation("walk", 0);
 	aiAnimation* playerRunAnimation = m_playerAnimationData.GetAnimation("run", 0);
 	std::array<aiAnimation*, 3> weakAttackAnimations{};
@@ -5996,8 +6160,6 @@ void GameScene::LoadPlayerAssetsOnWorker()
 	{
 		const std::string weakName = "weak_attack_" + std::to_string(index + 1);
 		const std::string heavyName = "heavy_attack_" + std::to_string(index + 1);
-		m_playerAnimationData.LoadAnimation(Combat::PlayerComboStepOf(false, index + 1).clipFile, weakName);
-		m_playerAnimationData.LoadAnimation(Combat::PlayerComboStepOf(true, index + 1).clipFile, heavyName);
 		weakAttackAnimations[index] = m_playerAnimationData.GetAnimation(weakName.c_str(), 0);
 		heavyAttackAnimations[index] = m_playerAnimationData.GetAnimation(heavyName.c_str(), 0);
 	}
@@ -6006,20 +6168,16 @@ void GameScene::LoadPlayerAssetsOnWorker()
 
 	// 移動のブレンドツリー。前後左右 × 歩き/走り の8本を速度で混ぜる。
 	// どのクリップをどの方向へ使うかはモデルごとの表(CharacterModelProfile::locomotionClips)。
-	// 左右が逆に見える場合は dev_settings.ini で差し替えられる(ビルド不要。キーは LocomotionClipKey)。
 	{
 		// 並び順は CCharacterAnimator の [方向(前,右,後,左) x 2 + 歩調(歩き,走り)] に合わせる。
 		std::array<aiAnimation*, 8> blendClips{};
 		static_assert(std::tuple_size_v<decltype(blendClips)> == static_cast<size_t>(LocomotionClipSlot::Count));
 		for (size_t index = 0; index < blendClips.size(); ++index)
 		{
-			const auto slot = static_cast<LocomotionClipSlot>(index);
-			const std::string defaultFile = locomotionClip(slot);
-			const std::string file = GetDevSetting(LocomotionClipKey(slot), defaultFile);
-			if (file.empty())
+			if (!hasBlendClip[index])
 				continue; // 無いクリップは同じ歩調の前向きクリップで代用される
+			const auto slot = static_cast<LocomotionClipSlot>(index);
 			const std::string name = std::string("blend_") + LocomotionClipKey(slot);
-			m_playerAnimationData.LoadAnimation(file, name);
 			blendClips[index] = m_playerAnimationData.GetAnimation(name.c_str(), 0);
 		}
 		m_playerAnimator.SetLocomotionBlendSpace(
@@ -6031,45 +6189,19 @@ void GameScene::LoadPlayerAssetsOnWorker()
 	}
 	m_playerAnimator.SetIdleAnimation(playerIdleAnimation);
 	m_playerAnimator.SetAttackAnimations(weakAttackAnimations, heavyAttackAnimations);
-	// 被弾ののけぞり。手持ちのクリップにある「impact」を使う(新規アセットは追加しない)。
-	{
-		const std::string impactFile = GetDevSetting("impact", playerProfile.impactClip);
-		if (!impactFile.empty())
-		{
-			m_playerAnimationData.LoadAnimation(impactFile, "impact");
-			m_playerAnimator.SetImpactAnimation(m_playerAnimationData.GetAnimation("impact", 0));
-		}
-	}
-	// ダッシュ攻撃(走りながら弱攻撃)。モンハンの片手剣の突進斬りの役。
-	m_playerAnimationData.LoadAnimation(Combat::PlayerDashAttackStep().clipFile, "dash_attack");
+	if (!impactFile.empty())
+		m_playerAnimator.SetImpactAnimation(m_playerAnimationData.GetAnimation("impact", 0));
 	m_playerAnimator.SetDashAttackAnimation(m_playerAnimationData.GetAnimation("dash_attack", 0));
-	// 力尽きるモーション(決着の演出)。dev_settings.ini の death で差し替えて見比べられる。
-	// 騎士には力尽きるクリップが無いので、そのときは設定しない(立ったまま決着の演出になる)。
+	if (!deathFile.empty())
 	{
-		const std::string deathFile = GetDevSetting("death", playerProfile.deathClip);
-		if (!deathFile.empty())
-		{
-			m_playerAnimationData.LoadAnimation(deathFile, "death");
-			m_playerAnimator.SetDeathAnimation(m_playerAnimationData.GetAnimation("death", 0));
-			m_playerAnimator.SetDeathRootMotionScale(playerProfile.deathRootMotion ? 1.0f : 0.0f);
-		}
-		else
-		{
-			m_playerAnimator.SetDeathAnimation(nullptr);
-		}
+		m_playerAnimator.SetDeathAnimation(m_playerAnimationData.GetAnimation("death", 0));
+		m_playerAnimator.SetDeathRootMotionScale(playerProfile.deathRootMotion ? 1.0f : 0.0f);
 	}
-	// 回避の前転。クリップが無い(読めない)ときはプログラムで組んだ前転になる。
-	// dev_settings.ini の dodge で差し替えて見比べられる(dodge=none でプログラムの前転)。
+	else
 	{
-		const std::string dodgeFile = GetDevSetting("dodge", playerProfile.dodgeClip);
-		aiAnimation* dodgeAnimation = nullptr;
-		if (!dodgeFile.empty() && dodgeFile != "none" && std::filesystem::exists(dodgeFile))
-		{
-			m_playerAnimationData.LoadAnimation(dodgeFile, "dodge");
-			dodgeAnimation = m_playerAnimationData.GetAnimation("dodge", 0);
-		}
-		m_playerAnimator.SetDodgeAnimation(dodgeAnimation);
+		m_playerAnimator.SetDeathAnimation(nullptr);
 	}
+	m_playerAnimator.SetDodgeAnimation(hasDodgeClip ? m_playerAnimationData.GetAnimation("dodge", 0) : nullptr);
 
 	// 攻撃中の腰の回転の取り込み方(調整用)。0=取り込まない / 1=バインド姿勢からの変化 / 2=クリップのまま
 	m_playerAnimator.SetAttackHipsRotationMode(std::stoi(GetDevSetting(
@@ -6080,6 +6212,9 @@ void GameScene::LoadPlayerAssetsOnWorker()
 		std::cout << "[Player] walk animation not loaded" << std::endl;
 	if (playerRunAnimation == nullptr)
 		std::cout << "[Player] run animation not loaded" << std::endl;
+	shadersLoaded.get();
+	// 飛来の場面の裏で読むときは、ここで読み込みが終わる(ローディングの長さを見るため)。
+	LogStartup("game: worker assets loaded");
 }
 
 /**
@@ -6556,7 +6691,8 @@ void GameScene::UpdateEnemyFireballs(float deltaSeconds, bool playerInvincible)
 	for (const EnemyFireball::Impact& impact : impacts)
 	{
 		// 爆発の火花。上へ向けて大きく散らす。
-		m_hitEffect.Spawn(impact.position + Vector3(0.0f, 2.0f, 0.0f), Vector3(0.0f, 1.0f, 0.0f), 24, 1.7f);
+		m_hitEffect.Spawn(impact.position + Vector3(0.0f, 2.0f, 0.0f), Vector3(0.0f, 1.0f, 0.0f), 24, 1.7f,
+			HitEffect::Kind::Impact);
 		// 地面で爆発したときは、爆風で土煙が輪になって広がる。
 		if (impact.position.y < ARENA_FLOOR_TOP_Y + 6.0f)
 		{
@@ -6605,7 +6741,8 @@ void GameScene::OnEnemyChargeHitWall(enemy& e, const Vector3& headPosition, cons
 		headPosition + Vector3(0.0f, 14.0f, 0.0f),
 		-forward + Vector3(0.0f, 0.6f, 0.0f),
 		30,
-		1.8f);
+		1.8f,
+		HitEffect::Kind::Impact);
 	// 壁の根元から土煙が噴き上がる。
 	Vector3 wallFoot = headPosition;
 	wallFoot.y = ARENA_FLOOR_TOP_Y;
@@ -6622,21 +6759,48 @@ void GameScene::PushEnemyBodyOutOfWalls()
 
 	// 体の形を、骨の位置を中心にした球の集まりで表す(骨と半径はモデルの表の bodySpheres)。
 	// 骨から取るので、首を伸ばす・尾を振る・体を回すといった姿勢の変化にもそのまま付いてくる。
+	// 尾の中ほどから先(Tail2・Tail3 の骨と尾の先)は別に分け、体を押す代わりに尾を曲げて壁から離す。
+	// 尾の先まで体を押す球に含めていた頃は、壁際で向き直ったり尾を振ったりするたびに、
+	// 尾の先が壁に触れただけで体ごと毎秒100〜700ほど押され、足が床を大きく滑っていた
+	// (ユーザーから「壁付近で攻撃しようとすると壁に押されてすごく滑る」と指摘)。
+	// 3つめの値は、その点を動かす尾の骨の数(Tail2の骨=1: Tail1だけ、Tail3の骨=2、尾の先=3)。
+	struct TailSphere { Vector3 center; float radius; int bones; };
+	const bool bendTail = m_enemyProfile->HasBone(EnemyBone::Tail1) &&
+		m_enemyProfile->HasBone(EnemyBone::Tail2) && m_enemyProfile->HasBone(EnemyBone::Tail3);
+	const auto tailBonesOf = [&](const std::string& bone)
+	{
+		if (!bendTail || bone.empty())
+			return 0;
+		return bone == m_enemyProfile->Bone(EnemyBone::Tail2) ? 1 : bone == m_enemyProfile->Bone(EnemyBone::Tail3) ? 2 : 0;
+	};
 	const std::vector<EnemyBodySphere>& parts = m_enemyProfile->bodySpheres;
 	std::vector<std::pair<Vector3, float>> spheres;
+	std::vector<TailSphere> tailSpheres;
 	spheres.reserve(parts.size() + 2);
 	for (const EnemyBodySphere& part : parts)
 	{
 		Vector3 position{};
-		if (GetEnemyBoneWorld(part.bone.c_str(), position))
-			spheres.emplace_back(position, part.radius * Combat::EnemyReachScale());
+		if (!GetEnemyBoneWorld(part.bone.c_str(), position))
+			continue;
+		const float radius = part.radius * Combat::EnemyReachScale();
+		if (const int bones = tailBonesOf(part.bone); bones > 0)
+			tailSpheres.push_back({ position, radius, bones });
+		else
+			spheres.emplace_back(position, radius);
 	}
 	// 骨の無い先端(口先・尾の先)も足す。尾の先は最後の骨よりさらに先にある。
 	if (m_enemyMouthValid)
 		spheres.emplace_back(m_enemyMouthPosition, m_enemyProfile->mouthRadius * Combat::EnemyReachScale());
 	Vector3 tail2{}, tail3{};
 	if (GetEnemyBoneWorld(EnemyBone::Tail2, tail2) && GetEnemyBoneWorld(EnemyBone::Tail3, tail3))
-		spheres.emplace_back(tail3 + (tail3 - tail2) * m_enemyProfile->tailTipExtend, m_enemyProfile->tailTipRadius * Combat::EnemyReachScale());
+	{
+		const Vector3 tip = tail3 + (tail3 - tail2) * m_enemyProfile->tailTipExtend;
+		const float radius = m_enemyProfile->tailTipRadius * Combat::EnemyReachScale();
+		if (bendTail)
+			tailSpheres.push_back({ tip, radius, 3 });
+		else
+			spheres.emplace_back(tip, radius);
+	}
 	if (spheres.empty())
 		return;
 
@@ -6669,6 +6833,88 @@ void GameScene::PushEnemyBodyOutOfWalls()
 		}
 	}
 	push.y = 0.0f;
+
+	// 尾が壁にめり込んでいたら、めり込んだ分だけ尾を壁から離す向きへ曲げる(次のフレームの姿勢から効く)。
+	float tailDepth = -1.0e9f;     // 一番深いめり込み(負なら壁から離れている距離)
+	Vector3 tailInward{};          // そのときの壁の内向きの法線
+	const TailSphere* tailHit = nullptr;
+	for (const auto& wallObject : m_walls)
+	{
+		const PLANEINFO pi = wallObject->getEquation().GetPlaneInfo();
+		Vector3 normal(pi.plane.a, 0.0f, pi.plane.c);
+		const float length = normal.Length();
+		if (length <= 0.0001f)
+			continue;
+		normal /= length;
+		const float planeD = pi.plane.d / length;
+		const float inside = planeD >= 0.0f ? 1.0f : -1.0f;
+		for (const TailSphere& sphere : tailSpheres)
+		{
+			const float depth = sphere.radius -
+				((normal.Dot(sphere.center + push) + planeD) * inside - ARENA_WALL_DEPTH * 0.5f);
+			if (depth > tailDepth)
+			{
+				tailDepth = depth;
+				tailInward = normal * inside;
+				tailHit = &sphere;
+			}
+		}
+	}
+	// 壁から少し(尾の先の太さ程度)離れるまでは「触れている」とみなし、曲げを戻さない
+	// (戻してはまた当たって曲げる、を毎フレーム繰り返すと尾が震える)。
+	const float touchMargin = m_enemyProfile->tailTipRadius * Combat::EnemyReachScale();
+	m_enemyTailTouchingWall = tailHit != nullptr && tailDepth > -touchMargin;
+	if (tailHit != nullptr && tailDepth > 0.0f)
+	{
+		// tailYaw を1ラジアン増やしたとき、めり込んだ点がワールドでどちらへどれだけ動くか。
+		// BuildEnemyTellRotations と同じく、尾の骨(Tail1・Tail2・Tail3 へ 4:3.5:2.5 で分ける)を、
+		// 骨のローカルで「モデルの上(upModel)」に当たる軸まわりに回したときの動きを、骨の行列から求める。
+		// 骨の行列や描画の行列に裏返しが入っていても、向きを取り違えない。
+		const Vector3 upModel(0.0f, 0.0f, -1.0f);
+		const Matrix4x4 world = e.getRenderSRT().GetMatrix();
+		const Vector3 pointModel = Vector3::Transform(tailHit->center, world.Invert());
+		const auto& globals = m_enemyAnimationMesh->GetDebugBoneMatrices();
+		const std::pair<EnemyBone, float> shares[] = {
+			{ EnemyBone::Tail1, 0.40f }, { EnemyBone::Tail2, 0.35f }, { EnemyBone::Tail3, 0.25f } };
+		Vector3 motion(0.0f, 0.0f, 0.0f);
+		for (int i = 0; i < tailHit->bones; ++i)
+		{
+			const auto found = globals.find(m_enemyProfile->Bone(shares[i].first));
+			if (found == globals.end())
+				continue;
+			const Matrix4x4& global = found->second;
+			Matrix4x4 rotation = global;
+			rotation._41 = rotation._42 = rotation._43 = 0.0f;
+			Vector3 axisLocal = Vector3::TransformNormal(upModel, rotation.Invert());
+			if (axisLocal.LengthSquared() < 0.000001f)
+				continue;
+			axisLocal.Normalize();
+			// 回転の行列(行ベクトル)では、軸 a まわりに少し回すと点 p は a×p の向きへ動く。
+			const Vector3 pointLocal = Vector3::Transform(pointModel, global.Invert());
+			const Vector3 motionModel = Vector3::TransformNormal(axisLocal.Cross(pointLocal), global);
+			motion += Vector3::TransformNormal(motionModel, world) * shares[i].second;
+		}
+		motion.y = 0.0f;
+		float gain = motion.Dot(tailInward);
+		// 尾がほぼ壁へまっすぐ向いているときは、横へ曲げても壁から離れにくい。
+		// 曲げると尾の届く長さが縮むので、今曲げている側(なければ壁から離れる側)へ大きめに曲げる。
+		const float minGain = motion.Length() * 0.3f;
+		if (std::abs(gain) < minGain)
+		{
+			const float side = std::abs(m_enemyTailWallBend) > 0.01f ? (m_enemyTailWallBend > 0.0f ? 1.0f : -1.0f)
+				: (gain >= 0.0f ? 1.0f : -1.0f);
+			gain = side * minGain;
+		}
+		// 壁の面ちょうどで止めると、回り込みで体が向きを変えるたびにまためり込むので、少し(尾の先の太さの3割)離す。
+		constexpr float TAIL_WALL_BEND_LIMIT = 1.4f;
+		if (std::abs(gain) > 0.0001f)
+			m_enemyTailWallBend = std::clamp(m_enemyTailWallBend + (tailDepth + touchMargin * 0.3f) / gain,
+				-TAIL_WALL_BEND_LIMIT, TAIL_WALL_BEND_LIMIT);
+		// 曲げ切っても尾の先の太さより深くめり込むとき(壁へまっすぐ尾を振り込んだときなど)だけ、
+		// 超えた分を体で押す。尾が壁を大きく突き抜けて見えないように。
+		if (std::abs(m_enemyTailWallBend) >= TAIL_WALL_BEND_LIMIT - 0.0001f && tailDepth > touchMargin)
+			push += tailInward * (tailDepth - touchMargin);
+	}
 	if (push.LengthSquared() < 0.0001f)
 		return;
 
@@ -7187,6 +7433,9 @@ void GameScene::CaptureEnemyBlendFromPose()
 		!m_enemyAnimationMesh->GetLastSampledPose().empty();
 	if (m_enemyAttackBlendFromPoseValid)
 		m_enemyAttackBlendFromPose = m_enemyAnimationMesh->GetLastSampledPose();
+	// 尾回転を途中で抜けたつなぎの途中で次のつなぎが始まった。つなぎ元に残っている体の回転の割合を引き継ぐ。
+	if (m_enemySpinExitBlend)
+		m_enemySpinExitYawScale = m_enemyAttackBlendFromPoseValid ? m_enemySpinExitYawWeightLast : 0.0f;
 }
 
 void GameScene::MeasureEnemyFootSlide(float deltaSeconds)
@@ -8459,7 +8708,7 @@ float GameScene::CalcEnemyOccludedCameraDistance(float desiredDistance) const
 	return std::max(entry - MARGIN, 12.0f);
 }
 
-Matrix4x4 GameScene::BuildLightViewProjection() const
+Matrix4x4 GameScene::BuildLightViewProjection(float* outOrthoSize) const
 {
 	// 平行光源なので、ライトの位置そのものには意味が無く「向き」と
 	// 「影を掛ける範囲」だけが効く。闘技場全体を覆う正射影を作る。
@@ -8508,6 +8757,8 @@ Matrix4x4 GameScene::BuildLightViewProjection() const
 	const Matrix4x4 projection = Matrix4x4::CreateOrthographic(
 		orthoSize, orthoSize, 1.0f, LIGHT_DISTANCE * 2.0f);
 
+	if (outOrthoSize)
+		*outOrthoSize = orthoSize;
 	return view * projection;
 }
 
@@ -8519,36 +8770,49 @@ void GameScene::RenderShadowMap()
 		return;
 	}
 
-	const Matrix4x4 lightViewProjection = BuildLightViewProjection();
-	Renderer::SetLightViewProjection(lightViewProjection, true);
+	float orthoSize = 0.0f;
+	const Matrix4x4 lightViewProjection = BuildLightViewProjection(&orthoSize);
+	// キャラクターが自分の影を調べる位置を、法線の向きへ1テクセル分ずらす。
+	// 範囲を広げる登場演出ではテクセルも大きくなるので、範囲に合わせて変える。
+	constexpr float SHADOW_NORMAL_OFFSET_TEXELS = 1.0f;
+	const float normalOffset =
+		orthoSize / static_cast<float>(Renderer::SHADOW_MAP_SIZE) * SHADOW_NORMAL_OFFSET_TEXELS;
+	Renderer::SetLightViewProjection(lightViewProjection, true, normalOffset);
 
 	Renderer::BeginShadowPass();
+
+	// 体と、手に持たせた剣を影の深度へ描く。
+	// CAnimationMesh::Draw() は剣を本描画用のシェーダー(カメラの行列で変換する)で描くため、
+	// 影パスで使うと剣だけライトの視点で描かれず、剣の影が出なかった。剣も影用のシェーダーで描く。
+	auto drawCharacterDepth = [this](CAnimationMesh& mesh, const Matrix4x4& world, BoneCombMatrix& bones)
+	{
+		Matrix4x4 bodyWorld = world;
+		Renderer::SetWorldMatrix(&bodyWorld);
+		m_shadowDepthSkinShader.SetGPU();
+		bones.Update();
+		bones.SetGPU();
+		mesh.DrawSkinnedBody();
+
+		Matrix4x4 swordWorld{};
+		if (mesh.GetAttachedSwordWorldMatrix(swordWorld))
+		{
+			Renderer::SetWorldMatrix(&swordWorld);
+			m_shadowDepthShader.SetGPU();
+			mesh.DrawAttachedSwordGeometry();
+		}
+	};
 
 	// 影を落とす対象だけを描く。地面や壁は影の受け手であって落とし手ではないので
 	// ここでは描かない(自分自身の影で暗くなるのを避ける)。
 	if (m_playerAnimationMesh && m_player)
-	{
-		const SRT srt = m_player->getRenderSRT();
-		Matrix4x4 worldmtx = srt.GetMatrix();
-		Renderer::SetWorldMatrix(&worldmtx);
-		m_shadowDepthSkinShader.SetGPU();
-		m_playerBoneComb.Update();
-		m_playerBoneComb.SetGPU();
-		m_playerAnimationMesh->Draw();
-	}
+		drawCharacterDepth(*m_playerAnimationMesh, m_player->getRenderSRT().GetMatrix(), m_playerBoneComb);
 
 	if (m_enemyAnimationMesh)
 	{
 		for (const auto& e : m_enemies)
 		{
 			if (!e) continue;
-			const SRT srt = e->getRenderSRT();
-			Matrix4x4 worldmtx = srt.GetMatrix();
-			Renderer::SetWorldMatrix(&worldmtx);
-			m_shadowDepthSkinShader.SetGPU();
-			m_enemyBoneComb.Update();
-			m_enemyBoneComb.SetGPU();
-			m_enemyAnimationMesh->Draw();
+			drawCharacterDepth(*m_enemyAnimationMesh, e->getRenderSRT().GetMatrix(), m_enemyBoneComb);
 		}
 	}
 
@@ -8729,7 +8993,7 @@ void GameScene::DebugCombat()
 			ImGui::Text("敵の攻撃: %s (半回転%d回・%s回り、進み %.0f%%)",
 				Combat::EnemyAttackDebugName(m_enemies.front()->getAttackKind()),
 				m_enemies.front()->getSpinHalfTurns(),
-				m_enemies.front()->getSpinSign() >= 0.0f ? "左" : "右",
+				m_enemies.front()->getSpinSign() >= 0.0f ? "右" : "左", // 正 = 向きが増える = 上から見て時計回り
 				100.0f * m_enemies.front()->getSpinProgress());
 		}
 		else if (m_enemies.front()->isChargeStunned())
