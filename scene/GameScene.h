@@ -424,6 +424,12 @@ private:
 	// アニメーションの更新で骨から求め直す(首を持ち上げる構えも含めた位置になる)。
 	Vector3 m_enemyMouthPosition{};
 	bool m_enemyMouthValid = false;
+	// 下あごの先(口の縁。ワールド)。よだれが垂れる所。下あごの骨に付いて動く(口を開ければ一緒に下がる)。
+	Vector3 m_enemyLipPosition{};
+	bool m_enemyLipValid = false;
+	// 下あごの先の、下あごの骨から見た位置。休止姿勢から1度だけ求める(0 = まだ、1 = 求めた、-1 = 求められない)。
+	Vector3 m_enemyLipLocal{};
+	int m_enemyLipLocalState = 0;
 	// 敵の体の動きに付ける演出(土煙・地面の衝撃の輪・咆哮の衝撃波)。
 	EnemyMotionEffects m_enemyMotionFx;
 	// 敵の攻撃の通り道。剣の軌跡と同じ WeaponTrail を、尾と頭に1本ずつ持たせる。

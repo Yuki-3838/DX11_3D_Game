@@ -655,8 +655,17 @@ void enemy::update(uint64_t dt)
 			? 1.31f + (0.26f - 1.31f) * t
 			: 1.31f + (2.00f - 1.31f) * -t;
 		const float desiredYaw = angleToTarget(targetPosition) + m_circleDirection * offset;
-		turnTowardYaw(desiredYaw, deltaSec, 4.0f, CIRCLE_TURN_SPEED * turnScale);
-		driveLocomotion(CIRCLE_SPEED * moveSpeedScale(), deltaSec, LOCOMOTION_ACCEL, LOCOMOTION_DECEL);
+		// 止まった状態(威嚇・怯みの後など)から歩き出すときは、少し待ってから速さと回る速さを上げていく。
+		// 描画は直前の姿勢から歩きへ0.3秒かけてつなぐが、その間も最初から全力で加速して向きを変えていたため、
+		// 脚を運ばないまま体だけが横へ流れた(威嚇の終わりの0.3秒で約13。ユーザーから「急に横移動する。滑って」)。
+		float startRamp = 1.0f;
+		if (m_circleFromStill)
+		{
+			const float r = std::clamp((m_stateTime - CIRCLE_START_DELAY) / CIRCLE_START_RAMP, 0.0f, 1.0f);
+			startRamp = r * r * (3.0f - 2.0f * r);
+		}
+		turnTowardYaw(desiredYaw, deltaSec, 4.0f, CIRCLE_TURN_SPEED * turnScale * startRamp);
+		driveLocomotion(CIRCLE_SPEED * moveSpeedScale() * startRamp, deltaSec, LOCOMOTION_ACCEL, LOCOMOTION_DECEL);
 		break;
 	}
 	case MotionState::Turn:
@@ -1076,6 +1085,9 @@ void enemy::changeState(MotionState nextState)
 	m_chargeStunned = false;
 	// 止まりかけの最中に怯み・咆哮などで状態が変わったら、止まる途中の攻撃は取り消す。
 	m_brakingForAttack = false;
+	// 止まった状態から周回の歩きへ入るか(Circle の歩き出しをゆっくりにする)。
+	// 後ずさりの勢いが残っているときは、そのまま歩きへつなぐ。
+	m_circleFromStill = nextState == MotionState::Circle && std::abs(m_locomotionSpeed) < 1.0f;
 	m_motionState = nextState;
 	m_stateTime = 0.0f;
 	carryPoseFrom(before, chestBefore);

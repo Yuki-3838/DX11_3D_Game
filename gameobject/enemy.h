@@ -245,6 +245,10 @@ private:
 	// 回る速さの上限(CIRCLE_TURN_SPEED)と合わせて、半径 = 速さ / 回る速さ ≒ 29 の弧になる。
 	// 以前の56のままだと弧が大きく(約37)、攻撃を決める距離(32)へ入りにくい。
 	static constexpr float CIRCLE_SPEED = 44.0f;
+	// 止まった状態から周回の歩きへ入るとき、動き出すまで待つ時間と、全力になるまでの時間(秒)。
+	// 待つ時間は、描画が直前の姿勢から歩きへつなぐ時間(GameScene の ENEMY_CLIP_SWITCH_BLEND_SECONDS 0.3秒)の大半。
+	static constexpr float CIRCLE_START_DELAY = 0.20f;
+	static constexpr float CIRCLE_START_RAMP = 0.50f;
 	static constexpr float RETREAT_SPEED = 98.0f;
 	// 回る速さの上限(ラジアン/秒)。以前は差の割合で回すだけで上限が無く、
 	// 真後ろへ回り込まれても1秒足らずで向き直っていた(毎秒1000度以上)。
@@ -307,6 +311,8 @@ private:
 	// 予兆・判定・隙をまたいで数える、攻撃を始めてからの時間。
 	float m_attackElapsed = 0.0f;
 	float m_circleDirection = 1.0f;
+	// 止まった状態から周回へ入ったか(changeState で決める)。歩き出しをゆっくりにする。
+	bool m_circleFromStill = false;
 	float m_visualGroundOffsetY = 0.0f;
 	Combat::EnemyAttackKind m_attackKind = Combat::EnemyAttackKind::Slam;
 	// 同じ攻撃が続けて出ると読み合いにならないため、直前に使った攻撃を覚えておく。

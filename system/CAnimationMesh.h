@@ -316,6 +316,16 @@ public:
 	/** 骨のモデル空間での位置(今の姿勢)。 */
 	bool GetBoneModelPosition(const std::string& boneName, Vector3& outPosition) const;
 
+	/** 骨のモデル空間での行列(休止姿勢)。今の姿勢の行列(GetDebugBoneMatrices)と同じ空間。 */
+	bool GetRestBoneModelMatrix(const std::string& boneName, Matrix4x4& outMatrix) const
+	{
+		const auto found = m_RestGlobalMatrices.find(boneName);
+		if (found == m_RestGlobalMatrices.end())
+			return false;
+		outMatrix = found->second;
+		return true;
+	}
+
 	/** IKで書き換えたローカル行列を、親子関係とGPUへ渡す行列へ反映する。 */
 	void RefreshBoneMatrices(BoneCombMatrix& bonecombarray);
 

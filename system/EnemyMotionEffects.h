@@ -173,24 +173,41 @@ public:
 	}
 
 	/**
-	 * @brief よだれを1滴垂らす。口元から糸を引いて伸び、切れて落ち、床に小さく広がって消える。
-	 * @param mouth    垂れ始める場所(下あごの縁)。
-	 * @param drift    落ちるときに引きずられる横の速さ(頭の動きの勢い)。
+	 * @brief よだれが垂れる所(下あごの縁)を毎回渡す。垂れている間のよだれは、ここに付いたまま動く。
+	 * @param lip  下あごの縁(ワールド)。
+	 * @param side 口の横の向き(滴ごとに縁の少し違う所から垂らすのに使う)。
+	 */
+	void SetDroolLip(const Vector3& lip, const Vector3& side)
+	{
+		m_lip = lip;
+		m_lipSide = side;
+		m_lipValid = true;
+	}
+
+	/**
+	 * @brief よだれを1滴垂らす。下あごの縁から糸を引いて伸び、切れて落ち、床に小さく広がって消える。
+	 * 垂れている間は下あごの縁(SetDroolLip)に付いて動き、頭が動くと遅れて揺れる。
+	 * @param drift    切れて落ちるときに足す横の速さ。
 	 * @param size     しずくの大きさ(半径)。
 	 * @param groundY  床の高さ。
 	 */
-	void SpawnDrip(const Vector3& mouth, const Vector3& drift, float size, float groundY)
+	void SpawnDrip(const Vector3& drift, float size, float groundY)
 	{
+		if (!m_lipValid)
+			return;
 		if (m_drips.size() >= MAX_DRIPS)
 			m_drips.erase(m_drips.begin());
 		Drip drip;
-		drip.anchor = mouth;
-		drip.position = mouth;
-		drip.velocity = drift;
+		// 縁の真ん中から左右へ少しずらす(毎回同じ1点から垂れると、つららのように見える)。
+		drip.anchorOffset = m_lipSide * ((Random01() - 0.5f) * size * 2.4f);
+		drip.anchor = m_lip + drip.anchorOffset;
+		drip.position = drip.anchor;
+		drip.drift = drift;
 		drip.size = size;
 		drip.groundY = groundY;
-		// 糸を引いて伸びている時間。滴ごとに少し変える。
-		drip.hangSeconds = 0.30f + 0.25f * Random01();
+		// 糸を引いて伸びている時間と、切れる直前の糸の長さ。滴ごとに少し変える。
+		drip.hangSeconds = 0.55f + 0.45f * Random01();
+		drip.hangLength = size * (5.0f + 4.0f * Random01());
 		m_drips.push_back(drip);
 	}
 
@@ -198,6 +215,7 @@ public:
 	{
 		if (deltaSeconds <= 0.0f)
 			return;
+		const float dt = std::min(deltaSeconds, 1.0f / 20.0f);
 		for (Drip& drip : m_drips)
 		{
 			drip.age += deltaSeconds;
@@ -206,14 +224,25 @@ public:
 				drip.landedAge += deltaSeconds;
 				continue;
 			}
-			if (drip.age < drip.hangSeconds)
+			if (!drip.broken)
 			{
-				// 口元から糸を引いて、ゆっくり伸びる(重さで少しずつ速くなる)。
-				const float t = drip.age / drip.hangSeconds;
-				drip.position = drip.anchor + Vector3(0.0f, -drip.size * 3.5f * t * t, 0.0f);
-				continue;
+				// 下あごの縁に付いたまま、糸がゆっくり伸びる。しずくは縁の真下へばねで引かれるので、
+				// 頭が動くと遅れて付いていき、止まると揺れ戻す(重いしずくが糸の先で揺れる)。
+				drip.anchor = m_lip + drip.anchorOffset;
+				const float t = std::clamp(drip.age / drip.hangSeconds, 0.0f, 1.0f);
+				const float length = drip.size * 0.6f + (drip.hangLength - drip.size * 0.6f) * t * t;
+				const Vector3 rest = drip.anchor + Vector3(0.0f, -length, 0.0f);
+				drip.velocity += ((rest - drip.position) * DRIP_SPRING - drip.velocity * DRIP_DAMPING) * dt;
+				drip.position += drip.velocity * dt;
+				if (drip.age < drip.hangSeconds)
+					continue;
+				// 糸が切れる。揺れていた勢いのまま落ちる。縁には短い糸が残り、すぐ縮んで消える。
+				drip.broken = true;
+				drip.velocity += drip.drift;
+				drip.brokenLength = (drip.position - drip.anchor).Length();
 			}
-			// 糸が切れて落ちる。
+			drip.anchor = m_lip + drip.anchorOffset;
+			drip.brokenAge += deltaSeconds;
 			drip.velocity.y -= DRIP_GRAVITY * deltaSeconds;
 			drip.position += drip.velocity * deltaSeconds;
 			if (drip.position.y <= drip.groundY)
@@ -294,7 +323,10 @@ public:
 				WithAlpha(color, puff.alpha * DUST_DENSITY * fadeIn * fadeOut), cameraRight, cameraUp);
 		}
 		// --- よだれ ---(深度を比べる組)
-		// 糸を引いている間は口元からしずくまで細い粒を並べ、落ちている間は短い尾を引く。床に着いたら薄く広がって消える。
+		// 垂れている間は下あごの縁からしずくまで、つながった細い糸で結ぶ(縁は太く、途中は細く、先にしずく)。
+		// 糸は縁から一度真下へ垂れてからしずくへ曲がる(しずくが揺れると糸がしなる)。
+		// 切れた後は縁に短い糸が残って縮み、しずくは短い尾を引いて落ちる。床に着いたら薄く広がって消える。
+		// 以前は粒を5つ並べただけで、離れた点の列に見えていた。
 		for (const Drip& drip : m_drips)
 		{
 			const Color slime = WithAlpha(DripColor(), DRIP_ALPHA);
@@ -306,18 +338,34 @@ public:
 					Vector3(1.0f, 0.0f, 0.0f), Vector3(0.0f, 0.0f, 1.0f));
 				continue;
 			}
-			const bool hanging = drip.age < drip.hangSeconds;
-			const Vector3 tailEnd = hanging
-				? drip.anchor
-				: drip.position - drip.velocity * 0.035f;
-			constexpr int STRAND_BEADS = 5;
-			for (int i = 1; i <= STRAND_BEADS; ++i)
+			if (!drip.broken)
 			{
-				const float k = static_cast<float>(i) / static_cast<float>(STRAND_BEADS + 1);
-				quad = PushDisc(quad, drip.position + (tailEnd - drip.position) * k,
-					drip.size * (0.55f - 0.25f * k), slime, cameraRight, cameraUp);
+				const float length = (drip.position - drip.anchor).Length();
+				const Vector3 bend = drip.anchor + Vector3(0.0f, -0.5f * length, 0.0f);
+				quad = PushStrand(quad, drip.anchor, bend, drip.position,
+					drip.size * 0.45f, drip.size * 0.16f, slime, cameraRight, cameraUp);
+				// 先のしずくは、糸が伸びるほど重く膨らむ。
+				const float grow = 0.55f + 0.45f * std::clamp(drip.age / drip.hangSeconds, 0.0f, 1.0f);
+				quad = PushDisc(quad, drip.position, drip.size * grow, slime, cameraRight, cameraUp);
 			}
-			quad = PushDisc(quad, drip.position, drip.size, slime, cameraRight, cameraUp);
+			else
+			{
+				// 縁に残った糸(0.2秒で縮む)。
+				const float left = 1.0f - std::clamp(drip.brokenAge / 0.2f, 0.0f, 1.0f);
+				if (left > 0.0f)
+				{
+					const Vector3 end = drip.anchor + Vector3(0.0f, -drip.brokenLength * 0.35f * left, 0.0f);
+					quad = PushStrand(quad, drip.anchor, (drip.anchor + end) * 0.5f, end,
+						drip.size * 0.4f, drip.size * 0.12f, WithAlpha(DripColor(), DRIP_ALPHA * left), cameraRight, cameraUp);
+				}
+				const Vector3 tail = drip.position - drip.velocity * 0.03f;
+				quad = PushStrand(quad, tail, (tail + drip.position) * 0.5f, drip.position,
+					drip.size * 0.12f, drip.size * 0.5f, slime, cameraRight, cameraUp);
+				quad = PushDisc(quad, drip.position, drip.size, slime, cameraRight, cameraUp);
+			}
+			// しずくの照り(濡れて光って見えるよう、上寄りに小さな明るい点)。
+			quad = PushDisc(quad, drip.position + (cameraUp * 0.35f - cameraRight * 0.25f) * drip.size,
+				drip.size * 0.32f, WithAlpha(Color(1.0f, 1.0f, 0.95f, 1.0f), 0.55f), cameraRight, cameraUp);
 		}
 		const std::size_t depthTestedQuads = quad;
 
@@ -395,11 +443,17 @@ private:
 	};
 	struct Drip
 	{
-		Vector3 anchor{};
+		Vector3 anchor{};       ///< いま糸が付いている所(下あごの縁 + anchorOffset)
+		Vector3 anchorOffset{}; ///< 縁の真ん中からのずれ
 		Vector3 position{};
 		Vector3 velocity{};
+		Vector3 drift{};        ///< 切れて落ちるときに足す横の速さ
 		float age = 0.0f;
 		float hangSeconds = 0.35f;
+		float hangLength = 4.0f;  ///< 切れる直前の糸の長さ
+		bool broken = false;      ///< 糸が切れて落ちているか
+		float brokenAge = 0.0f;
+		float brokenLength = 0.0f;
 		float size = 1.0f;
 		float groundY = 0.0f;
 		float landedAge = -1.0f; ///< 床に着いてからの時間(負なら落ちている途中)
@@ -463,6 +517,74 @@ private:
 	}
 
 	/**
+	 * @brief 画面に向いた細い糸を積む。a → control → b の曲線(2次ベジェ)に沿って、太さ widthA から widthB へ細る帯を張る。
+	 * 帯の真ん中の線だけ color の濃さにし、両側の縁は透明にする(区切りごとに四角形2枚)。
+	 */
+	std::size_t PushStrand(
+		std::size_t quad,
+		const Vector3& a,
+		const Vector3& control,
+		const Vector3& b,
+		float widthA,
+		float widthB,
+		const Color& color,
+		const Vector3& cameraRight,
+		const Vector3& cameraUp)
+	{
+		if (quad + STRAND_SEGMENTS * 2 > MAX_QUADS || color.w <= 0.002f)
+			return quad;
+		Color clear = color;
+		clear.w = 0.0f;
+		const auto pointAt = [&](float t)
+		{
+			const float u = 1.0f - t;
+			return a * (u * u) + control * (2.0f * u * t) + b * (t * t);
+		};
+		// 糸の向きに直交する、画面の中の横の向き。
+		const auto sideAt = [&](float t)
+		{
+			const float u = 1.0f - t;
+			const Vector3 d = (control - a) * (2.0f * u) + (b - control) * (2.0f * t);
+			Vector3 side = cameraRight * d.Dot(cameraUp) - cameraUp * d.Dot(cameraRight);
+			if (side.LengthSquared() < 1e-10f)
+				return cameraRight;
+			side.Normalize();
+			return side;
+		};
+		Vector3 p0 = pointAt(0.0f);
+		Vector3 s0 = sideAt(0.0f) * widthA;
+		for (std::size_t s = 1; s <= STRAND_SEGMENTS; ++s)
+		{
+			const float t = static_cast<float>(s) / static_cast<float>(STRAND_SEGMENTS);
+			const Vector3 p1 = pointAt(t);
+			const Vector3 s1 = sideAt(t) * (widthA + (widthB - widthA) * t);
+			std::size_t v = quad * 4;
+			m_vertices[v + 0].Position = p0 - s0;
+			m_vertices[v + 0].Diffuse = clear;
+			m_vertices[v + 1].Position = p0;
+			m_vertices[v + 1].Diffuse = color;
+			m_vertices[v + 2].Position = p1 - s1;
+			m_vertices[v + 2].Diffuse = clear;
+			m_vertices[v + 3].Position = p1;
+			m_vertices[v + 3].Diffuse = color;
+			++quad;
+			v = quad * 4;
+			m_vertices[v + 0].Position = p0;
+			m_vertices[v + 0].Diffuse = color;
+			m_vertices[v + 1].Position = p0 + s0;
+			m_vertices[v + 1].Diffuse = clear;
+			m_vertices[v + 2].Position = p1;
+			m_vertices[v + 2].Diffuse = color;
+			m_vertices[v + 3].Position = p1 + s1;
+			m_vertices[v + 3].Diffuse = clear;
+			++quad;
+			p0 = p1;
+			s0 = s1;
+		}
+		return quad;
+	}
+
+	/**
 	 * @brief 輪を1つ積む。半径 radius の円を真ん中に、幅 width の帯を張る。
 	 * 帯の内側と外側の縁は透明にし、真ん中だけ color の濃さにする(1区切りあたり四角形2枚)。
 	 * axisA/axisB に地面の2軸を渡せば地面に寝た輪、カメラの右・上を渡せば画面に向いた輪になる。
@@ -521,13 +643,19 @@ private:
 	static constexpr std::size_t MAX_PUFFS = 220;
 	static constexpr std::size_t MAX_RINGS = 8;
 	static constexpr std::size_t MAX_DRIPS = 12;
-	// しずく1つ = 粒6個(しずく+糸の粒5)。
+	// よだれの糸の区切りの数。
+	static constexpr std::size_t STRAND_SEGMENTS = 8;
+	// しずく1つ = 糸2本(切れた後の縁の糸と落ちる尾)+ しずく + 照り。
 	static constexpr std::size_t MAX_QUADS =
-		DISC_SEGMENTS * MAX_PUFFS + RING_SEGMENTS * 2 * MAX_RINGS * 2 + DISC_SEGMENTS * 6 * MAX_DRIPS;
+		DISC_SEGMENTS * MAX_PUFFS + RING_SEGMENTS * 2 * MAX_RINGS * 2 +
+		(STRAND_SEGMENTS * 2 * 2 + DISC_SEGMENTS * 2) * MAX_DRIPS;
 	// よだれ。重力はワールドの長さ(1m 約10)で約9.8m/s²。床の染みが消えるまでの時間。
 	static constexpr float DRIP_GRAVITY = 98.0f;
 	static constexpr float DRIP_PUDDLE_SECONDS = 1.6f;
-	static constexpr float DRIP_ALPHA = 0.85f;
+	static constexpr float DRIP_ALPHA = 0.78f;
+	// 垂れているしずくを下あごの縁の真下へ引くばねの強さと、揺れの収まり方(1/秒)。
+	static constexpr float DRIP_SPRING = 140.0f;
+	static constexpr float DRIP_DAMPING = 9.0f;
 	// 濁った薄い黄緑のよだれ。床(明るい灰色)の上でも見えるよう少し濃くする。
 	static Color DripColor() { return Color(0.78f, 0.80f, 0.62f, 1.0f); }
 	// 速さが1秒で約 e^-3.5 ≒ 3% まで落ちる。
@@ -546,6 +674,10 @@ private:
 	std::vector<Ring> m_groundRings;
 	std::vector<Ring> m_roarRings;
 	std::vector<Drip> m_drips;
+	// よだれが垂れる下あごの縁(SetDroolLip)。
+	Vector3 m_lip{};
+	Vector3 m_lipSide{ 1.0f, 0.0f, 0.0f };
+	bool m_lipValid = false;
 	std::vector<VERTEX_3D> m_vertices;
 	CVertexBuffer<VERTEX_3D> m_vertexBuffer;
 	CIndexBuffer m_indexBuffer;
