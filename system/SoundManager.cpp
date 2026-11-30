@@ -14,6 +14,11 @@
 #include <string>
 #include <utility>
 #include <vector>
+#include <thread>
+#include <chrono>
+#include <mutex>
+#include <condition_variable>
+#include <deque>
 
 namespace
 {
@@ -31,6 +36,27 @@ namespace
         bool active = false;
         // 何の音を鳴らしているか(途中で止めたい音だけ見分ける。0は区別しない)。
         int tag = 0;
+    };
+
+    // 効果音の出口。デバイスは一度開いたら閉じずに使い回す。
+    // 以前は鳴らすたびに waveOutOpen と音データの丸ごとコピー・音量の掛け算をし、鳴り終わると
+    // waveOutClose していた。命中・回避・咆哮のたびにゲームの1フレームが数ミリ秒止まっていた
+    // (計測: 命中音の再生が最大6.4ms)。
+    struct SfxVoice
+    {
+        HWAVEOUT device = nullptr;
+        WAVEHDR header{};
+        // 鳴っているか(鳴り終わってまだ片付けていないものも含む)。
+        bool active = false;
+        int tag = 0;
+    };
+
+    // 音量を掛けた後の効果音。音量が変わったときだけ作り直す。
+    struct ScaledSfx
+    {
+        const std::vector<int16_t>* source = nullptr;
+        float volume = -1.0f;
+        std::vector<int16_t> samples;
     };
 
     // 途中で止めることがある効果音の見分け。
@@ -237,6 +263,28 @@ namespace
             m_enemyRoarSamples = LoadWaveFile("assets/audio/dragon_roar.wav");
             m_dodgeSamples = LoadWaveFile("assets/audio/dodge.wav");
             m_dragonAttackSamples = LoadWaveFile("assets/audio/dragon_attack.wav");
+
+            // 戦闘中に初めて鳴らした瞬間に止まらないよう、出口を開き、音量を掛けた音を先に作っておく。
+            const WAVEFORMATEX format = GetFormat();
+            for (SfxVoice& voice : m_sfxVoices)
+            {
+                if (voice.device == nullptr &&
+                    waveOutOpen(&voice.device, WAVE_MAPPER, &format, 0, 0, CALLBACK_NULL) != MMSYSERR_NOERROR)
+                {
+                    voice.device = nullptr;
+                }
+            }
+            ScaledSamples(m_swordSwingSamples, m_sfxVolume);
+            ScaledSamples(m_enemyRoarSamples, m_sfxVolume);
+            ScaledSamples(m_dodgeSamples, m_sfxVolume);
+            ScaledSamples(m_dragonAttackSamples, m_sfxVolume);
+            StartSfxThread();
+        }
+
+        ~RuntimeAudio()
+        {
+            // Shutdown を通らずに終わっても、スレッドを残したまま壊さない(残すと強制終了になる)。
+            StopSfxThread();
         }
 
         void Update()
@@ -244,19 +292,18 @@ namespace
             if (!m_initialized)
                 return;
 
+            // 効果音の片付けは音のスレッドが行う(SfxThreadMain)。
             LoopBgmIfFinished();
-            for (Voice& voice : m_sfxVoices)
-            {
-                if (voice.active && (voice.header.dwFlags & WHDR_DONE) != 0)
-                    CloseVoice(voice);
-            }
         }
 
         void Shutdown()
         {
             StopBgm();
-            for (Voice& voice : m_sfxVoices)
-                CloseVoice(voice);
+            // 出口を閉じる前に音のスレッドを止める(出口は音のスレッドが使っている)。
+            StopSfxThread();
+            for (SfxVoice& voice : m_sfxVoices)
+                CloseSfx(voice);
+            m_scaledSfx.clear();
             m_swordSwingSamples.clear();
             m_enemyRoarSamples.clear();
             m_dodgeSamples.clear();
@@ -313,11 +360,9 @@ namespace
         // 鳴っている咆哮を止める(登場の演出を飛ばしたとき、声だけが戦闘へ残らないように)。
         void StopEnemyRoar()
         {
-            for (Voice& voice : m_sfxVoices)
-            {
-                if (voice.active && voice.tag == SFX_TAG_ENEMY_ROAR)
-                    CloseVoice(voice);
-            }
+            if (!m_initialized)
+                return;
+            PushSfxRequest(SfxRequest{ nullptr, SFX_TAG_ENEMY_ROAR, true, m_sfxVolume });
         }
 
         void PlayDodge()
@@ -364,15 +409,106 @@ namespace
             }
         }
 
+        // 効果音を鳴らす。ゲームのスレッドは頼むだけで、waveOut の命令は音のスレッドが出す。
+        // waveOut の命令はドライバーの都合で数十ミリ秒止まることがあり(計測: 回避の音で約32ms)、
+        // ゲームのスレッドで出すと、回避・被弾のたびに一瞬フレームが落ちていた。
         void PlaySfx(const std::vector<int16_t>& samples, int tag = 0)
         {
             if (!m_initialized && !InitializeOnDemand())
                 return;
             if (samples.empty())
                 return;
+            PushSfxRequest(SfxRequest{ &samples, tag, false, m_sfxVolume });
+        }
 
-            Voice* selected = nullptr;
-            for (Voice& voice : m_sfxVoices)
+    private:
+        // 音のスレッドへの頼みごと。stop のときは tag の音を止める。
+        struct SfxRequest
+        {
+            const std::vector<int16_t>* samples = nullptr;
+            int tag = 0;
+            bool stop = false;
+            float volume = 1.0f;
+        };
+
+        void PushSfxRequest(const SfxRequest& request)
+        {
+            StartSfxThread();
+            {
+                std::lock_guard<std::mutex> lock(m_sfxMutex);
+                m_sfxRequests.push_back(request);
+            }
+            m_sfxWake.notify_one();
+        }
+
+        void StartSfxThread()
+        {
+            if (m_sfxThread.joinable())
+                return;
+            m_sfxThreadQuit = false;
+            m_sfxThread = std::thread([this]() { SfxThreadMain(); });
+        }
+
+        void StopSfxThread()
+        {
+            if (!m_sfxThread.joinable())
+                return;
+            {
+                std::lock_guard<std::mutex> lock(m_sfxMutex);
+                m_sfxThreadQuit = true;
+                m_sfxRequests.clear();
+            }
+            m_sfxWake.notify_one();
+            m_sfxThread.join();
+        }
+
+        // 音のスレッド。頼みごとを処理し、鳴り終わった出口を片付ける。出口(m_sfxVoices)はこのスレッドだけが触る。
+        void SfxThreadMain()
+        {
+            std::deque<SfxRequest> pending;
+            for (;;)
+            {
+                {
+                    std::unique_lock<std::mutex> lock(m_sfxMutex);
+                    m_sfxWake.wait_for(lock, std::chrono::milliseconds(50),
+                        [this]() { return m_sfxThreadQuit || !m_sfxRequests.empty(); });
+                    if (m_sfxThreadQuit)
+                        return;
+                    pending.swap(m_sfxRequests);
+                }
+                for (const SfxRequest& request : pending)
+                {
+                    if (request.stop)
+                    {
+                        for (SfxVoice& voice : m_sfxVoices)
+                        {
+                            if (voice.active && voice.tag == request.tag)
+                                StopSfx(voice);
+                        }
+                    }
+                    else if (request.samples != nullptr)
+                    {
+                        PlaySfxNow(*request.samples, request.tag, request.volume);
+                    }
+                }
+                pending.clear();
+                for (SfxVoice& voice : m_sfxVoices)
+                {
+                    // 鳴り終わったら片付けるだけ。出口は開いたままにする。
+                    if (voice.active && (voice.header.dwFlags & WHDR_DONE) != 0)
+                        StopSfx(voice);
+                }
+            }
+        }
+
+        void PlaySfxNow(const std::vector<int16_t>& samples, int tag, float volume)
+        {
+            const std::vector<int16_t>& scaled = ScaledSamples(samples, volume);
+            if (scaled.empty())
+                return;
+
+            SfxVoice* selected = nullptr;
+            for (SfxVoice& voice : m_sfxVoices)
             {
                 if (!voice.active)
                 {
@@ -381,12 +517,36 @@ namespace
                 }
             }
             if (selected == nullptr)
-            {
                 selected = &m_sfxVoices.front();
-                CloseVoice(*selected);
+            StopSfx(*selected);
+
+            if (selected->device == nullptr)
+            {
+                const WAVEFORMATEX format = GetFormat();
+                if (waveOutOpen(&selected->device, WAVE_MAPPER, &format, 0, 0, CALLBACK_NULL) != MMSYSERR_NOERROR)
+                {
+                    selected->device = nullptr;
+                    return;
+                }
             }
-            if (OpenVoice(*selected, std::vector<int16_t>(samples), m_sfxVolume))
-                selected->tag = tag;
+
+            // 音データはコピーせず、音量を掛けた共有の音をそのまま渡す(waveOut は読むだけ)。
+            selected->header = {};
+            selected->header.lpData = reinterpret_cast<LPSTR>(const_cast<int16_t*>(scaled.data()));
+            selected->header.dwBufferLength = static_cast<DWORD>(scaled.size() * sizeof(int16_t));
+            if (waveOutPrepareHeader(selected->device, &selected->header, sizeof(WAVEHDR)) != MMSYSERR_NOERROR)
+            {
+                selected->header = {};
+                return;
+            }
+            if (waveOutWrite(selected->device, &selected->header, sizeof(WAVEHDR)) != MMSYSERR_NOERROR)
+            {
+                waveOutUnprepareHeader(selected->device, &selected->header, sizeof(WAVEHDR));
+                selected->header = {};
+                return;
+            }
+            selected->active = true;
+            selected->tag = tag;
         }
 
     private:
@@ -487,6 +647,68 @@ namespace
             }
         }
 
+        // 音量を掛けた効果音を返す。音量が変わっていたら作り直す。
+        const std::vector<int16_t>& ScaledSamples(const std::vector<int16_t>& source, float volume)
+        {
+            ScaledSfx* entry = nullptr;
+            for (ScaledSfx& candidate : m_scaledSfx)
+            {
+                if (candidate.source == &source)
+                {
+                    entry = &candidate;
+                    break;
+                }
+            }
+            if (entry == nullptr)
+            {
+                m_scaledSfx.push_back(ScaledSfx{});
+                entry = &m_scaledSfx.back();
+                entry->source = &source;
+            }
+            if (entry->volume == volume && entry->samples.size() == source.size())
+                return entry->samples;
+
+            // 作り直す前に、古い音を読んでいる出口を止める(読み終わる前に消すと壊れた音が出る)。
+            for (SfxVoice& voice : m_sfxVoices)
+            {
+                if (voice.active && !entry->samples.empty() &&
+                    voice.header.lpData == reinterpret_cast<LPSTR>(entry->samples.data()))
+                {
+                    StopSfx(voice);
+                }
+            }
+            entry->volume = volume;
+            entry->samples.resize(source.size());
+            for (size_t i = 0; i < source.size(); ++i)
+            {
+                const int scaled = static_cast<int>(std::lround(static_cast<float>(source[i]) * volume));
+                entry->samples[i] = static_cast<int16_t>(std::clamp(scaled, -32768, 32767));
+            }
+            return entry->samples;
+        }
+
+        // 鳴っている効果音を止めて片付ける。出口は開いたまま。
+        void StopSfx(SfxVoice& voice)
+        {
+            if (voice.device != nullptr && (voice.header.dwFlags & WHDR_PREPARED) != 0)
+            {
+                if ((voice.header.dwFlags & WHDR_DONE) == 0)
+                    waveOutReset(voice.device);
+                waveOutUnprepareHeader(voice.device, &voice.header, sizeof(WAVEHDR));
+            }
+            voice.header = {};
+            voice.active = false;
+            voice.tag = 0;
+        }
+
+        void CloseSfx(SfxVoice& voice)
+        {
+            StopSfx(voice);
+            if (voice.device != nullptr)
+                waveOutClose(voice.device);
+            voice.device = nullptr;
+        }
+
         void CloseVoice(Voice& voice)
         {
             if (voice.device != nullptr)
@@ -502,7 +724,15 @@ namespace
         bool m_initialized = false;
         BgmTrack m_bgmTrack = BgmTrack::None;
         Voice m_bgm;
-        std::array<Voice, 4> m_sfxVoices{};
+        std::array<SfxVoice, 4> m_sfxVoices{};
+        // 要素が増えて並びが移っても、中の音データ(samples)の置き場所は変わらない(鳴っている出口が読み続けられる)。
+        std::vector<ScaledSfx> m_scaledSfx;
+        // 音のスレッド(PlaySfx の頼みごとを受けて waveOut の命令を出す)。
+        std::thread m_sfxThread;
+        std::mutex m_sfxMutex;
+        std::condition_variable m_sfxWake;
+        std::deque<SfxRequest> m_sfxRequests;
+        bool m_sfxThreadQuit = false;
         std::vector<int16_t> m_gameBgmSamples;
         std::vector<int16_t> m_swordSwingSamples;
         std::vector<int16_t> m_enemyRoarSamples;

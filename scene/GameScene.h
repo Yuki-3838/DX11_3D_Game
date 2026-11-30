@@ -514,6 +514,10 @@ private:
 	void PushEnemyBodyOutOfWalls();
 	// このフレームで壁から押し戻した量(撮影のログ用)。
 	Vector3 m_enemyWallPush{};
+	// 尾の中ほどから先が壁に触れたとき、体を押す代わりに尾を壁から離す向きへ曲げる量(tailYaw に足すラジアン)。
+	float m_enemyTailWallBend = 0.0f;
+	// このフレームで尾が壁に触れていたか(触れていない間だけ、曲げをゆっくり戻す)。
+	bool m_enemyTailTouchingWall = false;
 	// 敵の骨のワールド座標。モデルが読めていない・骨が無いときは false。
 	bool GetEnemyBoneWorld(const char* bone, Vector3& out) const;
 	// 敵の動きに付ける演出を出す・進める。アニメーションの姿勢を確定した後に毎フレーム呼ぶ

@@ -108,6 +108,7 @@
     <ClInclude Include="..\system\ModelCache.h" />
     <ClInclude Include="..\system\StartupLog.h" />
     <ClInclude Include="..\system\ShaderBlobCache.h" />
+    <ClInclude Include="..\system\FrameProfiler.h" />
     <ClInclude Include="..\system\GameInput.h" />
     <ClInclude Include="..\system\SphereDrawer.h" />
     <ClInclude Include="..\system\stb_image.h" />
