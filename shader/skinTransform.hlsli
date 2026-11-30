@@ -68,8 +68,73 @@ struct SkinnedVertex
     float3 normal;
 };
 
+// 骨を1本ずつ足し込んでいく途中の値(AddSkinBone で足し、FinishSkinBlend で頂点にする)。
+struct SkinBlend
+{
+    float4x4 lbsMatrix;
+    float weightSum;
+    float4 blendedReal;
+    float4 blendedDual;
+    float blendedScale;
+    float4 referenceQuat;
+    bool hasReference;
+};
+
+SkinBlend BeginSkinBlend()
+{
+    SkinBlend blend;
+    blend.lbsMatrix = (float4x4) 0;
+    blend.weightSum = 0.0f;
+    blend.blendedReal = (float4) 0;
+    blend.blendedDual = (float4) 0;
+    blend.blendedScale = 0.0f;
+    blend.referenceQuat = (float4) 0;
+    blend.hasReference = false;
+    return blend;
+}
+
+// 頂点の骨のうち i 番目を使うか(番号が表の外、または重みが0の骨は飛ばす)。
+bool IsSkinBoneUsed(VSONESKIN_IN In, int i)
+{
+    return In.BoneIndex[i] >= 0 &&
+        In.BoneIndex[i] < MAX_BONE &&
+        In.BoneWeight[i] > 0.0f;
+}
+
+// 骨1本を重み付きで足す。
+void AddSkinBone(inout SkinBlend blend, float4x4 boneMatrix, float weight)
+{
+    blend.lbsMatrix += boneMatrix * weight;
+    blend.weightSum += weight;
+
+    // 拡大を除いてから回転を取り出す。平行移動はそのまま使う(拡大後の骨の位置が入っている)。
+    float scale = length(boneMatrix[0].xyz);
+    blend.blendedScale += scale * weight;
+    float inverseScale = 1.0f / max(scale, 0.0001f);
+    float4x4 rotationMatrix = boneMatrix;
+    rotationMatrix[0].xyz *= inverseScale;
+    rotationMatrix[1].xyz *= inverseScale;
+    rotationMatrix[2].xyz *= inverseScale;
+
+    float4 real = normalize(QuaternionFromMatrix(rotationMatrix));
+    if (!blend.hasReference)
+    {
+        blend.referenceQuat = real;
+        blend.hasReference = true;
+    }
+    else if (dot(blend.referenceQuat, real) < 0.0f)
+    {
+        real = -real;
+    }
+
+    float3 translation = boneMatrix[3].xyz;
+    float4 dual = 0.5f * QuaternionMultiply(float4(translation, 0.0f), real);
+    blend.blendedReal += real * weight;
+    blend.blendedDual += dual * weight;
+}
+
 /**
- * 本描画と影描画で共有するLBS/DQSハイブリッドのスキニング。
+ * 本描画と影描画で共有するLBS/DQSハイブリッドのスキニング。足し終えた骨から頂点の位置と法線を求める。
  *
  * 法線も同じボーンの重みで変形させる。以前は法線をワールド行列だけで変換しており、
  * ボーンをどれだけ動かしても陰影が追従しなかった(体を捻っても明暗が変わらない)。
@@ -78,68 +143,11 @@ struct SkinnedVertex
  * ボーンの一様な拡大にも対応する(飛来の場面でドラゴンの翼の骨を拡大している)。
  * デュアルクォータニオンは回転と平行移動しか表せないので、拡大は別に混ぜて、回す前の頂点へ掛ける。
  * 骨ごとの非一様な拡大には対応していない。
- *
- * bones には頂点の4本の骨の行列を渡す。今のフレームの骨なら SkinVertexHybrid を使えばよい
- * (モーションブラーは、前のフレームの骨でも同じ計算をするためにこの形で呼ぶ)。
  */
-SkinnedVertex SkinVertexFromBones(VSONESKIN_IN In, float3 localNormal, float4x4 bones[4])
+SkinnedVertex FinishSkinBlend(SkinBlend blend, VSONESKIN_IN In, float3 localNormal)
 {
-    float4x4 identity = (float4x4) 0;
-    identity[0][0] = 1.0f;
-    identity[1][1] = 1.0f;
-    identity[2][2] = 1.0f;
-    identity[3][3] = 1.0f;
-
-    float4x4 lbsMatrix = (float4x4) 0;
-    float weightSum = 0.0f;
-    float4 blendedReal = (float4) 0;
-    float4 blendedDual = (float4) 0;
-    float blendedScale = 0.0f;
-    float4 referenceQuat = (float4) 0;
-    bool hasReference = false;
-
-    for (int i = 0; i < 4; ++i)
-    {
-        if (In.BoneIndex[i] < 0 ||
-            In.BoneIndex[i] >= MAX_BONE ||
-            In.BoneWeight[i] <= 0.0f)
-        {
-            continue;
-        }
-
-        float4x4 boneMatrix = bones[i];
-        float weight = In.BoneWeight[i];
-        lbsMatrix += boneMatrix * weight;
-        weightSum += weight;
-
-        // 拡大を除いてから回転を取り出す。平行移動はそのまま使う(拡大後の骨の位置が入っている)。
-        float scale = length(boneMatrix[0].xyz);
-        blendedScale += scale * weight;
-        float inverseScale = 1.0f / max(scale, 0.0001f);
-        float4x4 rotationMatrix = boneMatrix;
-        rotationMatrix[0].xyz *= inverseScale;
-        rotationMatrix[1].xyz *= inverseScale;
-        rotationMatrix[2].xyz *= inverseScale;
-
-        float4 real = normalize(QuaternionFromMatrix(rotationMatrix));
-        if (!hasReference)
-        {
-            referenceQuat = real;
-            hasReference = true;
-        }
-        else if (dot(referenceQuat, real) < 0.0f)
-        {
-            real = -real;
-        }
-
-        float3 translation = boneMatrix[3].xyz;
-        float4 dual = 0.5f * QuaternionMultiply(float4(translation, 0.0f), real);
-        blendedReal += real * weight;
-        blendedDual += dual * weight;
-    }
-
     SkinnedVertex result;
-    if (weightSum <= 0.0001f)
+    if (blend.weightSum <= 0.0001f)
     {
         // ウェイトを持たない頂点は元のまま。
         result.position = In.Position;
@@ -147,14 +155,23 @@ SkinnedVertex SkinVertexFromBones(VSONESKIN_IN In, float3 localNormal, float4x4 
         return result;
     }
 
+    float4x4 identity = (float4x4) 0;
+    identity[0][0] = 1.0f;
+    identity[1][1] = 1.0f;
+    identity[2][2] = 1.0f;
+    identity[3][3] = 1.0f;
+
     // 4ウェイトへの切り捨てで不足した分を恒等変換で補う。
-    float residual = saturate(1.0f - weightSum);
+    float4x4 lbsMatrix = blend.lbsMatrix;
+    float blendedScale = blend.blendedScale;
+    float4 blendedReal = blend.blendedReal;
+    float residual = saturate(1.0f - blend.weightSum);
     if (residual > 0.0f)
     {
         lbsMatrix += identity * residual;
         blendedScale += residual;
         float4 identityReal = float4(0.0f, 0.0f, 0.0f, 1.0f);
-        if (hasReference && dot(referenceQuat, identityReal) < 0.0f)
+        if (blend.hasReference && dot(blend.referenceQuat, identityReal) < 0.0f)
             identityReal = -identityReal;
         blendedReal += identityReal * residual;
     }
@@ -170,7 +187,7 @@ SkinnedVertex SkinVertexFromBones(VSONESKIN_IN In, float3 localNormal, float4x4 
     if (realLength > 0.0001f)
     {
         float4 real = blendedReal / realLength;
-        float4 dual = blendedDual / realLength;
+        float4 dual = blend.blendedDual / realLength;
         float3 position = In.Position.xyz * blendedScale;
         float3 rotated = RotateByQuaternion(real, position);
         float3 translated =
@@ -190,17 +207,25 @@ SkinnedVertex SkinVertexFromBones(VSONESKIN_IN In, float3 localNormal, float4x4 
     return result;
 }
 
-// 今のフレームの骨(BoneMatrix)でスキニングする。
+/**
+ * 今のフレームの骨(BoneMatrix)でスキニングする。
+ *
+ * 骨は表から直接読み、ループは展開させない([loop])。
+ * 以前は4本の骨をいったんローカル配列へ写し、ループも4回分に展開されていた。
+ * 中身は同じなのにコンパイルが重く、この処理を使う3つのシェーダー(本描画・影・モーションブラー)だけで
+ * 約8秒かかり、保存ファイルの無い初回起動とローディングが長くなっていた。
+ * モーションブラーで前のフレームの骨を使うときも、同じ形で PreviousBoneMatrix から足す。
+ */
 SkinnedVertex SkinVertexHybrid(VSONESKIN_IN In, float3 localNormal)
 {
-    float4x4 bones[4];
+    SkinBlend blend = BeginSkinBlend();
+    [loop]
     for (int i = 0; i < 4; ++i)
     {
-        bones[i] = (float4x4) 0;
-        if (In.BoneIndex[i] >= 0 && In.BoneIndex[i] < MAX_BONE)
-            bones[i] = BoneMatrix[In.BoneIndex[i]];
+        if (IsSkinBoneUsed(In, i))
+            AddSkinBone(blend, BoneMatrix[In.BoneIndex[i]], In.BoneWeight[i]);
     }
-    return SkinVertexFromBones(In, localNormal, bones);
+    return FinishSkinBlend(blend, In, localNormal);
 }
 
 // 位置だけが必要な場合(影生成パスなど)。
