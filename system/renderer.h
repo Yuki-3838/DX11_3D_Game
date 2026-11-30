@@ -140,6 +140,13 @@ private:
     static ComPtr<ID3D11Device> m_Device;
     static ComPtr<ID3D11DeviceContext> m_DeviceContext;
     static ComPtr<IDXGISwapChain> m_SwapChain;
+    // フリップ方式のとき、次のフレームを描き始めてよくなったら合図が来る(SetMaximumFrameLatency)。
+    static HANDLE m_FrameLatencyWaitable;
+    static bool m_FlipModel;
+    // Present の垂直同期(0で待たない)。
+    static UINT m_SyncInterval;
+    // ティアリング許可(垂直同期を外して窓のまま上限なしに回すため)。
+    static bool m_AllowTearing;
     static ComPtr<ID3D11RenderTargetView> m_RenderTargetView;
     static ComPtr<ID3D11DepthStencilView> m_DepthStencilView;
 
@@ -176,6 +183,9 @@ public:
     static void Dispose();
     static void Begin();
     static void End();
+    // フレームの頭で呼ぶ。表示待ちの絵が溜まりすぎないよう、次の絵を描いてよくなるまで待つ。
+    static void WaitForNextFrame();
+    static bool IsFlipModel() { return m_FlipModel; }
     // 撮影・調整用。いまのバックバッファをPNGで保存する(Presentの前に呼ぶ)。
     // 画面を撮るのではなくゲーム自身が描いた絵を書き出すので、ウィンドウが
     // 他のウィンドウの後ろにあっても撮れる(前面へ出してフォーカスを奪わずに済む)。

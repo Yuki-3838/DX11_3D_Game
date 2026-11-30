@@ -40,6 +40,17 @@ Application::Application(uint32_t width, uint32_t height)
     m_Width = width;
 
     timeBeginPeriod(1);
+
+    // Windows 11 の省電力扱い(EcoQoS)を切る。
+    // 性能コアと省電力コアがあるCPUでは、省電力扱いになると省電力コアへ回され、
+    // timeBeginPeriod(1) も効かなくなる(1フレームの休みが4msのつもりで18ms延びた)。
+    // ゲームは常に性能を優先させたいので、実行速度とタイマー精度の両方の抑制を外す。
+    PROCESS_POWER_THROTTLING_STATE throttling{};
+    throttling.Version = PROCESS_POWER_THROTTLING_CURRENT_VERSION;
+    throttling.ControlMask =
+        PROCESS_POWER_THROTTLING_EXECUTION_SPEED | PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION;
+    throttling.StateMask = 0;
+    SetProcessInformation(GetCurrentProcess(), ProcessPowerThrottling, &throttling, sizeof(throttling));
 }
 
 /**
