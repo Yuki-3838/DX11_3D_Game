@@ -45,6 +45,10 @@ namespace GameFlow
     //! 調整と撮影のときに、外からキー入力を送らずにタイトルからの一連の流れを通すための設定
     inline bool autoStart = false;
 
+    //! true の場合、F4 (デバッグ表示) と F6 (攻撃のタイムラインエディター) のキーを受け付ける
+    //! Debug ビルドでは常に true。Release ビルドでは起動引数 --debug・--timeline か dev_settings.ini の devmode=1 のときだけ true にし、提出用の実行ファイルで ImGui の画面が開かないようにする
+    inline bool developerKeysEnabled = false;
+
     //! 次にゲーム本編へ入るときに、飛来の場面 (ローディング画面) を流す合図
     //! タイトルとリザルトから入るときに true にし、使ったら false に戻す
     //! ゲーム本編だけを動かしているとき (gameloop=0、F1) は true にしないため、調整のたびに飛来の場面を待たずに済む

@@ -1460,7 +1460,7 @@ void GameScene::update(uint64_t deltatime)
             return;
     }
     // F6: 攻撃のタイムラインエディターを開く・閉じる。開いている間はゲームを止める。
-    if (input.IsKeyTriggered(DIK_F6) && !ImGui::GetIO().WantTextInput && m_player && !battleFinishing)
+    if (GameFlow::developerKeysEnabled && input.IsKeyTriggered(DIK_F6) && !ImGui::GetIO().WantTextInput && m_player && !battleFinishing)
     {
         if (m_timelineEditor.IsOpen())
             CloseTimelineEditor();

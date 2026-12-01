@@ -182,6 +182,12 @@ void gameinit()
     GameFlow::autoStart = LoadSetting("auto_start") == "1";
     // 最初のシーンの初期化でデバッグ表示の既定値が参照されるため、シーンを作るより先に決める
     const bool debugVisible = ResolveDebugVisible();
+#ifdef _DEBUG
+    GameFlow::developerKeysEnabled = true;
+#else
+    // 提出用の Release ビルドでは、デバッグ用の起動を明示した場合だけ ImGui の画面を開けるようにする
+    GameFlow::developerKeysEnabled = debugVisible || GameFlow::openAttackTimelineOnStart;
+#endif
     DebugUI::SetGameplayDefaultVisible(debugVisible);
     SceneManager::SetCurrentScene(GameFlow::useGameLoop ? "TitleScene" : "GameScene");
     LogStartup("first scene init done");
@@ -211,7 +217,7 @@ void gameupdate(uint64_t deltatime)
     {
         SceneManager::SetCurrentScene("GameScene");
     }
-    else if (input.IsKeyTriggered(DIK_F4))
+    else if (GameFlow::developerKeysEnabled && input.IsKeyTriggered(DIK_F4))
     {
         DebugUI::ToggleVisible();
     }
