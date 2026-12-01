@@ -1,3 +1,9 @@
+//----------------------------------------------------------------------------
+//! @file   FootLock.h
+//! @brief  接地している足のつま先をワールドの位置に固定し、足の滑りを消すフットロック
+//! @detail 参考資料は Daniel Holden「Inverse Kinematics and Foot Locking」(https://theorangeduck.com/page/inverse-kinematics-foot-locking) です。
+//!         単位はこのゲームのワールド単位で、プレイヤーの身長が約 18、1メートルが約 10 です。
+//----------------------------------------------------------------------------
 #pragma once
 
 #include <algorithm>
@@ -7,66 +13,66 @@
 
 #include "commontypes.h"
 
-/**
- * @file FootLock.h
- * @brief 接地している足のつま先をワールドに固定する(フットロック)。
- *
- * 参考: Daniel Holden「Inverse Kinematics and Foot Locking」
- * https://theorangeduck.com/page/inverse-kinematics-foot-locking
- *
- * 足が滑るのは「モーションの足の速さ」と「キャラクターが実際に進む速さ」が食い違うから。
- * そこで、接地している間はつま先の位置をワールドに固定し、その位置へ脚を2ボーンIKで合わせる。
- *
- * 記事から取り入れた考え方:
- *  - 接地の判定は**高さではなく速さ**で行う。移動と足の運びが合っていれば、接地中のつま先は
- *    ワールドではほとんど止まって見える。地面の高さだけで判定すると、滑っていても接地と見なしてしまう。
- *  - 固定するのは**つま先**。足首(かかと)を固定すると、腰が下がって膝が過剰に曲がった姿勢になりやすい。
- *  - ロックを外すときは位置を急に戻さず、短い時間で補間する。
- *  - 「少し滑るほうが、元のモーションを壊すよりずっとまし」。目標へ届かないときは無理に伸ばさない
- *    (脚の長さの制限はIK側で滑らかに掛けている)。
- *
- * 単位はこのゲームのワールド単位(プレイヤーの身長が約18、1メートルが約10)。
- */
 namespace FootLock
 {
 
+//--------------------------------------------------------------
+//! フットロックの調整値
+//--------------------------------------------------------------
 struct Settings
 {
-    // このワールド速度(単位/秒)を下回り、かつ地面の近くにあるとロックする。
-    // 歩き20・ダッシュ45に対し、接地中のつま先はほぼ止まる。踏み出し中は40以上出る。
+    //! つま先のワールドでの水平の速さ (単位/秒) がこの値を下回り、かつ地面の近くにあるときに固定する
+    //! 歩きは 20、ダッシュは 45 の速さで、接地中のつま先はほぼ止まり、踏み出し中は 40 以上になる
     float lockSpeed = 8.0f;
-    // ロック中に、モーション側のつま先がこの速さを超えたら離れたと見なす。
+
+    //! 固定中に、モーションどおりのつま先の速さ (単位/秒) がこの値を超えたら、足が地面から離れたとみなして解除する
     float unlockSpeed = 16.0f;
-    // ロック位置からこれだけ離れたら、無理に引っ張らずに解除する。
-    // 脚の長さ(股からつま先まで約11)を超える目標は届かず、届かないまま固定し続けると
-    // 脚が伸びきったまま結局滑る。届く範囲で解除する。
+
+    //! 固定した位置からモーションどおりのつま先がこの距離より離れたら解除する
+    //! 脚の長さ (股からつま先まで約 11) を超える目標には届かず、届かないまま固定し続けると脚が伸びきったまま結局滑るため、届く範囲で解除する
     float unlockDistance = 2.0f;
-    // 接地と見なす高さ(足元からの高さ)。
+
+    //! 接地とみなす、地面からのつま先の高さ
     float groundContactHeight = 4.0f;
-    // 解除したときに、ずれを戻すのにかける時間(秒)。
+
+    //! 解除したときのずれを 0 へ戻すのにかける時間 (秒)
     float releaseBlendSeconds = 0.15f;
-    // 固定を掛けるときに、効かせきるまでの時間(秒)。
-    // 0にすると、固定が掛かった瞬間に足が目標へ飛ぶ(実測で1フレームに0.15モデル単位動いた)。
+
+    //! 固定を掛けはじめてから、固定した位置へ完全に合わせるまでの時間 (秒)
+    //! 0 にすると、固定が掛かった瞬間に足が目標の位置へ移る。実測で1フレームに 0.15 モデル単位動いた
     float engageBlendSeconds = 0.12f;
-    // 地面の高さ(ワールドY)。
+
+    //! 地面の高さ (ワールドの Y)
     float groundY = -0.3f;
 };
 
-/** 片足分の状態。 */
+//--------------------------------------------------------------
+//! 片足のフットロックの状態
+//--------------------------------------------------------------
 struct FootState
 {
-    bool locked = false;
-    Vector3 lockedPosition{ 0.0f, 0.0f, 0.0f };
-    // 解除したときのずれ。releaseBlendSecondsかけて0へ戻す。
-    Vector3 releaseOffset{ 0.0f, 0.0f, 0.0f };
-    float releaseTime = 0.0f;
-    Vector3 previousAnimatedPosition{ 0.0f, 0.0f, 0.0f };
-    bool hasPreviousPosition = false;
-    // 固定を掛けてからの時間。0からengageBlendSecondsまでかけて効かせる。
-    float engageTime = 0.0f;
-    // 直近の速さ(デバッグ表示用)。
-    float speed = 0.0f;
+    bool locked = false;    //!< true の間はつま先を固定している
 
+    //! 固定した位置。Y は使わず、水平の位置だけを使う
+    Vector3 lockedPosition{ 0.0f, 0.0f, 0.0f };
+
+    //! 解除したときのずれ。releaseBlendSeconds の時間をかけて 0 へ戻す
+    Vector3 releaseOffset{ 0.0f, 0.0f, 0.0f };
+
+    float releaseTime = 0.0f;    //!< 解除してからの時間 (秒)
+
+    //! 前のフレームのモーションどおりのつま先の位置。速さの計算に使う
+    Vector3 previousAnimatedPosition{ 0.0f, 0.0f, 0.0f };
+
+    //! false の間は前のフレームの位置がなく、速さを計算できない
+    bool hasPreviousPosition = false;
+
+    //! 固定を掛けてからの時間 (秒)。0 から engageBlendSeconds までかけて固定した位置へ合わせる
+    float engageTime = 0.0f;
+
+    float speed = 0.0f;    //!< 直近の水平の速さ (単位/秒)。デバッグ表示用
+
+    //  固定を外し、前のフレームの位置を忘れる。固定した位置は次の固定で上書きされるため残す
     void Reset()
     {
         locked = false;
@@ -78,14 +84,17 @@ struct FootState
     }
 };
 
-/**
- * @brief 1フレーム分の更新。モーションどおりのつま先の位置から、IKの目標位置を返す。
- * @param state 片足の状態。
- * @param animatedWorldToe モーションどおりのつま先のワールド位置。
- * @param deltaSeconds 経過時間。
- * @param settings 調整値。
- * @return IKで合わせにいくワールド位置。
- */
+//  1フレーム分の更新を行い、モーションどおりのつま先の位置から IK の目標位置を求める
+//! @param  [in,out] state            片足の状態
+//! @param  [in]     animatedWorldToe モーションどおりのつま先のワールド位置
+//! @param  [in]     deltaSeconds     前のフレームからの経過時間 (秒)
+//! @param  [in]     settings         調整値
+//! @return IK で合わせるつま先のワールド位置
+//! @detail 足が滑るのは、モーションの足の速さとキャラクターが実際に進む速さが食い違うためです。
+//!         接地している間はつま先の位置をワールドに固定し、その位置へ脚を2ボーンの IK で合わせます。
+//!         接地は高さではなく速さで判定します。地面の高さだけで判定すると、滑っていても接地とみなされます。
+//!         足首 (かかと) を固定すると腰が下がって膝が曲がりすぎた姿勢になりやすいため、固定するのはつま先です。
+//!         元のモーションを崩すよりは少し滑るほうが自然に見えるため、目標へ届かないときは無理に脚を伸ばさずに解除します。
 inline Vector3 Update(
     FootState& state,
     const Vector3& animatedWorldToe,
@@ -100,12 +109,9 @@ inline Vector3 Update(
         return animatedWorldToe;
     }
 
-    // **水平の動きだけ**を見る。高さは接地の計算(体の一番低い点を地面に合わせる)が持っている。
-    //
-    // 以前は高さも固定していた。そのため、足が宙にある間に速さが下がると
-    // **その高さのまま固定され、立ち止まっても足が浮いたまま**になっていた
-    // (歩きをやめた後、1.8単位浮いたまま固まるのを実測)。
-    // 足の滑りを消すのに必要なのは水平方向だけなので、高さはモーションに任せる。
+    // 水平の動きだけを見る。高さは、体の一番低い点を地面に合わせる接地の計算で決まる
+    // 高さも固定すると、足が宙にある間に速さが下がったときにその高さのまま固定され、立ち止まっても足が浮いたままになる
+    // 足の滑りを消すのに必要なのは水平方向だけなので、高さはモーションの値をそのまま使う
     const Vector3 horizontalMove(
         animatedWorldToe.x - state.previousAnimatedPosition.x,
         0.0f,
@@ -113,7 +119,7 @@ inline Vector3 Update(
     state.speed = horizontalMove.Length() / deltaSeconds;
     state.previousAnimatedPosition = animatedWorldToe;
 
-    // 目標は「水平は固定した位置・高さはモーションのまま」。
+    // 目標は、水平の位置は固定した位置、高さはモーションのままの位置
     const auto targetFrom = [&animatedWorldToe](const Vector3& locked)
     {
         return Vector3(locked.x, animatedWorldToe.y, locked.z);
@@ -128,15 +134,15 @@ inline Vector3 Update(
         const float distance = offset.Length();
         if (state.speed > settings.unlockSpeed || distance > settings.unlockDistance)
         {
-            // 解除。今のずれを覚えておき、少しずつ0へ戻す(急に戻すと足が跳ねる)。
+            // 急に戻すと足が跳ねるため、解除したときのずれを覚えておき、少しずつ 0 へ戻す
             state.locked = false;
             state.releaseOffset = targetFrom(state.lockedPosition) - animatedWorldToe;
             state.releaseTime = 0.0f;
         }
         else
         {
-            // 掛かりはじめは、モーションどおりの位置から固定位置へ少しずつ寄せる。
-            // いきなり固定位置へ飛ばすと、毎歩そこで足が跳ねて見える。
+            // 固定を掛けはじめは、モーションどおりの位置から固定した位置へ少しずつ近づける
+            // いきなり固定した位置へ移すと、一歩ごとにそこで足が跳ねて見える
             state.engageTime += deltaSeconds;
             const float linear = std::clamp(
                 state.engageTime / std::max(settings.engageBlendSeconds, 0.001f), 0.0f, 1.0f);
@@ -155,13 +161,12 @@ inline Vector3 Update(
         return animatedWorldToe;
     }
 
-    // 解除直後のずれを、なめらかに0へ戻す。
+    // 解除した直後のずれを、速度が急に変わらないように smoothstep の重みで 0 へ戻す
     if (state.releaseOffset.LengthSquared() > 0.0001f)
     {
         state.releaseTime += deltaSeconds;
         const float linear = std::clamp(
             state.releaseTime / std::max(settings.releaseBlendSeconds, 0.001f), 0.0f, 1.0f);
-        // smoothstepで戻す(速度が急に変わらないように)。
         const float weight = 1.0f - linear * linear * (3.0f - 2.0f * linear);
         if (linear >= 1.0f)
             state.releaseOffset = Vector3(0.0f, 0.0f, 0.0f);
@@ -170,26 +175,34 @@ inline Vector3 Update(
     return animatedWorldToe;
 }
 
-/** 足1本分の骨の名前(Mixamoの命名を想定しつつ、部分一致で探す)。 */
+//--------------------------------------------------------------
+//! 脚1本分の骨の名前
+//--------------------------------------------------------------
 struct LegBoneNames
 {
-    std::string upperLeg;
-    std::string lowerLeg;
-    std::string foot;
-    std::string toe;
+    std::string upperLeg;    //!< 太ももの骨
+    std::string lowerLeg;    //!< すねの骨
+    std::string foot;        //!< 足首の骨
+    std::string toe;         //!< つま先の骨
 
+    //  4本の骨の名前が全て見つかっているかを返す
     bool IsValid() const
     {
         return !upperLeg.empty() && !lowerLeg.empty() && !foot.empty() && !toe.empty();
     }
 };
 
-/** 骨の名前から左右の脚を探す。見つからなければ空のまま返す。 */
+//  骨の名前の一覧から左右の脚の骨を探す。見つからない骨の名前は空のまま残す
+//! @param  [in]  boneNames 探す対象の骨の名前の一覧
+//! @param  [out] left      左脚の骨の名前
+//! @param  [out] right     右脚の骨の名前
+//! @detail Mixamo の命名を想定しつつ、他の命名でも見つかるように、記号を除いて小文字にした名前の部分一致で探します。
 inline void FindLegBones(
     const std::vector<std::string>& boneNames,
     LegBoneNames& left,
     LegBoneNames& right)
 {
+    // 命名の違いを吸収するため、区切りの記号を除き、大文字を小文字にそろえる
     const auto normalize = [](std::string value) {
         std::string result;
         result.reserve(value.size());
@@ -209,6 +222,8 @@ inline void FindLegBones(
         if (!isLeft && !isRight)
             continue;
         LegBoneNames& leg = isLeft ? left : right;
+        // "leg" は太ももの名前 (upleg、upperleg) にも含まれるため、太ももとつま先と足首を先に判定し、残りをすねとする
+        // 同じ部位に該当する名前が複数ある場合は、最初に見つかった名前を使う
         if (key.find("upleg") != std::string::npos || key.find("upperleg") != std::string::npos ||
             key.find("thigh") != std::string::npos)
         {
@@ -230,4 +245,4 @@ inline void FindLegBones(
     }
 }
 
-} // namespace FootLock
+}    // namespace FootLock

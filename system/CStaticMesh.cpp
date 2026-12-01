@@ -1,20 +1,28 @@
+//----------------------------------------------------------------------------
+//! @file  CStaticMesh.cpp
+//! @brief Assimp で読み込んだモデルのデータを、静的メッシュの頂点・インデックス・サブセット・マテリアルへ変換する
+//! @detail モデルキャッシュを使う読み込み (CStaticMesh::Load) とキャッシュの読み書きの定義は ModelCache.cpp にあります。
+//----------------------------------------------------------------------------
 #include    <memory>
 #include    <utility>
 #include    "commontypes.h"
 #include    "CStaticMesh.h"
 #include    "AssimpPerse.h"
 
+//----------------------------------------------------------------------------
+//! モデルキャッシュを使わずに Assimp でモデルファイルを読み込む
+//----------------------------------------------------------------------------
 void CStaticMesh::LoadWithAssimp(const std::string& filename, const std::string& texturedirectory, bool pretransformVertices)
 {
-    // The assimp loader shares global work buffers; serialize loads across threads (AssimpPerse.h LoadMutex).
+    // Assimp の読み込みの作業領域はスレッド間で共有されるため、別のスレッドの読み込みと重ならないように、取り出し終わるまで排他する
     std::lock_guard<std::recursive_mutex> assimpLock(GM31::GE::myAssimp::LoadMutex());
-    std::vector<GM31::GE::myAssimp::SUBSET> subsets{};                  // サブセット情報
-    std::vector<std::vector<GM31::GE::myAssimp::VERTEX>> vertices{};    // 頂点データ（メッシュ単位）
-    std::vector<std::vector<unsigned int>> indices{};                   // インデックスデータ（メッシュ単位）
-    std::vector<GM31::GE::myAssimp::MATERIAL> materials{};              // マテリアル
-    std::vector<std::unique_ptr<CTexture>> embededtextures{};           // 内蔵テクスチャ群
+    std::vector<GM31::GE::myAssimp::SUBSET> subsets{};
+    std::vector<std::vector<GM31::GE::myAssimp::VERTEX>> vertices{};    // 添字はモデル内のメッシュの番号
+    std::vector<std::vector<unsigned int>> indices{};                   // 添字はモデル内のメッシュの番号
+    std::vector<GM31::GE::myAssimp::MATERIAL> materials{};
+    std::vector<std::unique_ptr<CTexture>> embededtextures{};
 
-    // 再利用時に前回のモデルデータが残らないようにする。
+    // 同じインスタンスで別のモデルを読み直した場合に、前のモデルのデータを残さない
     m_vertices.clear();
     m_indices.clear();
     m_subsets.clear();
@@ -22,24 +30,23 @@ void CStaticMesh::LoadWithAssimp(const std::string& filename, const std::string&
     m_diffusetexturenames.clear();
     m_diffusetextures.clear();
 
-    // assimpを使用してモデルデータを取得
     GM31::GE::myAssimp::GetModelData(filename, texturedirectory, pretransformVertices);
 
-    subsets = GM31::GE::myAssimp::GetSubsets();                         // サブセット情報取得
-    vertices = GM31::GE::myAssimp::GetVertices();                       // 頂点データ（メッシュ単位）
-    indices = GM31::GE::myAssimp::GetIndices();                         // インデックスデータ（メッシュ単位）
-    materials = GM31::GE::myAssimp::GetMaterials();                     // マテリアル情報取得
+    subsets = GM31::GE::myAssimp::GetSubsets();
+    vertices = GM31::GE::myAssimp::GetVertices();
+    indices = GM31::GE::myAssimp::GetIndices();
+    materials = GM31::GE::myAssimp::GetMaterials();
 
-    m_diffusetextures = GM31::GE::myAssimp::GetDiffuseTextures();       // ｄｉｆｆｕｓｅテクスチャ情報取得 
+    m_diffusetextures = GM31::GE::myAssimp::GetDiffuseTextures();
 
-    // 先に容量を確保し、巨大モデルでの再確保・コピーを抑える。
+    // 頂点の総数ぶんの容量を先に確保し、頂点数の多いモデルで追加のたびに起きる再確保とコピーを避ける
     size_t totalVertexCount = 0;
     for (const auto& mv : vertices) {
         totalVertexCount += mv.size();
     }
     m_vertices.reserve(totalVertexCount);
 
-    // 頂点データ作成
+    // メッシュごとに分かれた頂点を1つの頂点の配列へつなげる。各メッシュの開始位置は SUBSET::VertexBase に記録されている
     for (auto& mv : vertices)
     {
         for (const auto& v : mv)
@@ -59,12 +66,12 @@ void CStaticMesh::LoadWithAssimp(const std::string& filename, const std::string&
             m_vertices.emplace_back(vertex);
         }
 
-        // 変換済みのメッシュからAssimp側の巨大な文字列データを解放する。
+        // 変換を終えたメッシュの Assimp 側の頂点のメモリを、関数の終わりを待たずに解放し、読み込み中のメモリの最大量を抑える
         mv.clear();
         mv.shrink_to_fit();
     }
 
-    // インデックスデータ作成
+    // インデックスも頂点と同じく、総数ぶんの容量を先に確保してから1つの配列へつなげる
     size_t totalIndexCount = 0;
     for (const auto& mi : indices) {
         totalIndexCount += mi.size();
@@ -82,7 +89,6 @@ void CStaticMesh::LoadWithAssimp(const std::string& filename, const std::string&
         mi.shrink_to_fit();
     }
 
-    // サブセットデータ作成
     for (const auto& sub : subsets)
     {
         SUBSET subset{};
@@ -92,11 +98,11 @@ void CStaticMesh::LoadWithAssimp(const std::string& filename, const std::string&
         subset.IndexBase = sub.IndexBase;
         subset.IndexNum = sub.IndexNum;
         subset.MtrlName = sub.mtrlname;
-        subset.MaterialIdx = sub.materialindex;                 //  マテリアル配列のインデックス
+        subset.MaterialIdx = sub.materialindex;    // m_materials と m_diffusetextures の添字
         m_subsets.emplace_back(subset);
     }
 
-    // マテリアルデータ作成(表示のための)
+    // テクスチャ名の配列はマテリアルの配列と同じ添字で参照されるため、テクスチャを持たないマテリアルにも空文字列を入れて添字を揃える
     for (const auto& m : materials)
     {
         MATERIAL material{};

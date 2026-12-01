@@ -1,4 +1,8 @@
-﻿#include    <memory>
+﻿//----------------------------------------------------------------------------
+//! @file  GameScene.cpp
+//! @brief 闘技場でプレイヤーと竜が戦う本編シーンの更新・描画・デバッグ表示
+//----------------------------------------------------------------------------
+#include    <memory>
 #include    <string>
 #include    <array>
 #include    <cstdint>
@@ -51,18 +55,24 @@
 #include <string>
 #include "../system/FrameProfiler.h"
 
+//----------------------------------------------------------------------------
+//! 操作しているプレイヤーを返す
+//----------------------------------------------------------------------------
 player* GameScene::getplayer()
 {
     return m_player.get();
 }
 
-// 無名名前空間
 namespace {
 
-    // dev_settings.ini から設定値を読む(ローカル専用・未コミットのファイル)。
-    // モーションの選定は実際に動かして見比べないと判断できないため、
-    // クリップの差し替えをビルドなしで試せるようにしている。
-    // 提出時はこのファイルが無ければ既定値で動くので、消し忘れの心配がない。
+    //----------------------------------------------------------------------------
+    //! 開発用の設定ファイル dev_settings.ini から、キーに対応する値を読み出す
+    //! @param  [in] key      設定のキー。行頭が「キー=」の行の値を返す
+    //! @param  [in] fallback ファイルかキーの行が無い場合と、値が空の場合に返す値
+    //! @return 行末の空白と改行文字を除いた値
+    //! @detail モーションの選定は実際に動かして見比べないと判断できないため、クリップの差し替えをビルドなしで試せるようにしています。
+    //!         ファイルが無い環境では全ての設定が既定値で動きます。
+    //----------------------------------------------------------------------------
     std::string GetDevSetting(const std::string& key, const std::string& fallback)
     {
         std::ifstream input("dev_settings.ini");
@@ -73,7 +83,7 @@ namespace {
             if (line.rfind(prefix, 0) != 0)
                 continue;
             std::string value = line.substr(prefix.size());
-            // 行末の空白と復帰文字を落とす(手で編集したときに混ざりやすい)。
+            // 手で編集したファイルでは行末に空白や改行文字が混ざりやすく、そのままでは値として使えないため取り除く
             while (!value.empty() &&
                 (value.back() == '\r' || value.back() == '\n' ||
                  value.back() == ' ' || value.back() == '\t'))
@@ -86,10 +96,13 @@ namespace {
         return fallback;
     }
 
+    //--------------------------------------------------------------
+    //! 読み込むモデル1体分のメッシュの登録名とファイルの場所
+    //--------------------------------------------------------------
     struct Load3DInfo {
-        std::string meshid{};
-        std::string filename;
-        std::string texdirectoryname;
+        std::string meshid{};               //!< メッシュの管理表での登録名
+        std::string filename;               //!< モデルファイルの相対パス
+        std::string texdirectoryname;       //!< テクスチャのフォルダの相対パス
         Load3DInfo(std::string id,std::string p1, std::string p2) {
             meshid = id;
             filename = p1;
@@ -97,6 +110,11 @@ namespace {
         }
     };
 
+    //----------------------------------------------------------------------------
+    //! パスからフォルダの部分を除いたファイル名を返す
+    //! @param  [in] filestring 区切りが / と \ のどちらでもよいパス
+    //! @return 最後の区切りより後ろの文字列。区切りが無ければパス全体
+    //----------------------------------------------------------------------------
     std::string getfilename(std::string_view filestring) {
         const auto separator = filestring.find_last_of("/\\");
         const auto filename = separator == std::string_view::npos
@@ -105,6 +123,7 @@ namespace {
         return std::string(filename);
     }
 
+    //! 読み込むモデルの一覧。要素0はプレイヤー、要素1は敵で、init でモデルの表の値に置き換えられる。要素2は読み込まない
     std::array<Load3DInfo, 3> g_loadmodel =
     {
             Load3DInfo(
@@ -114,56 +133,92 @@ namespace {
 
             Load3DInfo(
                 "car001.x",
-                "assets/model/car001.x",            // モチEΝ吁E
-                "assets/model/"),                   // チEけスチャのパス
+                "assets/model/car001.x",
+                "assets/model/"),
 
             Load3DInfo(
                 "car002.x",
-                "assets/model/car002.x",            // モチEΝ吁E
-                "assets/model/"),                   // チEけスチャのパス
+                "assets/model/car002.x",
+                "assets/model/"),
     };
 
-    // 敵の拡大率・骨の名前・口先や尾の先の延ばし方はモデルごとに違うので、
-    // system/EnemyModelProfile.h の表(m_enemyProfile)から引く。
-    // 床の上面の高さ(m_arenaFloor.Initialize に渡している値)。火球はここへ落ちたら爆発する。
+    //============================================================================
+    //! @name 当たり判定の基準になる寸法
+    //============================================================================
+    //!@{
+
+    //! 床の上面の高さ (ワールド座標の Y)。床の初期化に渡す値と同じで、火球はこの高さまで落ちたら爆発する
     constexpr float ARENA_FLOOR_TOP_Y = -0.29f;
-    // プレイヤーの体の中心の高さと太さ(身長約18)。火球との当たりを見るのに使う。
+
+    //! プレイヤーの体の中心の高さ (ワールドの長さ)。身長が約18のため、その半分にする。火球との当たり判定に使う
     constexpr float PLAYER_BODY_CENTER_HEIGHT = 9.0f;
+
+    //! プレイヤーの体の太さ (半径、ワールドの長さ)。火球との当たり判定と、壁の判定の半径の下限に使う
     constexpr float PLAYER_BODY_RADIUS = 5.0f;
 
-    // --- 敵の動きの演出(EnemyMotionEffects・攻撃の通り道) ---
-    // 足の骨。踏んだ瞬間に土煙を出す。前脚・後脚の左右。
+    //!@}
+    //============================================================================
+    //! @name 敵の動きの演出
+    //============================================================================
+    //!@{
+
+    //! 踏んだ瞬間に土煙を出す足の骨。前脚の左右、後脚の左右の順
     constexpr EnemyBone ENEMY_FOOT_BONES[4] = {
         EnemyBone::FrontFootL, EnemyBone::FrontFootR,
         EnemyBone::BackFootL, EnemyBone::BackFootR };
-    // 踏んだとみなす高さ。足の骨は足首にあるので、接地していても床から約2の高さにある
-    // (撮影のログで、立っている・構えている間の4本とも1.75〜2.1)。これより下へ下りてきたら踏んだ。
-    // (以前は歩きの後脚が畳んだまま床から9以上にあって床に着かなかった。CAnimationMesh で、クリップに無い骨を
-    // 休止姿勢へ戻すようにしてからは、歩きでも後脚が床から1.6〜5の高さで地面を踏み、土煙が出る。)
+
+    //! 踏んだとみなす足の骨の高さ (床からの高さ、ワールドの長さ)。足の骨は足首にあるため、接地していても床から約2の高さにある
+    //! 撮影の記録では、立っている間と構えている間は4本とも 1.75〜2.1、歩きの後脚は 1.6〜5 の高さで地面を踏む
     constexpr float ENEMY_FOOT_CONTACT_HEIGHT = 3.0f;
-    // 踏んだ後、次に踏んだとみなすまでに足を上げる高さ。小さな揺れで何度も土煙が出ないようにする。
-    // 突進の構えの足踏みは前脚が約3.5までしか上がらない(ログで確認)ので、それでも1回ずつ出る値にする。
+
+    //! 踏んだ後、次に踏んだとみなすまでに足を上げる高さ (ワールドの長さ)。小さな揺れで何度も土煙が出ないようにする
+    //! 突進の構えの足踏みでは前脚が約3.5までしか上がらないため、その足踏みでも1回ずつ土煙が出る値にする
     constexpr float ENEMY_FOOT_LIFT_MIN = 0.4f;
-    // 突進で走っている間・滑っている間に土煙を出す間隔。
+
+    //! 突進で走っている間に土煙を出す間隔 (秒)
     constexpr float ENEMY_CHARGE_DUST_INTERVAL = 0.05f;
+
+    //! 突進で滑っている間に土煙を出す間隔 (秒)
     constexpr float ENEMY_SKID_DUST_INTERVAL = 0.03f;
-    // 咆哮の衝撃波の間隔と広がり。
+
+    //! 咆哮の衝撃波を出す間隔 (秒)
     constexpr float ENEMY_ROAR_RING_INTERVAL = 0.22f;
+
+    //! 咆哮の衝撃波が広がる半径 (ワールドの長さ)
     constexpr float ENEMY_ROAR_RING_RADIUS = 75.0f;
 
-    // コンパクトな多角形闘技場にして戦闘を見やすくしつつ、
-    // ドラゴンの大きな当たり判定と回避一回分の空間を確保する。
+    //!@}
+    //============================================================================
+    //! @name 闘技場の形
+    //============================================================================
+    //!@{
+
+    //! 闘技場を囲む壁の枚数。小さめの多角形の闘技場にして戦闘を見やすくしつつ、竜の大きな当たり判定と回避1回分の空間を確保する
     constexpr int ARENA_WALL_SEGMENTS = 16;
-    // 闘技場の半径は敵の大きさの倍率から決める(大型の Wyvern は広くする。init の SetArenaRadius)。
-    // シーンの init で SetArenaRadius を呼んでから、床・壁・カメラの範囲を作る。
+
+    //! 闘技場の半径 (ワールドの長さ)。敵の拡大率に合わせて init の中で SetArenaRadius から設定し、大型の Wyvern では広くする
+    //! 床・壁・カメラの範囲は、この値を設定した後に作る
     float ARENA_RADIUS = 300.0f;
+
+    //! 壁の高さ (ワールドの長さ)
     constexpr float ARENA_WALL_HEIGHT = 120.0f;
+
+    //! 壁1枚の幅 (ワールドの長さ)。SetArenaRadius で闘技場の半径から計算される
     float ARENA_WALL_WIDTH = 0.0f;
+
+    //! 壁の厚み (ワールドの長さ)。壁の当たり面は、この厚みの半分だけ内側の面に合わせる
     constexpr float ARENA_WALL_DEPTH = 8.0f;
-    // カメラの壁の判定に使う円(16枚の壁を少し内側の円で近似したもの)。
-    // 壁で距離を縮める判定(UpdateArenaCameraCollision)と、ロックオン中に横へ回り込む判定
-    // (ThirdPersonCamera::SetWallSafeRadius)で同じ円を使う。
+
+    //! カメラの壁の判定に使う円の半径。16枚の壁を、少し内側の円で近似したもの
+    //! 壁でカメラの距離を縮める判定 (UpdateArenaCameraCollision) と、ロックオン中に横へ回り込む判定 (ThirdPersonCamera::SetWallSafeRadius) で同じ円を使う
     float CAMERA_WALL_SAFE_RADIUS = 0.0f;
+
+    //!@}
+
+    //----------------------------------------------------------------------------
+    //! 闘技場の半径を設定し、半径から求まる壁の幅とカメラの壁の判定の円を計算し直す
+    //! @param  [in] radius 闘技場の中心から壁パネルの厚みの中央までの距離 (ワールドの長さ)
+    //----------------------------------------------------------------------------
     void SetArenaRadius(float radius)
     {
         ARENA_RADIUS = radius;
@@ -171,38 +226,38 @@ namespace {
             2.0f * ARENA_RADIUS * std::sinf(PI / static_cast<float>(ARENA_WALL_SEGMENTS)) + 8.0f;
         CAMERA_WALL_SAFE_RADIUS = ARENA_RADIUS - 20.0f;
     }
+
+    //! 壁の色 (RGBA、0〜1)
     const Color ARENA_WALL_COLOR(0.38f, 0.27f, 0.19f, 1.0f);
 
-    /**
-     * @brief 球(中心と半径)を闘技場の内側へ戻すための移動量を返す。内側にいれば0。
-     *
-     * 壁の処理(calcWallSlideMove)は「動いた先」が壁に触れているかしか見ないので、
-     * 次の2つで壁の外へ出られてしまっていた。
-     * - プレイヤーと敵の体の押し合い(resolvePlayerEnemyCollisions)は壁を見ずに位置をずらす。
-     *   壁際で大きな敵に押されると、壁の向こうへ押し出された。
-     * - 1フレームの移動が大きい(処理落ちしたフレームの回避など)と、動いた先がもう壁の向こうで、
-     *   壁に触れていないとみなされた。
-     * 闘技場は凸の多角形なので、16枚の壁の平面すべての内側にいれば闘技場の中にいる。
-     * 外にはみ出した分だけ、壁の向き(中心から外向き)と逆へ戻す。角では2枚に掛かるので2回くり返す。
-     */
-    /**
-     * @brief プレイヤーの壁の判定に使う半径。
-     *
-     * モデルの頂点から求めた境界球(m_localbsplayer)は、騎士のモデルでは半径が約0.1しかない。
-     * 壁の判定は「動いた先が壁から半径以内か」を見るので、半径がほぼ0だと1歩で壁の面を越え、
-     * 壁を素通りして闘技場の外へ出られた。体の太さ(PLAYER_BODY_RADIUS)を下回らないようにする。
-     * さらに壁の平面は壁パネルの中心(厚みの真ん中)を通るので、厚みの半分を足して、
-     * 体が見た目の壁の内側の面で止まるようにする。
-     */
+    //----------------------------------------------------------------------------
+    //! プレイヤーの壁の判定に使う半径を返す
+    //! @param  [in] sphereRadius モデルの頂点から求めた境界球の半径 (ワールドの長さ)
+    //! @return 体の太さ PLAYER_BODY_RADIUS を下限にして、壁の厚みの半分を足した半径
+    //! @detail モデルの頂点から求めた境界球 (m_localbsplayer) は、騎士のモデルでは半径が約0.1しかありません。
+    //!         壁の判定は動いた先が壁から半径以内かで行うため、半径がほぼ0だと1歩で壁の面を越え、闘技場の外へ出られます。
+    //!         壁の平面は壁パネルの厚みの中央を通るため、厚みの半分を足して、見た目の壁の内側の面で体が止まるようにします。
+    //----------------------------------------------------------------------------
     float PlayerWallRadius(float sphereRadius)
     {
         return std::max(sphereRadius, PLAYER_BODY_RADIUS) + ARENA_WALL_DEPTH * 0.5f;
     }
 
+    //----------------------------------------------------------------------------
+    //! 球を闘技場の内側へ戻すための移動量を返す
+    //! @param  [in] center 球の中心 (ワールド座標)
+    //! @param  [in] radius 球の半径 (ワールドの長さ)
+    //! @return 水平方向の移動量。闘技場の内側にいれば 0
+    //! @detail 壁の処理 (calcWallSlideMove) は動いた先が壁に触れているかだけを判定するため、次の2つの場合に壁の外へ出られます。
+    //!         1つ目は、プレイヤーと敵の体の押し合い (resolvePlayerEnemyCollisions) で、壁を考えずに位置をずらす場合です。壁際で大きな敵に押されると、壁の向こうへ押し出されます。
+    //!         2つ目は、処理落ちしたフレームの回避のように1フレームの移動が大きく、動いた先がすでに壁の向こうにある場合です。
+    //!         闘技場は凸の多角形なので、16枚の壁の平面すべての内側にいれば闘技場の中にいます。
+    //!         はみ出した分だけ、中心から外向きの壁の向きと逆へ戻します。角では2枚の壁にはみ出すため、2回繰り返します。
+    //----------------------------------------------------------------------------
     Vector3 arenaContainmentPush(const Vector3& center, float radius)
     {
         Vector3 push(0.0f, 0.0f, 0.0f);
-        // 壁の処理と同じく、壁パネルの中心を通る平面から半径だけ内側までを動ける範囲にする。
+        // 壁の処理と同じく、壁パネルの厚みの中央を通る平面から半径だけ内側までを動ける範囲にする
         const float limit = ARENA_RADIUS - radius;
         for (int iteration = 0; iteration < 2; ++iteration)
         {
@@ -223,6 +278,11 @@ namespace {
         return push;
     }
 
+    //----------------------------------------------------------------------------
+    //! AABB の8つの角を返す
+    //! @param  [in] box 角を求める AABB (ワールド座標)
+    //! @return z の小さい面の4点、z の大きい面の4点の順。DrawBoxEdges の辺の並びに対応する
+    //----------------------------------------------------------------------------
     std::array<Vector3, 8> GetAabbCorners(
         const GM31::GE::Collision::BoundingBoxAABB& box)
     {
@@ -238,6 +298,11 @@ namespace {
         };
     }
 
+    //----------------------------------------------------------------------------
+    //! OBB の8つの角を返す
+    //! @param  [in] box 角を求める OBB (ワールド座標)
+    //! @return axisZ の負側の面の4点、正側の面の4点の順。DrawBoxEdges の辺の並びに対応する
+    //----------------------------------------------------------------------------
     std::array<Vector3, 8> GetObbCorners(
         const GM31::GE::Collision::BoundingBoxOBB& box)
     {
@@ -256,6 +321,11 @@ namespace {
         };
     }
 
+    //----------------------------------------------------------------------------
+    //! 箱の12本の辺を線で描く
+    //! @param  [in] corners GetAabbCorners または GetObbCorners と同じ並びの8つの角
+    //! @param  [in] color   線の色
+    //----------------------------------------------------------------------------
     void DrawBoxEdges(const std::array<Vector3, 8>& corners, const Color& color)
     {
         static constexpr int edges[12][2] = {
@@ -263,7 +333,7 @@ namespace {
             {4,5}, {5,6}, {6,7}, {7,4},
             {0,4}, {1,5}, {2,6}, {3,7}
         };
-        // GeometryShaderの透視補正後、720p画面で約3ピクセルになる太さ。
+        // ジオメトリシェーダーでの透視補正の後、720p の画面で約3ピクセルになる太さ
         SetLineWidth(0.0045f);
         for (const auto& edge : edges)
         {
@@ -274,8 +344,13 @@ namespace {
         }
     }
 
-    // 部位ごとの判定のカプセル(CombatHitShapes.h)を線で描く。
-    // 両端の輪・側面の4本の線・両端の半球の弧(2方向)で形が分かるようにする。
+    //----------------------------------------------------------------------------
+    //! 部位ごとの当たり判定のカプセルを線で描く
+    //! @param  [in] capsule   描くカプセル (ワールド座標)
+    //! @param  [in] color     線の色
+    //! @param  [in] lineWidth SetLineWidth に渡す線の太さ。0.0045 で 720p の画面の約3ピクセル
+    //! @detail 両端の輪、側面の4本の線、両端の半球の弧 (side 方向と up 方向の2面) で形が分かるようにします。
+    //----------------------------------------------------------------------------
     void DrawCapsuleWire(const Combat::HitCapsule& capsule, const Color& color, float lineWidth = 0.0030f)
     {
         constexpr int SEGMENTS = 16;
@@ -296,7 +371,6 @@ namespace {
             if (length > 0.0001f)
                 LineDrawerDraw(length, from, direction, color);
         };
-        // 両端の輪
         for (const Vector3& center : { capsule.a, capsule.b })
         {
             for (int i = 0; i < SEGMENTS; ++i)
@@ -307,10 +381,8 @@ namespace {
                     center + (side * std::cos(t1) + up * std::sin(t1)) * r);
             }
         }
-        // 側面
         for (const Vector3& offset : { side * r, -side * r, up * r, -up * r })
             line(capsule.a + offset, capsule.b + offset);
-        // 両端の半球の弧(side 方向と up 方向の2面)
         constexpr int HALF = SEGMENTS / 2;
         for (const Vector3& across : { side, up })
         {
@@ -329,6 +401,13 @@ namespace {
         }
     }
 
+    //----------------------------------------------------------------------------
+    //! 当たり判定のカプセルの一覧を線で描き、1つだけ太い線と別の色で強調する
+    //! @param  [in] shapes         描くカプセルの一覧
+    //! @param  [in] color          強調しないカプセルの線の色
+    //! @param  [in] highlightIndex 強調するカプセルの添字。範囲外なら強調しない
+    //! @param  [in] highlightColor 強調するカプセルの線の色
+    //----------------------------------------------------------------------------
     void DrawCapsuleList(const Combat::HitShapeList& shapes, const Color& color, int highlightIndex, const Color& highlightColor)
     {
         for (int i = 0; i < static_cast<int>(shapes.size()); ++i)
@@ -339,11 +418,25 @@ namespace {
         }
     }
 
+    //----------------------------------------------------------------------------
+    //! AABB の中心を返す
+    //! @param  [in] box 中心を求める AABB
+    //! @return 最小の角と最大の角の中点
+    //----------------------------------------------------------------------------
     Vector3 GetAabbCenter(const GM31::GE::Collision::BoundingBoxAABB& box)
     {
         return (box.min + box.max) * 0.5f;
     }
 
+    //----------------------------------------------------------------------------
+    //! ワールド座標を ImGui の画面上の位置へ変換する
+    //! @param  [in]  view           カメラのビュー行列
+    //! @param  [in]  projection     カメラの射影行列
+    //! @param  [in]  worldPosition  変換する位置 (ワールド座標)
+    //! @param  [out] screenPosition メインビューポートの原点を足した画面上の位置 (ピクセル)
+    //! @retval true  視錐台の奥行きの範囲内にあり、screenPosition に書き込んだ
+    //! @retval false カメラの後ろか遠すぎるため、screenPosition は変えていない
+    //----------------------------------------------------------------------------
     bool ProjectWorldToScreen(
         const Matrix4x4& view,
         const Matrix4x4& projection,
@@ -367,6 +460,16 @@ namespace {
         return true;
     }
 
+    //----------------------------------------------------------------------------
+    //! ワールドの位置に印を付け、そこから引き出し線でつないだ文字の札を画面の手前に描く
+    //! @param  [in] view          カメラのビュー行列
+    //! @param  [in] projection    カメラの射影行列
+    //! @param  [in] worldPosition 印を付ける位置 (ワールド座標)
+    //! @param  [in] screenOffset  印から札までのずれ (ピクセル)
+    //! @param  [in] text          札に書く文字列
+    //! @param  [in] color         印・引き出し線・札の枠の色
+    //! @detail 札は画面の端からはみ出さないように位置を制限します。カメラの後ろにある位置には何も描きません。
+    //----------------------------------------------------------------------------
     void DrawWorldCollisionLabel(
         const Matrix4x4& view,
         const Matrix4x4& projection,
@@ -417,74 +520,79 @@ namespace {
         drawList->AddText(labelPosition, IM_COL32(255, 255, 255, 255), text);
     }
 
-    // 壁データ
+    //--------------------------------------------------------------
+    //! 壁1枚の当たり判定に使う形と、元の壁オブジェクトの組
+    //--------------------------------------------------------------
     struct WallData {
-        Vector3 pos{0,0,0};             // 位置   
-        Vector3 rot{0,0,0};             // 姿勢
-        float height{0};                // 高さ
-        float width{0};                 // 幁E
-        CPlane plane{};                 // 平面方程弁E
-        wall* pwallobj{nullptr};        // WALL obj
-        bool hitflag{ false };
+        Vector3 pos{0,0,0};             //!< 壁パネルの中心 (ワールド座標)
+        Vector3 rot{0,0,0};             //!< 壁パネルの回転 (SRT の rot)
+        float height{0};                //!< 壁パネルの高さ
+        float width{0};                 //!< 壁パネルの幅
+        CPlane plane{};                 //!< 壁の平面。法線は正規化済み
+        wall* pwallobj{nullptr};        //!< 当たった壁として呼び出し側へ返す
+        bool hitflag{ false };          //!< 直近の判定で当たったか
     };
 
-    // 衝突した壁データ
+    //--------------------------------------------------------------
+    //! 球が当たった壁1枚の判定結果
+    //--------------------------------------------------------------
     struct WallCollision {
-        WallData walldata;          // 壁データ 
-        Vector3 penetration;        // 侵入ベクトル
-        Vector3 sliding;            // 壁摺り縺Eクトル
-        Vector3 intersectionPoint;  // 交点・域怙近接点・・
+        WallData walldata;          //!< 判定した時点の壁の写し
+        Vector3 penetration;        //!< めり込みの量。求めずに 0 のまま
+        Vector3 sliding;            //!< 壁に沿う移動量。求めずに 0 のまま
+        Vector3 intersectionPoint;  //!< 球の中心に最も近い OBB 上の点
     };
 
-    // 壁群と当たり判定を行う・亥｣√→琁E・あたり判定を行う・・
+    //----------------------------------------------------------------------------
+    //! 動いた先で球が当たる壁を集める
+    //! @param  [in,out] walldatas 判定する壁。各要素の hitflag を判定の結果で書き換える
+    //! @param  [in]     radius    球の半径 (ワールドの長さ)
+    //! @param  [in]     pos       移動前の球の中心 (ワールド座標)
+    //! @param  [in]     velocity  このフレームの移動量
+    //! @return 当たった壁ごとの判定結果。penetration と sliding は 0 のまま
+    //----------------------------------------------------------------------------
     std::vector<WallCollision> checkWallCollision(
-        std::vector<WallData>& walldatas,       // 当たり判定縺E対象壁情報
-        float radius,               // 琁E・半征E
-        Vector3 pos,                // 現在位置     
-        Vector3 velocity)           // 速度ベクトル
+        std::vector<WallData>& walldatas,
+        float radius,
+        Vector3 pos,
+        Vector3 velocity)
     {
-        // 衝突してぁEｋ壁E
         std::vector<WallCollision> hitwalls{};
 
-        // 次の場所を求めめE
         Vector3 nextpos = pos + velocity;
 
-        // 平面と琁E・距離を求めめE
+        // 平面との距離が半径未満の壁だけを、厚みを持たせた OBB と球で詳しく判定する
         for (auto& wall : walldatas)
         {
             wall.hitflag = false;
 
-            PLANEINFO pi = wall.plane.GetPlaneInfo();               // 壁縺E平面方程式を取征E
-            // 壁と中忁Eｺｧ標縺E距離を求める（法線縺Eクトルを正規化してぁEｋので可能・・
+            PLANEINFO pi = wall.plane.GetPlaneInfo();
+            // 法線は正規化されているため、平面の式の値がそのまま球の中心から平面までの符号付き距離になる
             float lng = pi.plane.a * nextpos.x + pi.plane.b * nextpos.y + pi.plane.c * nextpos.z + pi.plane.d;
 
             if (fabs(lng) < radius)
-                // 半征Eｻ･冁E↑ら衝突してぁEｋ可能性がある縺Eで　精寁E↓判定すめE
             {
-                // OOBと琁E・当たり判定を行う(奥行を持たせて老E∴るとぁE≧事（今縺E Z=2.0 固定！E
+                // 平面は厚みを持たないため、奥行き 2.0 の OBB にして球と判定する
                 GM31::GE::Collision::BoundingBoxOBB obb;
                 obb = GM31::GE::Collision::SetOBB(wall.rot, wall.pos, wall.width, wall.height, 2.0f);
 
-                // 琁E・定義
                 GM31::GE::Collision::BoundingSphere sphere(nextpos, radius);
 
-                // 琁E→OBBの当たり判宁E
                 bool sts = GM31::GE::Collision::CollisionSphereOBB(
                     sphere,
                     obb);
 
-                // 衝突した縺Eで壁衝突したデータを作諱E
                 if (sts) {
                     wall.hitflag = true;
 
-                    WallCollision wallcollision;                    // 衝突した壁縺E詳細惁Eｱ
+                    WallCollision wallcollision;
 
-                    wallcollision.walldata = wall;                  // 壁データ
-                    wallcollision.penetration = Vector3(0, 0, 0);   // 侵入ベクトル
-                    wallcollision.sliding = Vector3(0, 0, 0);       // 壁擦り縺Eクトル
+                    wallcollision.walldata = wall;                  // hitflag を立てた後の写し
+                    wallcollision.penetration = Vector3(0, 0, 0);   // 呼び出し側で使わないため求めない
+                    wallcollision.sliding = Vector3(0, 0, 0);       // 呼び出し側で使わないため求めない
 
-                    ClosestPtPointOBB(sphere.center, obb, wallcollision.intersectionPoint);     // 最近接点を求めめE
-                    hitwalls.push_back(wallcollision);              // ヒットした壁を追加
+                    ClosestPtPointOBB(sphere.center, obb, wallcollision.intersectionPoint);
+                    hitwalls.push_back(wallcollision);
                 }
             }
         }
@@ -492,22 +600,31 @@ namespace {
         return hitwalls;
     }
 
-    // ローカルBSをワールドBSにする
+    //----------------------------------------------------------------------------
+    //! モデル空間の境界球を、配置の変換でワールドの境界球にする
+    //! @param  [in] localSphere モデル空間の境界球
+    //! @param  [in] transform   モデルの配置
+    //! @return ワールドの境界球
+    //! @detail 拡大率が軸ごとに違う場合も形が球からはみ出さないように、半径には XYZ のうち最も大きい拡大率を掛けます。
+    //----------------------------------------------------------------------------
     GM31::GE::Collision::BoundingSphere transformBSphere(
         const GM31::GE::Collision::BoundingSphere& localSphere, const SRT& transform)
     {
         GM31::GE::Collision::BoundingSphere worldSphere;
 
-        // 中忁Eｺｧ標を変換
         worldSphere.center = Vector3::Transform(localSphere.center, transform.GetMatrix());
 
-        // 半征Eｒスケール・・YZのぁE■最も大きいスケール値を掛ける・・
         float maxScale = std::max({ transform.scale.x, transform.scale.y, transform.scale.z });
         worldSphere.radius = localSphere.radius * maxScale;
 
         return worldSphere;
     }
 
+    //----------------------------------------------------------------------------
+    //! 壁オブジェクトの一覧から、当たり判定に使う壁の形の一覧を作る
+    //! @param  [in] walls 闘技場の壁オブジェクト
+    //! @return 壁オブジェクトと同じ順の判定用の形。hitflag は false
+    //----------------------------------------------------------------------------
     std::vector<WallData> createWallData(
         const std::vector<std::unique_ptr<wall>>& walls)
     {
@@ -528,6 +645,15 @@ namespace {
         return walldatas;
     }
 
+    //----------------------------------------------------------------------------
+    //! 壁に当たる移動を、止めるか壁に沿う向きへ変えた移動量を返す
+    //! @param  [in,out] walldatas     判定する壁。各要素の hitflag を判定の結果で書き換える
+    //! @param  [in]     radius        球の半径 (ワールドの長さ)
+    //! @param  [in]     currentCenter 移動前の球の中心 (ワールド座標)
+    //! @param  [in]     velocity      このフレームの移動量
+    //! @param  [in]     stopOnHit     true なら壁に当たる移動を 0 にし、false なら壁の法線方向の成分を除く
+    //! @return 壁に当たらない移動量。沿わせた移動でも当たる場合は 0
+    //----------------------------------------------------------------------------
     Vector3 calcWallAdjustedMove(
         std::vector<WallData>& walldatas,
         float radius,
@@ -576,11 +702,17 @@ namespace {
         return slideVelocity;
     }
 
-    // 壁に沿って滑らせる移動量を求める(モンスターハンターやフロム作品と同じ、壁に当たっても止まらない動き)。
-    // いったん全部動かしてから、めり込んだ壁ごとに法線方向へ押し戻す。
-    // 押し戻した後の位置で別の壁にめり込むことがある(多角形の闘技場の角)ので、数回くり返す。
-    // calcWallAdjustedMove()は「動いた先が壁に重なるなら止める」作りで、
-    // 角に来るたびに止まり、壁へ斜めに歩くと進めなくなっていた。
+    //----------------------------------------------------------------------------
+    //! 壁に当たっても止まらず、壁に沿って滑らせた移動量を返す
+    //! @param  [in,out] walldatas     判定する壁。各要素の hitflag を判定の結果で書き換える
+    //! @param  [in]     radius        球の半径 (ワールドの長さ)
+    //! @param  [in]     currentCenter 移動前の球の中心 (ワールド座標)
+    //! @param  [in]     velocity      このフレームの移動量
+    //! @return 壁から押し戻した後の移動量。押し戻しても壁から抜けられなければ 0
+    //! @detail いったん全部動かしてから、めり込んだ壁ごとに法線方向へ押し戻します。
+    //!         多角形の闘技場の角では、押し戻した後の位置で別の壁にめり込むことがあるため、数回繰り返します。
+    //!         calcWallAdjustedMove は動いた先が壁に重なると止める処理のため、角に来るたびに止まり、壁へ斜めに歩くと進めなくなります。
+    //----------------------------------------------------------------------------
     Vector3 calcWallSlideMove(
         std::vector<WallData>& walldatas,
         float radius,
@@ -588,7 +720,7 @@ namespace {
         Vector3 velocity)
     {
         constexpr int MAX_ITERATIONS = 4;
-        // 押し戻しをぴったり半径にすると、次のフレームでまた接触扱いになる。わずかに離す。
+        // 押し戻しをちょうど半径にすると次のフレームでまた接触と判定されるため、わずかに離す距離
         constexpr float SKIN = 0.01f;
         Vector3 move = velocity;
         for (int iteration = 0; iteration < MAX_ITERATIONS; ++iteration)
@@ -606,7 +738,7 @@ namespace {
                     continue;
                 normal /= normalLength;
                 const float planeD = pi.plane.d / normalLength;
-                // 移動前にいた側を「内側」とする。壁の向き(法線の正負)に頼らない。
+                // 壁の法線の正負に頼らずに判定するため、移動前にいた側を内側とする
                 float side = normal.Dot(currentCenter) + planeD >= 0.0f ? 1.0f : -1.0f;
                 const Vector3 next = currentCenter + move;
                 const float distance = (normal.Dot(next) + planeD) * side;
@@ -615,7 +747,7 @@ namespace {
                     move += normal * (side * penetration);
             }
         }
-        // 押し戻しても抜けられないとき(壁と壁の間に挟まれたなど)は、元の位置に留める。
+        // 壁と壁の間に挟まれたように押し戻しても抜けられない場合は、元の位置に留める
         if (!checkWallCollision(walldatas, radius, currentCenter, move).empty() &&
             move.LengthSquared() > 0.0f &&
             checkWallCollision(walldatas, radius, currentCenter, Vector3(0, 0, 0)).empty())
@@ -625,6 +757,17 @@ namespace {
         return move;
     }
 
+    //----------------------------------------------------------------------------
+    //! 壁に当たる移動を、目標の側へ壁に沿って回り込む移動量に変えて返す
+    //! @param  [in,out] walldatas     判定する壁。各要素の hitflag を判定の結果で書き換える
+    //! @param  [in]     radius        球の半径 (ワールドの長さ)
+    //! @param  [in]     currentCenter 移動前の球の中心 (ワールド座標)
+    //! @param  [in]     velocity      このフレームの移動量
+    //! @param  [in]     targetCenter  回り込む向きを選ぶための目標の位置 (ワールド座標)
+    //! @return 壁に当たらない移動量
+    //! @detail 壁の接線方向の2つの向きのうち目標に近い側を先に試し、壁から離れる押し出しを足します。
+    //!         どちらの向きでも当たる場合は calcWallAdjustedMove で壁に沿わせます。
+    //----------------------------------------------------------------------------
     Vector3 calcWallAvoidMove(
         std::vector<WallData>& walldatas,
         float radius,
@@ -700,6 +843,13 @@ namespace {
         return calcWallAdjustedMove(walldatas, radius, currentCenter, velocity, false);
     }
 
+    //----------------------------------------------------------------------------
+    //! 動かずにその場で球が当たっている壁オブジェクトを集める
+    //! @param  [out] hitWallObjects 当たっている壁を末尾へ足す一覧
+    //! @param  [in]  walls          闘技場の壁オブジェクト
+    //! @param  [in]  radius         球の半径 (ワールドの長さ)
+    //! @param  [in]  center         球の中心 (ワールド座標)
+    //----------------------------------------------------------------------------
     void collectHitWalls(
         std::vector<wall*>& hitWallObjects,
         const std::vector<std::unique_ptr<wall>>& walls,
@@ -713,11 +863,23 @@ namespace {
         }
     }
 
+    //----------------------------------------------------------------------------
+    //! 壁の一覧に、指定した壁が入っているかを返す
+    //! @param  [in] walls  探す壁の一覧
+    //! @param  [in] target 探す壁
+    //! @retval true  入っている
+    //! @retval false 入っていない
+    //----------------------------------------------------------------------------
     bool containsWall(const std::vector<wall*>& walls, const wall* target)
     {
         return std::find(walls.begin(), walls.end(), target) != walls.end();
     }
 
+    //----------------------------------------------------------------------------
+    //! 判定結果の壁を、まだ入っていなければ壁の一覧へ足す
+    //! @param  [in,out] hitWallObjects 当たった壁の一覧。同じ壁を重ねて入れない
+    //! @param  [in]     collisions     checkWallCollision の判定結果
+    //----------------------------------------------------------------------------
     void appendHitWalls(
         std::vector<wall*>& hitWallObjects,
         std::vector<WallCollision>& collisions)
@@ -729,6 +891,15 @@ namespace {
         }
     }
 
+    //----------------------------------------------------------------------------
+    //! 敵を作って初期化し、狙う相手と配置を設定する
+    //! @param  [in] scene  敵を置くシーン
+    //! @param  [in] target 敵が狙うプレイヤー
+    //! @param  [in] pos    置く位置 (ワールド座標)
+    //! @param  [in] rotY   Y 軸回りの向き (ラジアン)
+    //! @param  [in] scale  3軸に同じ値を使う拡大率
+    //! @return 作った敵
+    //----------------------------------------------------------------------------
     std::unique_ptr<enemy> createEnemyObject(
         IScene* scene,
         player* target,
@@ -749,6 +920,11 @@ namespace {
         return newEnemy;
     }
 
+    //----------------------------------------------------------------------------
+    //! 敵同士の体の重なりを水平方向に半分ずつ押し戻す
+    //! @param  [in,out] enemies     押し戻す敵の一覧。重なった敵は位置を変えて速度を 0 にする
+    //! @param  [in]     localSphere 敵のモデル空間の境界球
+    //----------------------------------------------------------------------------
     void resolveEnemyCollisions(
         std::vector<std::unique_ptr<enemy>>& enemies,
         const GM31::GE::Collision::BoundingSphere& localSphere)
@@ -757,8 +933,7 @@ namespace {
             for (size_t j = i + 1; j < enemies.size(); j++) {
                 SRT srtA = enemies[i]->getSRT();
                 SRT srtB = enemies[j]->getSRT();
-                // 描画モデルは意図的に大きくしているが、物理判定の半径は見やすい
-                // 胴体サイズに抑え、敵が数メートル手前で止まらないようにする。
+                // 描画するモデルは意図して大きくしているが、押し合いの半径は胴体の大きさに抑え、敵が相手のかなり手前で止まらないようにする
                 srtA.scale = Vector3::Min(srtA.scale, Vector3(8.0f, 8.0f, 8.0f));
                 srtB.scale = Vector3::Min(srtB.scale, Vector3(8.0f, 8.0f, 8.0f));
                 GM31::GE::Collision::BoundingSphere sphereA = transformBSphere(localSphere, srtA);
@@ -790,6 +965,15 @@ namespace {
         }
     }
 
+    //----------------------------------------------------------------------------
+    //! プレイヤーと敵の体の重なりを水平方向に押し戻す
+    //! @param  [in,out] playerObj          押し戻すプレイヤー。nullptr なら何もしない
+    //! @param  [in,out] enemies            押し戻す敵の一覧
+    //! @param  [in]     localPlayerSphere  プレイヤーのモデル空間の境界球
+    //! @param  [in]     localEnemySphere   敵のモデル空間の境界球
+    //! @param  [in]     lockPlayerPosition true ならプレイヤーを動かさず、重なりの分だけ敵を押し戻す
+    //! @detail 壁は考えずに位置をずらすため、壁の外へ出た分は arenaContainmentPush で戻します。
+    //----------------------------------------------------------------------------
     void resolvePlayerEnemyCollisions(
         player* playerObj,
         std::vector<std::unique_ptr<enemy>>& enemies,
@@ -827,15 +1011,15 @@ namespace {
             const float overlap = hitDistance - distance;
             if (enemyObj->isTailSpinning())
             {
-                // 尾回転の間は敵を押し戻さない(プレイヤーだけが押し出される)。
-                // 押し合いの球は敵の位置より前寄りにあるので、体ごと回すと球の中心が円を描いてプレイヤーへ振られ、
-                // 敵が半回転で約25も押し流されていた。地面に留めた足が追いつかず、足が滑って見えた原因の一つ。
+                // 尾回転の間は敵を押し戻さず、プレイヤーだけを押し出す
+                // 押し合いの球は敵の位置より前寄りにあるため、体ごと回すと球の中心が円を描いてプレイヤーへ振られる
+                // 敵も押し戻すと半回転で約25押し流され、地面に留めた足が追いつかずに足が滑って見える
                 playerSrt.pos -= pushDir * overlap;
             }
             else if (lockPlayerPosition)
             {
-                // 攻撃中はプレイヤーをアニメーションの固定根にする。
-                // めり込み補正を敵側へ集め、プレイヤーが滑って見えないようにする。
+                // 攻撃中はプレイヤーの位置をアニメーションの根の動きのまま固定する
+                // めり込みの補正を敵側へまとめ、プレイヤーが滑って見えないようにする
                 enemySrt.pos += pushDir * overlap;
             }
             else
@@ -853,25 +1037,31 @@ namespace {
             playerSphere = transformBSphere(localPlayerSphere, playerSrt);
         }
     }
-}
+}    // namespace
 
+//----------------------------------------------------------------------------
+//! 線と球の描画に使う共有のリソースを準備する
+//----------------------------------------------------------------------------
 GameScene::GameScene()
 {
     PlaneDrawerInit();
     SphereDrawerInit();
 }
 
+//----------------------------------------------------------------------------
+//! 竜が闘技場へ降りてくる登場演出を最初から始める
+//----------------------------------------------------------------------------
 void GameScene::StartEnemyIntro()
 {
-    // タイトル曲を登場演出へ持ち越さない。
-    // Rキーで再戦するときも、戦闘開始までは無音になるようにする。
+    // タイトル曲を登場演出へ持ち越さない
+    // R キーで再戦するときも、戦闘開始までは無音になるようにする
     SoundManager::StopBgm();
     m_enemyIntroActive = true;
     m_enemyRoarPlayed = false;
     m_enemyIntroTime = 0.0f;
     m_enemyIntroBattleBlendActive = false;
     m_enemyIntroBattleBlendTime = 0.0f;
-    // 再戦時も前回の攻撃ズームをカットシーン後へ持ち越さない。
+    // 再戦のときも、前回の攻撃でのカメラの寄りを登場演出の後へ持ち越さない
     m_cameraDistanceCurrent = m_cameraBaseDistance;
     m_enemyAnimationFrame = 0;
     m_enemyAnimationTick = 0.0f;
@@ -883,20 +1073,23 @@ void GameScene::StartEnemyIntro()
     SRT enemySrt = m_enemies.front()->getSRT();
     enemySrt.pos = m_enemyIntroLandingPosition +
         Vector3(0.0f, m_enemyProfile->introFallHeight, -m_enemyProfile->introFallBack);
-    // ドラゴンは-Z側へ降り、プレイヤーは原点（ドラゴンから見て+Z側）にいる。
-    // 降下中もドラゴンの正面がプレイヤーを向くようにする。
+    // 竜は -Z 側へ降り、プレイヤーは原点 (竜から見て +Z 側) にいる
+    // 降下中も竜の正面がプレイヤーを向くようにする
     enemySrt.rot = Vector3(0.0f, PI, 0.0f);
     m_enemies.front()->setSRT(enemySrt);
     m_enemies.front()->setVel(Vector3(0.0f, 0.0f, 0.0f));
     m_enemies.front()->resetEncounter();
 }
 
+//----------------------------------------------------------------------------
+//! 登場演出の降下・着地・咆哮とカメラを進め、終わったら戦闘を始める
+//----------------------------------------------------------------------------
 void GameScene::UpdateEnemyIntro(float deltaSeconds)
 {
     if (m_enemies.empty())
     {
-        // 敵がいない(素振り)ときは登場演出を飛ばし、すぐ操作を返す。
-        // 演出の途中で敵を消した場合もカットシーンの構図のまま止まらないよう、戦闘カメラへ戻す。
+        // 敵がいない素振りの練習では登場演出を飛ばし、すぐ操作を返す
+        // 演出の途中で敵を消した場合も登場演出の構図のまま止まらないよう、戦闘のカメラへ戻す
         m_enemyIntroActive = false;
         SoundManager::PlayGameBgm();
         m_camera.BeginBattleTransition(
@@ -905,25 +1098,24 @@ void GameScene::UpdateEnemyIntro(float deltaSeconds)
         return;
     }
 
-    // 降りてくる時間と、着地から吠えるまでの間はモデルごとに違う(大型の Wyvern は長い)。
+    // 降りてくる時間と、着地から吠えるまでの間はモデルごとに違い、大型の Wyvern では長い
     const float fallDuration = m_enemyProfile->introFallSeconds;
     const float roarDelay = m_enemyProfile->introRoarDelay;
-    // 読み込んだ咆哮を最後まで聞かせてからプレイヤーへ操作を返す(声が鳴り始めてから約3.1秒)。
+    // 咆哮の音を最後まで聞かせてからプレイヤーへ操作を返す。3.08 は声が鳴り始めてから終わるまでの秒数
     const float battleStartTime = fallDuration + roarDelay + 3.08f;
-    // 羽ばたくクリップがあるモデル(Wyvern)は、奥の空から滑るように降りてきて、
-    // 羽ばたきで速さを殺しながら着地する。無ければ従来の真上から落ちてくる降り方。
+    // 羽ばたくクリップがあるモデル (Wyvern) は、奥の空から滑るように降りてきて、羽ばたきで速さを落としながら着地する
+    // 羽ばたくクリップが無ければ、真上から落ちてくる降り方にする
     const bool flyingDescent = m_enemyFlyAnimation != nullptr;
     const float reach = Combat::EnemyReachScale();
     const float previousIntroTime = m_enemyIntroTime;
     m_enemyIntroTime += deltaSeconds;
-    // 決定ボタンで登場の演出を飛ばす。リトライのたびに飛来(約3秒〜)と咆哮(約4.5秒)を
-    // 待たされていた(2026-11-10の自動プレイで、リトライから操作できるまでDebug版で約13秒)。
-    // 飛来を飛ばした押下で続けて飛ばさないよう、始まってから少し待つ(押下は1フレームだけ立つ)。
+    // 再戦のたびに飛来 (約3秒以上) と咆哮 (約4.5秒) を待たずに済むよう、決定ボタンで登場演出を飛ばせるようにする
+    // 前の演出を飛ばした押下で続けて飛ばさないよう、始まってから少し待つ。押下は1フレームだけ立つ
     if (m_enemyIntroTime >= ENEMY_INTRO_SKIP_ALLOWED_AFTER &&
         m_enemyIntroTime < battleStartTime &&
         GameInput::Get().IsTriggered(GameAction::Confirm))
     {
-        // 鳴っている声と吠える演出の衝撃波を止め、まだ鳴らしていなければ鳴らさない。
+        // 鳴っている声と吠える演出の衝撃波を止め、まだ鳴らしていなければ以後も鳴らさない
         SoundManager::StopEnemyRoar();
         m_enemyRoarPlayed = true;
         m_enemyRoarFxSeconds = 0.0f;
@@ -963,7 +1155,7 @@ void GameScene::UpdateEnemyIntro(float deltaSeconds)
             0.0f,
             m_enemyProfile->introFallHeight * heightLeft,
             -m_enemyProfile->introFallBack * forwardLeft);
-        // 姿勢: 前のめりに滑空してきて(頭が下)、着地点の上で胸を起こして速さを殺し(頭が上)、水平に戻して着地する。
+        // 前のめりに滑空してきて (頭が下)、着地点の上で胸を起こして速さを落とし (頭が上)、水平に戻して着地する姿勢の傾き (ラジアン)
         constexpr float GLIDE_PITCH = -0.30f;
         constexpr float FLARE_PITCH = 0.32f;
         constexpr float FLARE_AT = 0.55f;
@@ -1051,8 +1243,7 @@ void GameScene::UpdateEnemyIntro(float deltaSeconds)
         StartEnemyRoarEffect(Combat::PoseTuning::INTRO_ROAR_HOLD_END - 0.1f);
         m_enemyRoarPlayed = true;
     }
-    // 咆哮の動き(首を上げ、口を開けたまま吠え、閉じる)。音を鳴らしてからの秒を渡す。
-    // 以前は待機のクリップのまま声だけが鳴り、口を閉じたまま吠えていた。
+    // 首を上げ、口を開けたまま吠え、口を閉じる咆哮の動きを、声と合わせるために音を鳴らしてからの秒を渡す
     m_enemies.front()->setIntroRoarTime(
         m_enemyRoarPlayed ? m_enemyIntroTime - (fallDuration + roarDelay) : -1.0f);
 
@@ -1117,11 +1308,14 @@ void GameScene::UpdateEnemyIntro(float deltaSeconds)
         // 実際に怒らせるには260ダメージ分殴る必要があり、咆哮や怒り中の動きを見るのに時間がかかるため。
         if (GetDevSetting("rage_at_start", "0") == "1")
             m_enemies.front()->forceRage();
-        // 撮影・比較用: enemy_attack_pose=0 で構えの演出を切り、構えを入れる前の見た目を再現する。
+        // 撮影・比較用: enemy_attack_pose=0 で構えの演出を切り、構えの演出が無い見た目と比べられるようにする
         enemy::setAttackPoseEnabled(GetDevSetting("enemy_attack_pose", "1") != "0");
     }
 }
 
+//----------------------------------------------------------------------------
+//! デバッグ画面に音量の調整のタブを表示する
+//----------------------------------------------------------------------------
 void GameScene::DebugAudio()
 {
     if (!ImGui::BeginTabItem("音量"))
@@ -1142,22 +1336,24 @@ void GameScene::DebugAudio()
     ImGui::EndTabItem();
 }
 
-
+//----------------------------------------------------------------------------
+//! 1フレーム分の入力・プレイヤー・敵・当たり判定・カメラ・演出を更新する
+//----------------------------------------------------------------------------
 void GameScene::update(uint64_t deltatime)
 {
     auto& input = CInputManager::GetInstance();
     const float realDeltaSeconds = std::clamp(static_cast<float>(deltatime) * 0.000001f, 0.0f, 0.1f);
-    // 決着の演出の間は時間を遅くする。この先の更新(アニメーション・エフェクト・敵)はすべて遅い時間で進む。
-    // 演出の進行とカメラだけは realDeltaSeconds で進める。
+    // 決着の演出の間は時間を遅くする。この先のアニメーション・エフェクト・敵の更新はすべて遅い時間で進む
+    // 演出の進行とカメラだけは realDeltaSeconds で進める
     if (m_battleFinish != BattleFinish::None)
     {
         m_battleFinishTime += realDeltaSeconds;
         deltatime = static_cast<uint64_t>(static_cast<double>(deltatime) * BattleFinishTimeScale());
     }
     const bool battleFinishing = m_battleFinish != BattleFinish::None;
-    // カメラは調整用のスローをかけない時間で動かす(遅くしても視点はふつうに回せるように)。
+    // 調整用のスローを掛けても視点は普通の速さで回せるよう、カメラはスローを掛ける前の時間で動かす
     const float cameraDeltaSeconds = std::clamp(static_cast<float>(deltatime) * 0.000001f, 0.0f, 0.1f);
-    // 調整用: 動きをゆっくり・止めて見る。devmode のときだけ効く(提出用の起動では押しても何も起きない)。
+    // 調整用に動きをゆっくりにするか止めて見る。devmode のときだけ有効で、通常の起動では押しても何も起きない
     bool debugTimeStepping = false;
     if (DebugUI::IsGameplayDefaultVisible() && !ImGui::GetIO().WantTextInput)
     {
@@ -1190,8 +1386,8 @@ void GameScene::update(uint64_t deltatime)
     }
     const bool debugTimeHeld = m_debugTimeFrozen && !debugTimeStepping;
     const float deltaSeconds = std::clamp(static_cast<float>(deltatime) * 0.000001f, 0.0f, 0.1f);
-    // 視点操作。フロム作品(PC版)と同じく、マウスを動かすだけでカメラが回る。
-    // そのためカーソルをゲーム画面に閉じ込めて隠す。デバッグ表示を触るときは左Altでカーソルを出す。
+    // マウスを動かすだけでカメラが回る操作のため、カーソルをゲーム画面に閉じ込めて隠す
+    // デバッグ表示を触るときは左 Alt でカーソルを出す
     if (input.IsKeyTriggered(DIK_LMENU))
         m_mouseLookCaptured = !m_mouseLookCaptured;
     // 一時停止(Esc・パッドのSTART)。戦闘中だけ。止めている間は戦闘の時間も進めない。
@@ -1313,7 +1509,6 @@ void GameScene::update(uint64_t deltatime)
         else if (m_player)
         {
             // ロックオンできる相手がいないときは、カメラをプレイヤーの背後へ回す
-            // (フロム作品でロックオン対象がいないときの挙動)。
             m_camera.RequestRecenter(m_player->getSRT().rot.y);
         }
     }
@@ -1404,17 +1599,15 @@ void GameScene::update(uint64_t deltatime)
             LogCombatEvent("press_dodge", context);
     }
 
-    // 先行入力。押した瞬間に出せなかった攻撃・回避を覚えておく。
-    // 以前は回避中のクリックや、攻撃の振り始め(回避で切れない区間)のスペースを捨てていたため、
-    // 「押したのに出ない」と感じる場面があった。
+    // 先行入力。押した瞬間に出せなかった攻撃・回避を覚えておく
+    // 回避中のクリックや、回避で切れない攻撃の振り始めのスペースを捨てると、押したのに出ないと感じる場面が生まれる
     if (m_bufferedAction != BufferedAction::None)
     {
-        // 回避中に押した攻撃は、回避が終わるまで期限を減らさない。
-        // 以前は回避(0.50秒)の最中も0.30秒の期限が減っていたため、回避を押して0.22秒以内に
-        // 押した攻撃は回避の終わりまでに消えて出なかった(input_probe の戦闘記録で確認)。
-        // 「回避の途中で敵の空振りを見て押したのに出ない」と、隙を突けないと誤って学んでしまう。
-        // 待つのは回避の長さまでなので、忘れた頃に勝手に殴ることにはならない。
-        // 比較用に、デバッグ表示の「戦闘」タブ・dev_settings.ini の dodge_attack_buffer_hold=0 で以前の扱いに戻せる。
+        // 回避中に押した攻撃は、回避が終わるまで期限を減らさない
+        // 回避 (0.50秒) の最中も 0.30秒の期限を減らすと、回避を押して 0.22秒以内に押した攻撃は回避の終わりまでに消えて出ない
+        // 回避の途中で敵の空振りを見て押したのに出ないと、竜の隙を突けないと誤って学んでしまう
+        // 待つのは回避の長さまでなので、忘れた頃に勝手に攻撃が出ることはない
+        // 比較用に、デバッグ表示の「戦闘」タブか dev_settings.ini の dodge_attack_buffer_hold=0 で、回避中も期限を減らす扱いにできる
         const bool holdDuringDodge = m_holdAttackBufferDuringDodge && playerDodgeActive &&
             (m_bufferedAction == BufferedAction::Attack || m_bufferedAction == BufferedAction::HeavyAttack);
         if (!holdDuringDodge)
@@ -1544,10 +1737,8 @@ void GameScene::update(uint64_t deltatime)
             m_combat.CancelPlayerAttack();
         m_playerAnimator.PlayDodgeMotion();
     }
-    // 攻撃中は移動キーを押していても移動させない。攻撃中の下半身へ
-    // ロコモーションを重ねる実装は残すが、プレイヤーのワールド移動は許可しない。
-    // これにより「歩行アニメーションを攻撃へ重ねる」ことと「歩きながら攻撃する」
-    // ことを分離し、今回の仕様ではその場で攻撃する。
+    // 攻撃中は移動キーを押していても移動させない。攻撃中の下半身へ歩きのモーションを重ねる処理は残すが、プレイヤーのワールドでの移動は許可しない
+    // 歩きのアニメーションを攻撃へ重ねることと、歩きながら攻撃することを分け、攻撃はその場で行う仕様にする
     const bool attackAnimationPlaying = m_playerAnimator.IsMotionPlaying() &&
         !m_player->isDodging() && !canDodge;
     const bool lockPlayerMovement =
@@ -1562,11 +1753,8 @@ void GameScene::update(uint64_t deltatime)
     SRT prevPlayerSrt = m_player->getSRT();
     GM31::GE::Collision::BoundingSphere prevPlayerSphere = transformBSphere(m_localbsplayer, prevPlayerSrt);
 
-    // ロックオンしても体は敵へ向けない(ユーザー判断 2026-09-15)。
-    // モンスターハンターのロックオン(ターゲットカメラ)はカメラだけが敵を追い、
-    // キャラクターは入力した方向を向いて動くため。
-    // フロム作品のように体まで敵を向かせる場合は、この定数をtrueにする。
-    // その場合は移動のブレンドツリーの横歩き・後ろ歩きが使われる。
+    // ロックオンしてもカメラだけが敵を追い、体は入力した方向を向いて動く。体まで敵へ向けるとき、この定数を true にする
+    // true の場合は、移動のブレンドツリーの横歩きと後ろ歩きが使われる
     constexpr bool LOCK_ON_FACES_TARGET = false;
     if (LOCK_ON_FACES_TARGET && m_lockOnTarget && !m_enemies.empty() && !m_enemyIntroActive)
         m_player->setLockOnTarget(true, m_enemies.front()->getSRT().pos);
@@ -1579,7 +1767,7 @@ void GameScene::update(uint64_t deltatime)
     Vector3 playerMove = nextPlayerSphere.center - prevPlayerSphere.center;
     // 壁に当たったら止めずに、壁に沿って滑らせる。
     // 歩き・回避・吹き飛ばし・攻撃の踏み込みのどれも、ここを通る。
-    // 壁の判定に使う太さは PlayerWallRadius を参照(モデルの境界球のままだと細すぎて壁を素通りした)。
+    // モデルの境界球のままでは細すぎて壁を素通りするため、壁の判定には PlayerWallRadius の太さを使う
     const float playerWallRadius = PlayerWallRadius(prevPlayerSphere.radius);
     Vector3 adjustedPlayerMove = calcWallSlideMove(
         walldatas,
@@ -1660,28 +1848,14 @@ void GameScene::update(uint64_t deltatime)
         // 接地している足のつま先をワールドへ固定し、脚をIKで合わせる(足の滑りを消す)。
         UpdateFootLock(deltaSeconds);
 
-        // 接地。変形後の体の一番低い点を毎フレーム測り、それを地面の高さに合わせる。
-        //
-        // **足のIKより後で行うこと**。先に行うと、IKが脚を動かした分だけ高さがずれる
-        // (実測で待機中に平均1.37単位ずれた)。IKが使う高さは1フレーム前の値になるが、
-        // 高さはIKの目標に入れていない(水平だけを固定している)ので問題にならない。
-        //
-        // 以前は骨の初期姿勢(棒立ち)の高さで固定し、前転のときだけ測っていた。
-        // しかしクリップの脚は初期姿勢と同じ高さにあるとは限らない。実測すると、
-        //   歩き中: 体が0.3〜2.0単位浮く(歩きクリップは腰が沈む前提で作られている)
-        //   攻撃中: 最大4.6単位浮く
-        // さらに悪いことに、歩きをやめた瞬間に足の固定(FootLock)がその浮いた高さで掛かり、
-        // **宙に立ったまま固まっていた**(止まった後ずっと1.96単位浮いたまま。実測)。
-        // 「待機で浮く」「歩きがかくつく」「攻撃の足元が滑らかでない」はすべてこれが原因。
-        //
-        // 足元の高さは**足の骨から**求める。
-        // 体のすべての頂点の最下点を使うと、剣を振り下ろしたときに**剣の先**が最下点になり、
-        // 剣を地面に着けるために体が持ち上がって、足のほうが浮いてしまう
-        // (このモデルは剣がメッシュに入っている)。
-        // 最初のフレームで「頂点の最下点」と「足の骨」の差(靴底までの距離)を測り、以後はそれを足す。
-        // 頂点をCPUで変形しなくて済むので軽くもなる。
-        //
-        // 前転だけは体を丸めて背中から接地するので、従来どおり頂点の最下点を使う。
+        //---- 接地。変形後の体の一番低い点を毎フレーム測り、地面の高さに合わせる ----
+        // 足の IK より後で行う。先に行うと IK で脚を動かした分だけ高さがずれる (実測で待機中に平均1.37単位)
+        // IK で使う高さは1フレーム前の値になるが、IK の目標は水平だけを固定し高さを含まないため問題にならない
+        // 骨の初期姿勢 (棒立ち) の高さで固定すると、クリップの脚の高さが初期姿勢と違うために体が浮く
+        // 実測では、腰が沈む前提で作られた歩きのクリップで0.3〜2.0単位、攻撃中は最大4.6単位浮き、歩きをやめた瞬間に足の固定がその高さで掛かる
+        // 足元の高さは足の骨から求める。剣がメッシュに入っているため、全頂点の最下点を使うと剣を振り下ろしたときに剣の先が最下点になり、足が浮く
+        // 最初のフレームで頂点の最下点と足の骨の差 (靴底までの距離) を測り、以後はそれを足す。頂点を CPU で変形しなくて済むため軽い
+        // 前転だけは体を丸めて背中から接地するため、頂点の最下点を使う
         float lowestFootY = 0.0f;
         bool haveFootBones = false;
         {
@@ -1718,17 +1892,11 @@ void GameScene::update(uint64_t deltatime)
             m_playerGroundOffsetY = groundedOffset;
             m_playerGroundOffsetReady = true;
         }
-        // 技の間は、**クリップが本当に体を持ち上げた分だけ**浮かせる。
-        //
-        // 経緯:
-        //  1. 「一番低い足を地面へ」をそのまま技にも当てたら、ダッシュ攻撃で脚を抱えた分だけ
-        //     体が引き下ろされ、膝が地面についたまま飛んでいた(ユーザー指摘)。
-        //  2. そこで技の間は「体を下げない」ことにしたら、今度は弱1・弱3・強攻撃が浮いた
-        //     (これらのクリップは跳んでおらず、足が初期姿勢より高いだけだった)。
-        //  3. 腰が上がったかで自動判定しようとしたが、**膝を伸ばしただけでも腰は上がる**ので
-        //     区別できなかった(弱2・弱3が0.8〜0.9単位浮いた)。
-        //  4. いまは**技ごとに「地面を離れる技か」を決めている**(いまはダッシュ攻撃だけ)。
-        //     離れる技の間だけ体を下げない。ほかの技は足を地面に着ける。
+        // 技の間は、クリップで本当に体を持ち上げた分だけ浮かせる
+        // 一番低い足を地面へ合わせる処理を技にも当てると、ダッシュ攻撃で脚を抱えた分だけ体が引き下ろされ、膝が地面に着いたまま飛ぶ
+        // 技の間は体を下げないだけにすると、跳んでいない弱1・弱3・強攻撃でも足が初期姿勢より高い分だけ浮く
+        // 腰が上がったかでは、膝を伸ばしただけでも腰が上がるため区別できない
+        // そのため技ごとに地面を離れる技かを決め (現在はダッシュ攻撃だけ)、離れる技の間だけ体を下げず、ほかの技は足を地面に着ける
         const bool clipDecidesHeight =
             m_combat.IsPlayerAttacking() || m_playerAnimator.IsMotionPlaying() ||
             m_player->isKnockedBack();
@@ -1737,36 +1905,23 @@ void GameScene::update(uint64_t deltatime)
         const float targetGroundOffset = leavingGround
             ? std::max(groundedOffset, m_playerStandingGroundOffsetY)
             : groundedOffset;
-        // **体の高さは「踏んでいる足」が決める。一番低い足ではない。**
-        //
-        // 毎フレーム「一番低い足」を地面へ合わせていたが、それは走りで破綻する。
-        // 走りには両足とも地面を離れる瞬間(跳んでいる間)があり、そこで一番低い足を
-        // 地面へ下ろそうとして体が沈む。実測すると走りで体が**2.34単位**(身長の13%)上下しており、
-        // これが「走りががくがく」の正体だった(歩きは0.87単位で、人の歩きとほぼ同じ)。
-        //
-        // 足が地面へめり込むのはすぐ直し(持ち上げは即座)、
-        // 足が地面から離れているぶんはゆっくり追う(跳んでいる間は体を下げない)。
-        // こうすると体の高さは踏んでいる足の高さに落ち着き、跳ぶ動きはそのまま残る。
+        // 体の高さは一番低い足ではなく、踏んでいる足の高さに合わせる
+        // 走りには両足とも地面を離れる瞬間があり、毎フレーム一番低い足を地面へ下ろすと体が沈む
+        // 実測では走りで体が2.34単位 (身長の13%) 上下し、がくがくして見える。歩きでは0.87単位で、人の歩きとほぼ同じ
+        // 足が地面へめり込む分はすぐに持ち上げ、足が地面から離れている分はゆっくり追うと、跳ぶ動きを残したまま踏んでいる足の高さに落ち着く
         const float difference = targetGroundOffset - m_playerGroundOffsetY;
         if (difference > 0.0f)
         {
-            // 持ち上げ: めり込みを直す。飛ばないように速さだけ制限する。
+            // めり込みを直す持ち上げ。体が跳ね上がらないように速さだけ制限する
             m_playerGroundOffsetY += std::min(difference, 240.0f * deltaSeconds);
         }
         else
         {
-            // 下げる速さは場面で変える。
-            //
-            // **ゆっくり下げるのは走っているときだけ**(4/秒)。
-            // 走りには両足とも地面を離れる瞬間があり、そこで素早く下げると体が沈んで見える。
-            //
-            // それ以外は素早く(60/秒)。
-            // ・技の間: クリップが足を体へ引き上げるので、ゆっくりだと追いつけず
-            //   技の間ずっと浮いたままになる(実測: 弱1で平均1.52単位浮いていた)。
-            // ・技が終わった直後: 脚は前の技の姿勢から戻っている途中で、足がまだ高い。
-            //   ここでゆっくり下げると**技のあとしばらく浮いたまま**になる
-            //   (ユーザー指摘「強攻撃三段目終わった後、浮いてしまう」)。
-            // 立ち止まっているときは両足が地面を離れることはないので、素早く下げてよい。
+            // 下げる速さは場面で変える。ゆっくり下げる (4/秒) のは走っているときだけ
+            // 走りには両足とも地面を離れる瞬間があり、そこで素早く下げると体が沈んで見える
+            // それ以外は素早く (60/秒) 下げる。技の間はクリップで足が体へ引き上げられるため、ゆっくりでは追いつけずに浮いたままになる (実測で弱1は平均1.52単位)
+            // 技が終わった直後も、脚は前の技の姿勢から戻る途中で足がまだ高く、ゆっくり下げると技の後しばらく浮いたままになる
+            // 立ち止まっているときは両足が地面を離れることはないため、素早く下げてよい
             const bool movingNow =
                 m_player->getMotionState() == player::MotionState::Run ||
                 m_player->getMotionState() == player::MotionState::Walk;
@@ -1795,9 +1950,7 @@ void GameScene::update(uint64_t deltatime)
         }
     }
 
-    // 攻撃の固定(調整用)を敵へ渡す。以前はデバッグ表示の「戦闘」タブの中で渡していたため、
-    // タブを開いていない・デバッグ表示を出していないときは dev_settings.ini の
-    // force_enemy_attack が効かなかった。
+    // 調整用の攻撃の固定を敵へ渡す。デバッグ表示の「戦闘」タブを開いていないときも dev_settings.ini の force_enemy_attack を有効にするため、毎フレームここで渡す
     if (!m_enemies.empty())
     {
         const Combat::EnemyAttackKind forced =
@@ -1833,10 +1986,9 @@ void GameScene::update(uint64_t deltatime)
             nextEnemyCollisionSrt.scale, Vector3(8.0f, 8.0f, 8.0f));
         GM31::GE::Collision::BoundingSphere nextEnemySphere =
             transformBSphere(m_localbsenemy, nextEnemyCollisionSrt);
-        // 動いた量は位置の差で求める。当たりの球は敵の位置より前寄りにあるので、球の中心の差で求めると、
-        // その場で向きを変えただけで球の中心が円を描いた分まで「動いた」ことになり、向き直り・尾回転のたびに
-        // 敵が円を描いて流れていた(尾回転の半回転で約25。地面に留めた足が追いつかず滑って見えた)。
-        // 壁を避ける計算は、向きを変えた後の球を元の位置に置いたものから、位置の差だけ動かして行う。
+        // 動いた量は位置の差で求める。当たりの球は敵の位置より前寄りにあるため、球の中心の差で求めると、その場で向きを変えただけで球の中心が円を描いた分まで動いたことになる
+        // その場合、向き直りと尾回転のたびに敵が円を描いて流れ (尾回転の半回転で約25)、地面に留めた足が追いつかずに滑って見える
+        // 壁を避ける計算は、向きを変えた後の球を元の位置に置いたものから、位置の差だけ動かして行う
         const Vector3 enemyMove = enemySrt.pos - prevEnemySrt.pos;
         const Vector3 turnedEnemyCenter = nextEnemySphere.center - enemyMove;
         Vector3 adjustedEnemyMove = calcWallAvoidMove(
@@ -1855,11 +2007,9 @@ void GameScene::update(uint64_t deltatime)
             appendHitWalls(m_hitWallObjects, enemyHitWalls);
         }
 
-        // 突進が壁で止められたか。壁に浅く当たって沿って滑るぶんは止まったとみなさず、
-        // 走る向きへ進めた量が6割未満になった(壁へ約37度より正面寄りにぶつかった)ときだけよろめかせる。
-        // 壁際へ誘って突進を空振りさせると大きな隙ができる、という立ち回りを作るため。
-        // 動けた量(長さ)では判定できない。壁の処理は、ぶつかった分を壁に沿う向きへ
-        // 同じ速さで振り替えるので、正面からぶつかっても長さは減らない(撮影で確認)。
+        // 突進が壁で止められたかを判定する。壁に浅く当たって沿って滑る分は止まったとみなさず、走る向きへ進めた量が6割未満 (壁へ約37度より正面寄りにぶつかった) のときだけよろめかせる
+        // 壁際へ誘って突進を空振りさせると竜が大きな隙を見せる、という立ち回りを作るため
+        // 壁の処理ではぶつかった分を壁に沿う向きへ同じ速さで振り替えるため、正面からぶつかっても動けた量の長さは減らず、長さでは判定できない
         const float intendedMove = enemyMove.Length();
         const float chargeYaw = prevEnemySrt.rot.y;
         const Vector3 chargeForward(-std::sinf(chargeYaw), 0.0f, -std::cosf(chargeYaw));
@@ -1874,8 +2024,8 @@ void GameScene::update(uint64_t deltatime)
         e->setVel(adjustedEnemyMove);
     }
     { PROFILE_CPU("敵のアニメ更新"); UpdateEnemyAnimation(deltaSeconds); }
-    // 体(頭・首・胴・尾・脚)が壁にめり込んでいたら、体ごと内側へ押し戻す。
-    // 上の壁の処理は敵の位置の球1つだけで見ていて、長い体の頭や尾は壁を突き抜けていた。
+    // 頭・首・胴・尾・脚が壁にめり込んでいたら、体ごと内側へ押し戻す
+    // 上の壁の処理は敵の位置の球1つだけで判定するため、長い体の頭や尾は壁を突き抜ける
     PushEnemyBodyOutOfWalls();
     // 敵の動きの演出は、骨の姿勢が決まった後で骨の位置から出す。
     { PROFILE_CPU("敵のエフェクト更新"); UpdateEnemyMotionEffects(deltaSeconds); }
@@ -1914,7 +2064,6 @@ void GameScene::update(uint64_t deltatime)
             }
         }
     }
-    // 命中演出の残り時間を減らす。
     m_enemyHitFlashTime = std::max(0.0f, m_enemyHitFlashTime - deltaSeconds);
     m_playerDamageFlashTime = std::max(0.0f, m_playerDamageFlashTime - deltaSeconds);
 
@@ -1987,11 +2136,10 @@ void GameScene::update(uint64_t deltatime)
             (m_player->isDodging() &&
             m_player->getDodgeFrame() >= m_dodgeInvincibleStartFrame &&
             m_player->getDodgeFrame() <= m_dodgeInvincibleEndFrame);
-        // 部位ごとの当たり判定の形。骨の位置から作るので、描画と同じ姿勢で当たる。
+        // 部位ごとの当たり判定の形。骨の位置から作るため、描画と同じ姿勢で当たる
         //  - 剣 → 敵: 敵の頭・首・胴・尾・脚・翼のどれかに剣が触れたら当たり
-        //  - 敵 → プレイヤー: 振っている部位(爪・頭・尾、突進なら体)がプレイヤーの頭・胴・腕・脚に触れたら当たり
-        // 以前は敵の全体を包む箱と、敵の攻撃は距離と角度(扇形)だけで見ていたので、
-        // 爪の内側(懐)にいても当たっていた。
+        //  - 敵 → プレイヤー: 振っている部位 (爪・頭・尾、突進なら体) がプレイヤーの頭・胴・腕・脚に触れたら当たり
+        // 敵の全体を包む箱や、距離と角度 (扇形) だけの判定では、爪の内側 (懐) にいても当たる
         m_combat.SetEnemyHurtShapes(BuildEnemyHurtShapes());
         m_combat.SetEnemyAttackShapes(BuildEnemyAttackShapes());
         m_combat.SetPlayerHurtShapes(BuildPlayerHurtShapes(playerObb));
@@ -2011,8 +2159,8 @@ void GameScene::update(uint64_t deltatime)
             enemyObb);
         // 体力バーの赤い部分(回復できる体力)を時間で緑へ戻す。決着の後・一時停止中はここを通らない。
         m_combat.UpdatePlayerRecovery(deltaSeconds);
-        // 命中の演出は「当たったか」で出す。以前は体力が減ったかで判定していたが、
-        // それだと撮影・調整用の無敵で体力を減らさないときに、火花や手応えまで消えてしまう。
+        // 命中の演出は体力が減ったかではなく当たったかで出す
+        // 体力が減ったかで判定すると、撮影・調整用の無敵で体力を減らさないときに、火花や手応えまで消える
         if (m_combat.DidPlayerHitLand())
         {
             // この音は剣が接触した音として聞こえるため、攻撃入力時ではなく
@@ -2020,7 +2168,7 @@ void GameScene::update(uint64_t deltatime)
             SoundManager::PlaySwordSwing();
 
             // 命中の手応え。ヒットストップ・カメラの揺れ・敵の発光を同じ瞬間に重ねる。
-            // 強攻撃と、敵の硬直(隙)へ入れた一撃は手応えを強くして、
+            // 強攻撃と、竜が見せた硬直 (隙) へ入れた一撃は手応えを強くして、
             // 「読みが当たった」ことが体で分かるようにする。
             const bool heavyHit = m_combat.IsPlayerHeavyAttack();
             const bool punishHit = m_enemies.front()->isInRecovery();
@@ -2093,8 +2241,7 @@ void GameScene::update(uint64_t deltatime)
         {
             m_combat.CancelEnemyAttack();
             m_camera.TriggerShake(1.8f, 0.30f);
-            // 瀕死に入った瞬間だけ咆哮させる。モンスターハンターで弱ったモンスターが
-            // 苦しげに吠えるのと同じく、「もう少しで倒せる」ことを音でも伝える。
+            // 瀕死に入った瞬間だけ苦しげに咆哮させ、もう少しで倒せることを音でも伝える
             // 一撃で倒したときは、断末魔(決着の演出)と声が重なるので鳴らさない。
             if (m_enemies.front()->getCondition() == Combat::EnemyCondition::Dying &&
                 !m_combat.IsEnemyDefeated())
@@ -2105,7 +2252,7 @@ void GameScene::update(uint64_t deltatime)
             }
         }
 
-        // 戦闘記録: 敵の攻撃判定の結果。どの理由で当たらなかったかを分けて書く(分析文書の3-9・13-1)。
+        // 戦闘記録: 敵の攻撃判定の結果。どの理由で当たらなかったかを分けて書く
         // 当たらなかった理由は、判定の瞬間の位置で決まる。前転で動いて射程外へ出た場合は
         // 「無敵で受けた」ではなく「射程外」になる。被弾の吹き飛ばしより前に書き、行の状態を判定時にそろえる。
         if (m_combatLog)
@@ -2144,7 +2291,7 @@ void GameScene::update(uint64_t deltatime)
             Vector3 awayFromEnemy = m_player->getSRT().pos - enemyPosition;
             // 突進は走る向きの横へはね飛ばす。敵から離れる向き(=走る向き)へ飛ばすと、
             // 走り続けている敵がすぐ追いつき、飛ばされた後も体で押して運んでしまう(撮影で確認)。
-            // 横へ飛ばせば敵はそのまま通り過ぎる(モンスターハンターの突進と同じ)。
+            // 横へ飛ばせば、敵はそのまま通り過ぎる
             if (m_enemies.front()->getAttackKind() == Combat::EnemyAttackKind::Charge)
             {
                 const float yaw = m_enemies.front()->getSRT().rot.y;
@@ -2213,7 +2360,7 @@ void GameScene::update(uint64_t deltatime)
         (comboStep != m_lastPlayerComboStep ||
          m_combat.IsPlayerHeavyAttack() != m_lastPlayerHeavyAttack))
     {
-        // コンボの2段目以降も、段の出だしで入力方向へ向き直れる(モンスターハンターと同じ)。
+        // コンボの2段目以降も、段の出だしで入力方向へ向き直れるようにする
         AimPlayerAttack();
         if (m_combat.IsPlayerHeavyAttack())
             m_playerAnimator.PlayHeavyAttackMotion(comboStep);
@@ -2230,6 +2377,9 @@ void GameScene::update(uint64_t deltatime)
     }
 }
 
+//----------------------------------------------------------------------------
+//! 勝敗が決まった瞬間に、決着の演出 (スローモーション・カメラ・音) を始める
+//----------------------------------------------------------------------------
 void GameScene::BeginBattleFinish(bool victory)
 {
     m_battleFinish = victory ? BattleFinish::Victory : BattleFinish::Defeat;
@@ -2243,7 +2393,7 @@ void GameScene::BeginBattleFinish(bool victory)
     GameFlow::SetResult(victory ? GameFlow::Result::Victory : GameFlow::Result::Defeat);
     // BGMを切る。決着の瞬間の静けさで「終わった」と伝える(咆哮だけが響く)。
     SoundManager::StopBgm();
-    // 止める役はスローモーションが受け持つ。ヒットストップが残っていると、その分だけモーションが遅れて動き出す。
+    // 時間の遅れはスローモーションだけで表す。ヒットストップが残っていると、その分だけモーションが遅れて動き出す
     m_playerAnimator.ClearHitStop();
 
     enemy* foe = m_enemies.empty() ? nullptr : m_enemies.front().get();
@@ -2263,7 +2413,7 @@ void GameScene::BeginBattleFinish(bool victory)
                 0.4f * MeasureEnemyFinishExtents(*foe).y);
         }
         m_camera.TriggerShake(3.4f, 0.90f);
-        // 発光の残り時間は遅い時間で減るので短めにする(0.2だと約1秒も金色のままで、倒れる動きが読めなかった)。
+        // 発光の残り時間は遅い時間で減るため短めにする。0.2では約1秒も金色のままで、倒れる動きが読めない
         m_enemyHitFlashTime = 0.06f;
         // 最後の一撃の火花は大きく。止まった時間の中で火花が開く。
         Vector3 swordBase{}, swordTip{}, previousSwordTip{};

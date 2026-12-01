@@ -1,3 +1,8 @@
+//----------------------------------------------------------------------------
+//! @file  CAnimationMesh.cpp
+//! @brief スキンメッシュの読み込み、クリップの再生と合成、脚の IK、手に持つ剣の配置と描画、スキニング後の頂点による接地の計算
+//! @detail ボーンの行列は行ベクトルの規約で、子のローカル行列 × 親のモデル空間の行列の順に掛けてモデル空間の行列を求めます。
+//----------------------------------------------------------------------------
 #include    <iostream>
 #include <filesystem>
 #include <fstream>
@@ -16,8 +21,18 @@
 
 namespace
 {
+    //============================================================================
+    //! 剣のモデルを読み込めない場合にも必ず表示できる、直方体3つで組んだ簡易の剣のメッシュ
+    //============================================================================
     class CGuaranteedSwordMesh final : public CMesh
     {
+        //  4頂点の四角形の面を、a・b・c と a・c・d の三角形2つとして追加する
+        //! @param [in] a      面の頂点。a・b・c・d の順に面の外周を回る
+        //! @param [in] b      面の頂点
+        //! @param [in] c      面の頂点
+        //! @param [in] d      面の頂点
+        //! @param [in] normal 面の4頂点に共通の法線
+        //! @param [in] color  面の4頂点に共通の色
         void AddFace(
             const Vector3& a, const Vector3& b, const Vector3& c, const Vector3& d,
             const Vector3& normal, const Color& color)
@@ -43,6 +58,10 @@ namespace
             });
         }
 
+        //  軸に平行な直方体の6面を追加する
+        //! @param [in] center 直方体の中心
+        //! @param [in] size   X・Y・Z 方向の辺の長さ
+        //! @param [in] color  6面に共通の色
         void AddBox(const Vector3& center, const Vector3& size, const Color& color)
         {
             const Vector3 h = size * 0.5f;
@@ -64,7 +83,7 @@ namespace
     public:
         CGuaranteedSwordMesh()
         {
-            // 全長1.0、柄の底を原点にした簡易剣。FBXやテクスチャに依存しない。
+            // 柄の底を原点として +Y 方向へ伸ばす。柄・鍔・刃の順に並べ、刃の先端は Y = 0.99。FBX とテクスチャに依存しない
             AddBox(Vector3(0.0f, 0.09f, 0.0f), Vector3(0.055f, 0.18f, 0.045f), Color(0.22f, 0.10f, 0.04f, 1.0f));
             AddBox(Vector3(0.0f, 0.195f, 0.0f), Vector3(0.25f, 0.035f, 0.055f), Color(0.95f, 0.68f, 0.12f, 1.0f));
             AddBox(Vector3(0.0f, 0.60f, 0.0f), Vector3(0.075f, 0.78f, 0.025f), Color(0.88f, 0.94f, 1.0f, 1.0f));

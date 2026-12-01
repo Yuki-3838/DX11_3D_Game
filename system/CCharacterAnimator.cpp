@@ -1,3 +1,9 @@
+//----------------------------------------------------------------------------
+//! @file   CCharacterAnimator.cpp
+//! @brief  プレイヤーの骨の姿勢を、移動・待機・攻撃・回避・被弾・力尽きるモーションから組み立てる
+//! @detail 行列は行ベクトル規約で、ローカル行列は「子 × 親」の順に掛けます。
+//!         上半身と脚を別々のレイヤーとして合成し、攻撃中も脚は移動・待機の姿勢から作れるようにしています。
+//----------------------------------------------------------------------------
 #include "CCharacterAnimator.h"
 #include "CombatAttackTable.h"
 
@@ -19,6 +25,12 @@
 
 namespace
 {
+
+    //----------------------------------------------------------------------------
+    //! 区切り記号と大文字小文字の違いを無視して骨の名前を比べるための、正規化した名前を返す
+    //! @param  [in] value 骨の名前
+    //! @return '_'、'-'、空白を除き、英大文字を小文字にした名前
+    //----------------------------------------------------------------------------
     std::string NormalizeBoneName(std::string value)
     {
         std::string normalized;
@@ -33,13 +45,16 @@ namespace
         return normalized;
     }
 
-    /**
-     * @brief クリップの腰の位置の変化を、キャラクターから見た「前」の量にする(クリップの単位)。
-     *
-     * Mixamo のクリップは Y が上で、左手系へ直した後は -Z が前。
-     * 騎士のクリップ(Blender のリグから書き出したもの)はアーマチュアの空間で Z が上・-Y が前。
-     * どちらの作りかは、腰の最初の位置で一番大きい成分(= 高さ)の軸で見分ける。右はどちらも -X。
-     */
+    //----------------------------------------------------------------------------
+    //! クリップの腰の位置の変化を、キャラクターから見た前方向の移動量 (クリップの単位) へ変換する
+    //! @param  [in] clip   上の軸を見分けるクリップ。nullptr の場合は Y が上として扱う
+    //! @param  [in] pelvis 腰の骨の名前
+    //! @param  [in] delta  クリップの空間での腰の位置の変化
+    //! @return 前方向の移動量。前が正
+    //! @detail Mixamo のクリップは Y が上で、左手系へ変換した後は -Z が前です。
+    //!         騎士のクリップ (Blender のリグから書き出したもの) はアーマチュアの空間で Z が上、-Y が前です。
+    //!         どちらの作りかは、腰の最初の位置で最も大きい成分 (高さ) の軸で見分けます。右はどちらも -X です。
+    //----------------------------------------------------------------------------
     float ClipForwardDelta(const aiAnimation* clip, const std::string& pelvis, const Vector3& delta)
     {
         int upAxis = 1;
@@ -59,6 +74,13 @@ namespace
         return upAxis == 2 ? -delta.y : -delta.z;
     }
 
+    //----------------------------------------------------------------------------
+    //! 別名の候補から、モデルに含まれる骨の名前を探す
+    //! @param  [in] boneNames モデルの骨の名前の一覧
+    //! @param  [in] aliases   別名の候補。先に書いた候補ほど優先される
+    //! @return 見つかった骨の名前。見つからない場合は空の文字列
+    //! @detail 正規化した名前の完全一致を全候補で探してから、部分一致を探します。
+    //----------------------------------------------------------------------------
     std::string FindBone(
         const std::vector<std::string>& boneNames,
         std::initializer_list<std::string_view> aliases)
@@ -81,6 +103,13 @@ namespace
         return {};
     }
 
+    //----------------------------------------------------------------------------
+    //! 実行時に作った別名の一覧から、モデルに含まれる骨の名前を探す
+    //! @param  [in] boneNames モデルの骨の名前の一覧
+    //! @param  [in] aliases   別名の候補。先に書いた候補ほど優先される
+    //! @return 見つかった骨の名前。見つからない場合は空の文字列
+    //! @detail 探す順序は initializer_list を受け取る FindBone と同じです。
+    //----------------------------------------------------------------------------
     std::string FindBone(
         const std::vector<std::string>& boneNames,
         const std::vector<std::string>& aliases)
@@ -102,6 +131,9 @@ namespace
         return {};
     }
 
+    //----------------------------------------------------------------------------
+    //! 骨のローカル行列を姿勢へ設定する。モデルにその骨が無く名前が空の場合は設定しない
+    //----------------------------------------------------------------------------
     void SetRotation(
         std::unordered_map<std::string, Matrix4x4>& rotations,
         const std::string& boneName,
@@ -111,6 +143,10 @@ namespace
             rotations[boneName] = rotation;
     }
 
+    //----------------------------------------------------------------------------
+    //! キーフレームの拡大・回転・平行移動から、骨のローカル行列を作る
+    //! @detail 回転は X、Y、Z 軸の順に適用します。行ベクトル規約のため、拡大、回転、平行移動の順に掛けます。
+    //----------------------------------------------------------------------------
     Matrix4x4 MotionKeyToMatrix(const MotionKeyframe& key)
     {
         return Matrix4x4::CreateScale(key.scale) *
@@ -120,6 +156,15 @@ namespace
             Matrix4x4::CreateTranslation(key.position.x, key.position.y, key.position.z);
     }
 
+    //----------------------------------------------------------------------------
+    //! 2つのローカル行列を、拡大・回転・平行移動に分けて補間する
+    //! @param  [in] from   amount が 0 のときの行列
+    //! @param  [in] to     amount が 1 のときの行列
+    //! @param  [in] amount 補間の割合。0〜1 の範囲外の値は範囲内に制限される
+    //! @return 補間したローカル行列
+    //! @detail 回転は四元数の球面線形補間、拡大と平行移動は線形補間で求めます。
+    //!         行列の要素を直接補間すると、途中の回転行列が正規直交でなくなり、骨が縮んで見えるためです。
+    //----------------------------------------------------------------------------
     Matrix4x4 BlendLocalSrt(
         const Matrix4x4& from,
         const Matrix4x4& to,
@@ -142,6 +187,7 @@ namespace
         {
             Matrix4x4 rotation = matrix;
             const Vector3 scale = extractScale(matrix);
+            // 拡大率が 0 の骨で 0 による割り算にならないよう、下限を設ける
             const float sx = std::max(scale.x, 0.0001f);
             const float sy = std::max(scale.y, 0.0001f);
             const float sz = std::max(scale.z, 0.0001f);
@@ -172,6 +218,9 @@ namespace
             Matrix4x4::CreateTranslation(position);
     }
 
+    //----------------------------------------------------------------------------
+    //! 姿勢の骨1本ぶんのローカル行列を補間する。補間方法は BlendLocalSrt と同じ
+    //----------------------------------------------------------------------------
     Matrix4x4 BlendLocalPose(
         const Matrix4x4& from,
         const Matrix4x4& to,
@@ -180,13 +229,17 @@ namespace
         return BlendLocalSrt(from, to, amount);
     }
 
-    /**
-     * @brief 腰を原点としたときの足首の位置。
-     *
-     * 足運びの位相を測るために使う。行ベクトル規約なので「子のローカル行列 × 親の行列」の順。
-     * 腰から下だけを辿るので、体の向きや位置に関係なく「脚がどれだけ開いているか」が分かる。
-     * 姿勢に無い骨は骨の初期姿勢で補う。
-     */
+    //----------------------------------------------------------------------------
+    //! 腰を原点としたときの足首の位置を返す。足運びの位相を測るために使う
+    //! @param  [in] mesh     姿勢に無い骨の休止姿勢を読み出すモデル
+    //! @param  [in] pose     骨の名前からローカル行列への対応。無い骨は休止姿勢で補う
+    //! @param  [in] upperLeg 太ももの骨の名前
+    //! @param  [in] knee     膝の骨の名前
+    //! @param  [in] foot     足首の骨の名前
+    //! @return 腰の空間での足首の位置
+    //! @detail 行ベクトル規約なので「子のローカル行列 × 親の行列」の順に掛けます。
+    //!         腰から下だけをたどるため、体の向きや位置に関係なく、脚がどれだけ開いているかが分かります。
+    //----------------------------------------------------------------------------
     Vector3 FootPositionFromPelvis(
         const CAnimationMesh& mesh,
         const std::unordered_map<std::string, Matrix4x4>& pose,
@@ -202,20 +255,23 @@ namespace
         const Matrix4x4 matrix = pick(foot) * pick(knee) * pick(upperLeg);
         return Vector3(matrix._41, matrix._42, matrix._43);
     }
-}
+}    // namespace
 
+//----------------------------------------------------------------------------
+//! モデルの骨の名前から手足と体幹の骨を見つけ、攻撃モーションと待機姿勢のファイルを読み込む
+//----------------------------------------------------------------------------
 void CCharacterAnimator::Initialize(const CAnimationMesh& mesh)
 {
     m_boneNames = mesh.GetBoneNames();
     const std::vector<std::string>& boneNames = m_boneNames;
-    // 攻撃姿勢では腰と背骨も動かし、右腕だけでなく上半身全体で剣を振る。
-    // ボーン名を固定して、.motionファイルを手作業でも読めるようにする。
+    // 攻撃姿勢では右腕だけでなく上半身全体で剣を振るため、腰と背骨の骨も見つけておく
+    // 骨の名前を固定するのは、.motion ファイルを手作業でも読めるようにするため
     m_pelvis = FindBone(boneNames, { "pelvis", "hips", "mixamorig:Hips" });
     m_spine = FindBone(boneNames, { "spine", "mixamorig:Spine" });
     m_spine01 = FindBone(boneNames, { "spine_01", "spine01", "mixamorig:Spine1" });
     m_spine02 = FindBone(boneNames, { "spine_02", "spine02", "mixamorig:Spine2" });
-    // D末尾のボーンはFurina/MMD系の変形ボーンである。
-    // 頂点ウェイトを持たない制御用・IK用ボーンを誤選択しないよう、先に検索する。
+    // 名前の末尾が D の骨は、MMD 系のモデルの変形用の骨
+    // 頂点ウェイトを持たない制御用・IK 用の骨を選ばないよう、別名の候補の先頭に置く
     m_leftArm = FindBone(boneNames, { "左腕D", "mixamorig:LeftArm", "左腕", "leftarm" });
     m_rightArm = FindBone(boneNames, { "右腕D", "mixamorig:RightArm", "右腕", "rightarm" });
     m_leftElbow = FindBone(boneNames, { "左ひじD", "mixamorig:LeftForeArm", "左ひじ", "leftelbow" });
@@ -231,16 +287,15 @@ void CCharacterAnimator::Initialize(const CAnimationMesh& mesh)
     m_leftToe = FindBone(boneNames, { "左つま先D", "mixamorig:LeftToeBase", "Bip001 L Toe0", "左つま先", "lefttoebase", "lefttoe", "toe.l" });
     m_rightToe = FindBone(boneNames, { "右つま先D", "mixamorig:RightToeBase", "Bip001 R Toe0", "右つま先", "righttoebase", "righttoe", "toe.r" });
 
-    // GameSceneでも専用エディタで保存した攻撃モーションを使用する。
-    // QuaterniusのglTFはBlender形式の.L/.Rボーン名を使うため、
-    // 既存のMMD/Mixamo対応を壊さず別名として追加する。
+    // Quaternius の glTF は Blender 形式の .L/.R の骨の名前を使う
+    // MMD と Mixamo の別名で見つからなかった骨だけを、この別名で探す
     if (m_leftArm.empty()) m_leftArm = FindBone(boneNames, { "upperarm.l" });
     if (m_rightArm.empty()) m_rightArm = FindBone(boneNames, { "upperarm.r" });
     if (m_leftElbow.empty()) m_leftElbow = FindBone(boneNames, { "lowerarm.l" });
     if (m_rightElbow.empty()) m_rightElbow = FindBone(boneNames, { "lowerarm.r" });
     if (m_leftHand.empty()) m_leftHand = FindBone(boneNames, { "fist.l", "hand.l" });
     if (m_rightHand.empty()) m_rightHand = FindBone(boneNames, { "fist.r", "hand.r" });
-    // Sword and Shield Packは元のMixamoボーン名をそのまま使用する。
+    // Sword and Shield Pack は Mixamo の骨の名前をそのまま使う
     if (m_leftArm.empty()) m_leftArm = FindBone(boneNames, { "mixamorig:LeftArm" });
     if (m_rightArm.empty()) m_rightArm = FindBone(boneNames, { "mixamorig:RightArm" });
     if (m_leftElbow.empty()) m_leftElbow = FindBone(boneNames, { "mixamorig:LeftForeArm" });
@@ -271,20 +326,14 @@ void CCharacterAnimator::Initialize(const CAnimationMesh& mesh)
             normalized.find("ring") != std::string::npos ||
             normalized.find("pinky") != std::string::npos ||
             normalized.find("thumb") != std::string::npos;
-        // 剣は専用ボーンへ追従させ、当たり判定もそこから作るため、
-        // クリップ側の剣ボーンのキーは取り込まない。
+        // 剣は専用の骨へ追従させ、当たり判定もその骨から作るため、クリップの剣の骨のキーは取り込まない
         const bool isWeaponBone = normalized.find("sword") != std::string::npos ||
             normalized.find("weapon") != std::string::npos;
-        // 脚は取り込まない。
-        // 実際に画面をキャプチャして確認した結果、脚を取り込むと
-        // キャラクターが座り込んだように脚が開いて崩れることが分かった。
-        // 原因は「脚だけを動かして腰(hips)を固定している」ことにある。
-        // Mixamoのクリップの脚の回転は、腰も一緒に回転・上下することを前提に
-        // 作られている。ところがCAnimationMesh側は平行移動を常にレスト姿勢へ固定し、
-        // さらに腰はゲーム側の向きを守るため除外している。
-        // その結果、腰が沈まないまま脚だけが「沈んだ姿勢用の角度」を取るため、
-        // 脚が横へ開いて座ったような姿勢になる。
-        // 腰の平行移動まで正しく扱えるようになるまでは、脚は除外する。
+        // 脚は取り込まない
+        // Mixamo のクリップの脚の回転は、腰も一緒に回転・上下することを前提に作られている
+        // CAnimationMesh では骨の平行移動が常に休止姿勢に固定され、腰もゲーム側の向きを保つために除外している
+        // そのまま脚だけを取り込むと、腰が沈まないまま脚だけが沈んだ姿勢用の角度になり、座り込んだように脚が横へ開く
+        // 腰の平行移動まで正しく扱えるようになるまでは、脚を除外する
         const bool isLeg = normalized.find("leg") != std::string::npos ||
             normalized.find("thigh") != std::string::npos ||
             normalized.find("knee") != std::string::npos ||
@@ -292,23 +341,20 @@ void CCharacterAnimator::Initialize(const CAnimationMesh& mesh)
             normalized.find("foot") != std::string::npos ||
             normalized.find("ankle") != std::string::npos ||
             normalized.find("toe") != std::string::npos;
-        // 攻撃モーションは体幹(背骨・首・頭)と腕へ適用する。
-        // 以前は腕のチェーンだけに絞っていたが、それは当時のプレイヤーモデルが
-        // MMD系リグで、Mixamo製クリップとの不一致により胴体キーで全身が折れたためである。
-        // 現在のプレイヤーは同じSword and Shield Pack由来のMixamoリグ
-        // (assets/model/SwordShieldPack/runtime/SwordShieldPack_Player.glb)なので、
-        // 骨格が一致しており、背骨を取り込んでも破綻しない。
-        // 腕だけでは体の捻りが出ず「棒立ちで腕を振る」動きになるため、体幹まで広げる。
+        // 攻撃モーションは体幹 (背骨・首・頭) と腕へ適用する
+        // 腕だけでは体のひねりが出ず、棒立ちで腕を振る動きになるため、体幹まで含める
+        // プレイヤーのモデルは攻撃クリップと同じ Sword and Shield Pack の Mixamo のリグで骨格が一致しているため、背骨のキーを取り込んでも姿勢は崩れない
         //
-        // 除外するのは次の4種類:
-        //  - ルートと腰 : ワールドの向きはゲーム側(SRT)が管理するため
-        //  - 脚         : 上記の理由(腰を固定したまま脚だけ動かすと破綻する)
+        // 除外するのは次の4種類
+        //  - ルートと腰 : ワールドの向きはゲーム側 (SRT) で管理するため
+        //  - 脚         : 腰を固定したまま脚だけ動かすと姿勢が崩れるため
         //  - 指         : 剣の握りを崩さないため
         //  - 剣         : 専用の追従処理と当たり判定を壊さないため
         if (!isGameplayRoot && !isFinger && !isWeaponBone && !isLeg)
             m_importedAttackBones.push_back(boneName);
     }
 
+    // 攻撃モーションの候補。前回選ばれていた候補を selected_attack.txt から復元する
     m_motionChoices = {
         "assets/motion/sword_shield_attack_safe.motion",
         "assets/motion/sword_shield_attack.motion",
@@ -332,10 +378,8 @@ void CCharacterAnimator::Initialize(const CAnimationMesh& mesh)
     m_attackMotionFilename = m_motionFilename;
 
     LoadMotionFile(m_motionFilename);
-    // 対象GLB自身の安定したバインドポーズ（Tポーズ）を基準にし、
-    // sword_shield_idle_safe.motionの上腕回転だけを重ねる。
-    // ダウンロードしたアイドルFBXを基準にすると、しゃがみ姿勢や単位系のルート移動が
-    // 足の回転・沈み込みを起こし、上に重ねた攻撃モーションまで壊すためである。
+    // 待機姿勢は、モデル自身のバインドポーズ (T ポーズ) を基準にして、sword_shield_idle_safe.motion の上腕の回転だけを重ねる
+    // ダウンロードした待機の FBX を基準にすると、しゃがんだ姿勢と単位系の違うルートの移動で足が回転して沈み込み、その上に重ねた攻撃モーションまで崩れるため
     const bool idleLoaded = LoadIdlePose("assets/motion/sword_shield_idle_safe.motion");
     const bool seatedLoaded = LoadSeatedPoseFile("assets/motion/sword_shield_idle.motion");
     std::cout << "[Animator] attack bones=" << m_motionMappedBoneCount
@@ -345,6 +389,9 @@ void CCharacterAnimator::Initialize(const CAnimationMesh& mesh)
         << " seated loaded=" << (seatedLoaded ? "yes" : "no") << std::endl;
 }
 
+//----------------------------------------------------------------------------
+//! 歩きのクリップを設定し、再生位置を先頭へ戻す
+//----------------------------------------------------------------------------
 void CCharacterAnimator::SetWalkAnimation(aiAnimation* animation)
 {
     m_walkAnimation = animation;
@@ -352,6 +399,9 @@ void CCharacterAnimator::SetWalkAnimation(aiAnimation* animation)
     m_walkFrameAccumulator = 0.0f;
 }
 
+//----------------------------------------------------------------------------
+//! 歩きと走りのクリップを設定し、再生位置を先頭へ戻す
+//----------------------------------------------------------------------------
 void CCharacterAnimator::SetLocomotionAnimations(
     aiAnimation* walkAnimation,
     aiAnimation* runAnimation)
@@ -362,19 +412,19 @@ void CCharacterAnimator::SetLocomotionAnimations(
     m_walkFrameAccumulator = 0.0f;
 }
 
+//----------------------------------------------------------------------------
+//! レイヤー合成で下半身側として扱う骨の一覧を返す
+//----------------------------------------------------------------------------
 const std::vector<std::string>& CCharacterAnimator::LowerBodyBones() const
 {
-    // ボーン名の解決はInitialize時に済んでいるので、初回だけ組み立てて使い回す。
+    // 骨の名前は Initialize で解決済みのため、一覧は初回だけ作り、以降は同じ一覧を返す
     if (m_lowerBodyBonesCache.empty())
     {
-        // 腰(pelvis)は含めない。
-        // 腰の沈み込みを平行移動で再現しようとしたが、待機クリップの脚は
-        // 腰が大きく下がる前提で作られており、安全な範囲の沈み込みでは全く足りず、
-        // 脚が宙で跳ね上がったような姿勢になった(実機キャプチャで確認)。
-        // 腰を正しく動かすには、脚のIKで接地を保つ仕組みが要る。
-        // つま先も脚に含める。含めないと、攻撃クリップがつま先を動かしたまま
-        // 移動・待機へ戻った瞬間につま先だけ休止姿勢へ跳ぶ
-        // (実測: 足首は連続していたのに、つま先だけ1フレームで0.41モデル単位動いていた)。
+        // 腰 (pelvis) は含めない
+        // 待機クリップの脚は腰が大きく下がる前提で作られており、腰を平行移動で沈めても安全な範囲では足りず、脚が宙で跳ね上がったような姿勢になる
+        // 腰を正しく動かすには、脚の IK で接地を保つ仕組みが要る
+        // つま先は脚に含める。含めないと、攻撃クリップでつま先を動かしたまま移動・待機へ戻った瞬間に、つま先だけが休止姿勢へ跳ぶ
+        // (実測では、足首は連続していたが、つま先だけが1フレームで0.41モデル単位動いた)
         const std::string* candidates[] = {
             &m_leftLeg, &m_rightLeg, &m_leftKnee, &m_rightKnee,
             &m_leftFoot, &m_rightFoot, &m_leftToe, &m_rightToe,
@@ -393,14 +443,17 @@ const std::vector<std::string>& CCharacterAnimator::LowerBodyBones() const
     return m_lowerBodyBonesCache;
 }
 
+//----------------------------------------------------------------------------
+//! 待機・移動のクリップを上半身側へ適用する骨の一覧を返す
+//----------------------------------------------------------------------------
 const std::vector<std::string>& CCharacterAnimator::UpperBodyBones() const
 {
     if (m_upperBodyBonesCache.empty())
     {
         if (m_clipsDriveWholeBody)
         {
-            // 脚と腰以外のすべての骨(肩・手首・手・指・首・頭・剣の骨まで)。
-            // 腰は向きと高さをゲーム側が受け持つので入れない。
+            // 脚と腰以外のすべての骨 (肩・手首・手・指・首・頭・剣の骨まで)
+            // 腰の向きと高さはゲーム側で管理するため入れない
             const std::vector<std::string>& lower = LowerBodyBones();
             for (const std::string& bone : m_skeletonBones)
             {
@@ -411,7 +464,7 @@ const std::vector<std::string>& CCharacterAnimator::UpperBodyBones() const
         }
         else
         {
-            // Sword and Shield Pack: 背骨と上腕・前腕だけ(手は剣の握りを保つため入れない)。
+            // Sword and Shield Pack のモデルでは背骨と上腕・前腕だけ。手は剣の握りを保つため入れない
             m_upperBodyBonesCache = {
                 m_spine, m_spine01, m_spine02,
                 m_leftArm, m_rightArm, m_leftElbow, m_rightElbow,
@@ -421,6 +474,9 @@ const std::vector<std::string>& CCharacterAnimator::UpperBodyBones() const
     return m_upperBodyBonesCache;
 }
 
+//----------------------------------------------------------------------------
+//! ずらし (モーションワープ) の対象にする骨の一覧を返す。脚と腰
+//----------------------------------------------------------------------------
 const std::vector<std::string>& CCharacterAnimator::WarpBones() const
 {
     if (m_warpBonesCache.empty())
@@ -432,12 +488,18 @@ const std::vector<std::string>& CCharacterAnimator::WarpBones() const
     return m_warpBonesCache;
 }
 
+//----------------------------------------------------------------------------
+//! 骨が LowerBodyBones の一覧に入っているかを返す
+//----------------------------------------------------------------------------
 bool CCharacterAnimator::IsLowerBodyBone(const std::string& boneName) const
 {
     const std::vector<std::string>& bones = LowerBodyBones();
     return std::find(bones.begin(), bones.end(), boneName) != bones.end();
 }
 
+//----------------------------------------------------------------------------
+//! 待機のクリップを設定し、再生位置を先頭へ戻す
+//----------------------------------------------------------------------------
 void CCharacterAnimator::SetIdleAnimation(aiAnimation* animation)
 {
     m_idleAnimation = animation;
@@ -445,6 +507,9 @@ void CCharacterAnimator::SetIdleAnimation(aiAnimation* animation)
     m_idleFrameAccumulator = 0.0f;
 }
 
+//----------------------------------------------------------------------------
+//! 弱攻撃と強攻撃の各段のクリップを設定する
+//----------------------------------------------------------------------------
 void CCharacterAnimator::SetAttackAnimations(
     const std::array<aiAnimation*, 3>& weakAnimations,
     const std::array<aiAnimation*, 3>& heavyAnimations)
@@ -453,6 +518,9 @@ void CCharacterAnimator::SetAttackAnimations(
     m_heavyAttackAnimations = heavyAnimations;
 }
 
+//----------------------------------------------------------------------------
+//! 移動のブレンドツリーに使う8本のクリップを設定し、1周期で進む距離と足運びの位相を測る
+//----------------------------------------------------------------------------
 void CCharacterAnimator::SetLocomotionBlendSpace(
     CAnimationMesh& mesh,
     float modelScale,
@@ -463,16 +531,13 @@ void CCharacterAnimator::SetLocomotionBlendSpace(
     m_blendSpaceWalkSpeed = walkSpeed;
     m_blendSpaceRunSpeed = runSpeed;
 
-    // クリップの腰の位置キーは、腰の親(アーマチュア)の空間で書かれている。
-    // 休止姿勢の腰の「親空間での高さ」と「モデル空間での高さ」の比が親の倍率になるので、
-    // それとモデルの表示倍率を掛けて、クリップの単位をゲーム内の単位へ換算する。
-    // モデルを差し替えても、この換算は自動で合う。
+    // クリップの腰の位置のキーは、腰の親 (アーマチュア) の空間で書かれている
+    // 休止姿勢の腰の、親の空間での高さとモデル空間での高さの比が親の倍率になるため、その比にモデルの表示倍率を掛けて、クリップの単位をゲーム内の単位へ換算する
+    // 換算の倍率は休止姿勢から求めるため、モデルを差し替えても求め直される
     //
-    // 注意: 親空間の「上」の軸はモデルによって違う。このプレイヤーモデルは親(アーマチュア)が
-    // Z軸を上にしており、腰の休止姿勢の位置は(0.03, 0.47, 95.6)と高さがZに入っている。
-    // 一方クリップはY軸が上。Y成分を高さだと決め打ちすると換算が約200倍になり、
-    // 攻撃の踏み込みでプレイヤーが闘技場の外まで飛んだ(実機で確認)。
-    // 腰の休止位置で最も大きい成分を「高さ」とみなす(腰の高さは他の成分より十分大きい)。
+    // 親の空間で上を向く軸はモデルによって違う。このプレイヤーのモデルは親 (アーマチュア) の Z 軸が上で、腰の休止姿勢の位置は (0.03, 0.47, 95.6) と高さが Z に入っている
+    // 一方、クリップは Y 軸が上である。Y 成分を高さと決めて換算すると倍率が約200倍になり、攻撃の踏み込みでプレイヤーが闘技場の外まで飛ぶ
+    // そのため、腰の休止位置で最も大きい成分を高さとみなす (腰の高さは他の成分より十分大きい)
     float clipToModel = 1.0f;
     const float restLocalHeight = CAnimationMesh::DominantAxisComponent(mesh.GetRestLocalMatrix(m_pelvis));
     const float restModelHeight = mesh.GetRestBoneModelHeight(m_pelvis);
@@ -489,12 +554,14 @@ void CCharacterAnimator::SetLocomotionBlendSpace(
         data.animation = clips[index];
         if (data.animation != nullptr)
         {
+            // assimp の mTicksPerSecond は double 型。値が設定されていないクリップは 30 キー/秒とみなす
             const double ticksPerSecond = data.animation->mTicksPerSecond > 0.0
                 ? data.animation->mTicksPerSecond
                 : 30.0;
             data.cycleSeconds = std::max(
                 0.05f, static_cast<float>(data.animation->mDuration / ticksPerSecond));
-            // 腰のチャンネルの先頭と末尾の位置差が、1周期で進む距離。
+            // 腰のチャンネルの先頭と末尾の水平の位置の差を、1周期で進む距離とする
+            // MeasureLocomotionFootPhases で足の動きから測り直されるまでの仮の値
             for (unsigned int c = 0; c < data.animation->mNumChannels; ++c)
             {
                 const aiNodeAnim* channel = data.animation->mChannels[c];
@@ -511,17 +578,13 @@ void CCharacterAnimator::SetLocomotionBlendSpace(
         }
         m_blendSpaceClips[index] = data;
     }
-    // 前向きの歩きが無いと代用先が無くなるので、それだけは必須にする。
+    // 無いクリップは前向きのクリップで代用するため、前向きの歩きだけは必須にする
     m_blendSpaceReady = m_blendSpaceClips[0].animation != nullptr;
 
-    // 歩き・走りへ切り替える速さは、ゲーム側の歩き・ダッシュの速さ(引数)にする。
-    // 歩いているときは歩きクリップだけ、ダッシュ中は走りクリップだけが再生される。
-    // 引数が無効なときだけ、クリップを1倍速で再生したときの速さで代用する。
-    //
-    // 経緯: 移動速度が歩き70・ダッシュ約115と体格に対して速すぎた間は、
-    // これを境目にすると歩きクリップを約4.5倍速で回すことになり、足がばたばたした。
-    // そのため一時的にクリップ自身の速さを境目にしていたが、移動速度を体格に合う値
-    // (歩き20・ダッシュ45)へ下げたので、ゲーム側の速さを境目に戻した。
+    // 歩き・走りを切り替える速さは、ゲーム側の歩き・ダッシュの速さ (引数) にする
+    // 歩いている間は歩きクリップだけ、ダッシュ中は走りクリップだけが再生される
+    // 引数が無効な場合だけ、クリップを1倍速で再生したときの速さで代用する
+    // ゲーム側の速さが体格に対して速すぎると、歩きクリップを高い倍速で再生することになり、足の動きが不自然に速くなる
     const auto naturalSpeedOf = [](const BlendSpaceClip& clip)
     {
         return clip.cycleSeconds > 0.0f ? clip.cycleDistance / clip.cycleSeconds : 0.0f;
@@ -534,13 +597,19 @@ void CCharacterAnimator::SetLocomotionBlendSpace(
     MeasureLocomotionFootPhases(mesh);
 }
 
+//----------------------------------------------------------------------------
+//! クリップごとの足運びの位相のずれと、止まる位相と、1周期で進む距離を測る
+//----------------------------------------------------------------------------
 void CCharacterAnimator::MeasureLocomotionFootPhases(CAnimationMesh& mesh)
 {
-    // クリップは1本ずつ別に作られていて、足を上げる瞬間が揃っていない。
-    // 揃えずに同じ正規化時間で混ぜると、向きを変えるたびに左右の足が入れ替わって見える。
-    // ここで読み込み時に一度だけ測るので、クリップを差し替えても自動で合う。
+    //--------------------------------------------------------------
+    // 混ぜたときに左右の足が入れ替わらないよう、前向き歩きに対する各クリップの位相のずれを測る
+    //--------------------------------------------------------------
+    // クリップは1本ずつ別に作られていて、足を上げる瞬間が揃っていない
+    // 揃えずに同じ正規化時間で混ぜると、向きを変えるたびに左右の足が入れ替わって見える
+    // 読み込み時に一度だけ測るため、クリップを差し替えても位相のずれは測り直される
     //
-    // 手持ちのクリップの実測(左足の高さの波形の相関。1.0で足並みが完全に一致):
+    // 手持ちのクリップの実測 (左足の高さの波形の相関。1.0 で足並みが完全に一致)
     //   右歩き  ずれ0.25  相関 -0.41 → 0.93  (逆位相。片方が左足を上げている間、もう片方は着いていた)
     //   左歩き  ずれ0.75  相関  0.10 → 0.81
     //   左走り  ずれ0.23  相関  0.17 → 0.89
@@ -548,7 +617,7 @@ void CCharacterAnimator::MeasureLocomotionFootPhases(CAnimationMesh& mesh)
     //   後ろ歩き ずれ0.91  相関  0.62 → 0.79
     //   右走り  ずれ0.98  相関  0.95 → 0.97 (もともと揃っていた)
     //   前走り  ずれ0.00  相関  0.87        (もともと揃っていた)
-    // ロックオン中の横移動は歩きクリップと前歩きを混ぜるので、逆位相の影響が最も出ていた。
+    // ロックオン中の横移動は横歩きのクリップと前歩きを混ぜるため、逆位相の影響が最も大きい
     m_footPhaseMeasured = false;
     m_locomotionStopPhase = 0.0f;
     for (BlendSpaceClip& clip : m_blendSpaceClips)
@@ -572,15 +641,15 @@ void CCharacterAnimator::MeasureLocomotionFootPhases(CAnimationMesh& mesh)
         return FootPositionFromPelvis(mesh, pose, m_rightLeg, m_rightKnee, m_rightFoot);
     };
 
-    // 「下」の向きは骨の初期姿勢の脚から作る。モデルによって上の軸が違うので決め打ちできない。
+    // 下の向きは骨の初期姿勢の脚から作る。上の軸はモデルによって違うため、固定の軸を使えない
     static const std::unordered_map<std::string, Matrix4x4> emptyPose;
     Vector3 down = leftFootAt(emptyPose) + rightFootAt(emptyPose);
     if (down.Length() < 0.0001f)
         return;
     down.Normalize();
 
-    constexpr int SAMPLES = 64;
-    // 左足がどれだけ持ち上がっているかの波形。これが揃えばもう一方の足も揃う。
+    constexpr int SAMPLES = 64;    // 1周期を等間隔に測る点の数
+    // 左足がどれだけ持ち上がっているかの波形。左足の波形が揃えば、もう一方の足も揃う
     std::array<std::array<float, SAMPLES>, 8> lift{};
     for (size_t index = 0; index < m_blendSpaceClips.size(); ++index)
     {
@@ -595,10 +664,8 @@ void CCharacterAnimator::MeasureLocomotionFootPhases(CAnimationMesh& mesh)
         }
     }
 
-    // 波形の高さ(平均)と振幅はクリップごとに違う。そのままでは「足の高さの違い」に
-    // 引っ張られてずれが求まらないので、平均0・振幅1にそろえてから比べる。
-    // (最初は生の値で二乗誤差を取っていたが、平均の差が支配してしまい、
-    //  ずらしても波形の一致がほとんど改善しなかった。)
+    // 波形の高さ (平均) と振幅はクリップごとに違う
+    // そのまま比べると足の高さの違いの影響が大きく、ずらしても一致の度合いがほとんど変わらないため、平均0・振幅1にそろえてから比べる
     const auto normalize = [](std::array<float, SAMPLES>& wave)
     {
         float mean = 0.0f;
@@ -625,7 +692,7 @@ void CCharacterAnimator::MeasureLocomotionFootPhases(CAnimationMesh& mesh)
             amplitude[index] = normalize(lift[index]);
     }
 
-    // 前向き歩きの波形と最も重なるずらし量を探す(全位相を試し、相関が最大のもの)。
+    // 全位相のずらし量を試し、前向き歩きの波形との相関が最大になるずらし量を選ぶ
     for (size_t index = 1; index < m_blendSpaceClips.size(); ++index)
     {
         if (m_blendSpaceClips[index].animation == nullptr || amplitude[index] <= 0.0f)
@@ -643,22 +710,23 @@ void CCharacterAnimator::MeasureLocomotionFootPhases(CAnimationMesh& mesh)
                 bestOffset = offset;
             }
         }
-        // 波形が似ていない(足の上げ下げがはっきりしない)クリップは、ずらすと逆に崩れる。
-        // 相関が弱いものはずらさない。相関は0〜SAMPLESの範囲に収まる。
+        // 波形が似ていない (足の上げ下げがはっきりしない) クリップは、ずらすとかえって足並みが崩れるため、相関が弱いものはずらさない
+        // 正規化した波形どうしの相関は -SAMPLES〜SAMPLES の範囲に収まる
         if (bestCorrelation < 0.35f * static_cast<float>(SAMPLES))
             continue;
         m_blendSpaceClips[index].phaseOffset =
             static_cast<float>(bestOffset) / static_cast<float>(SAMPLES);
     }
 
-    // 立ち姿から歩き出すときの位相は、前向き歩きで「両足が揃う瞬間」にする
-    // (脚を開いた位相から始めると、混ぜ始めに足が大きく動く)。
+    //--------------------------------------------------------------
+    // 止まるときと歩き出すときに足が大きく動かないよう、両足が揃う位相を求める
+    //--------------------------------------------------------------
+    // 立ち姿から歩き出すときの位相は、前向き歩きで両足が揃う瞬間にする。脚を開いた位相から始めると、混ぜ始めに足が大きく動くため
     //
-    // なお、この姿勢を「立ち止まった脚の姿勢」としてそのまま使うことは**できない**。
-    // 実測すると、歩きクリップの足は全位相で骨の初期姿勢より4〜12単位高い位置にある
-    // (クリップは腰が沈む前提で作られているが、腰はここでは動かしていない)。
-    // 立ち姿に使うと、止まるたびにプレイヤーが約1単位浮いて見える。
-    // 接地の基準は骨の初期姿勢の足なので、止まりきった姿勢はそちらに合わせる。
+    // この位相の姿勢を、立ち止まった脚の姿勢としてそのまま使うことはできない
+    // 実測では、歩きクリップの足は全位相で骨の初期姿勢より4〜12単位高い位置にある (クリップは腰が沈む前提で作られているが、ここでは腰を動かしていない)
+    // 立ち姿に使うと、止まるたびにプレイヤーが約1単位浮いて見える
+    // 接地の基準は骨の初期姿勢の足なので、止まりきった姿勢は骨の初期姿勢に合わせる
     std::array<Vector3, SAMPLES> footDifference{};
     float closest = 1.0e9f;
     for (int i = 0; i < SAMPLES; ++i)
@@ -675,17 +743,16 @@ void CCharacterAnimator::MeasureLocomotionFootPhases(CAnimationMesh& mesh)
     }
     m_locomotionStopPhaseAlt = m_locomotionStopPhase;
 
-    // 両足が揃う瞬間は1周期に2回ある(左足が右足を前後に追い越すときと、その逆)。
-    // 上の「足の間が最も狭い位相」だけでは1回しか取れず、2回目を「その次に狭い所」で探すと、
-    // 騎士の歩きでは1回目から0.28周期しか離れていない所が選ばれた(実測。本来はほぼ半周期離れる)。
+    // 両足が揃う瞬間は1周期に2回ある (左足が右足を前後に追い越すときと、その逆)
+    // 足の間が最も狭い位相だけでは1回しか求まらず、2回目を次に狭い位相で探すと、騎士の歩きでは1回目から0.28周期しか離れていない位相が選ばれる (実測。本来はほぼ半周期離れる)
     //
-    // そこで「前後に追い越す瞬間」を直接探す。左右の足の差のうち、1周期で最も大きく変わる向きが
-    // 前後の向き(横の開きはほとんど変わらない)。その向きの成分が0をまたぐ位相が追い越す瞬間になる。
+    // そのため、前後に追い越す瞬間を直接探す
+    // 左右の足の差のうち、1周期で最も大きく変わる向きが前後の向きになる (横の開きはほとんど変わらない)。その向きの成分が0をまたぐ位相が追い越す瞬間である
     Vector3 meanDifference(0.0f, 0.0f, 0.0f);
     for (const Vector3& difference : footDifference)
         meanDifference += difference;
     meanDifference /= static_cast<float>(SAMPLES);
-    // 差の散らばりが最も大きい向きを、べき乗法で求める(3x3の共分散行列)。
+    // 差の散らばりが最も大きい向きを、3x3 の共分散行列のべき乗法で求める
     float covariance[3][3] = {};
     for (const Vector3& difference : footDifference)
     {
@@ -721,7 +788,7 @@ void CCharacterAnimator::MeasureLocomotionFootPhases(CAnimationMesh& mesh)
             crossings.push_back(phase);
         }
     }
-    // ちょうど2回(左右1回ずつ)のときだけ使う。波形が乱れて回数が違うクリップは、上の位相1つだけにする。
+    // 0をまたぐ回数がちょうど2回 (左右1回ずつ) の場合だけ使う。波形が乱れて回数が違うクリップは、足の間が最も狭い位相1つだけにする
     if (crossings.size() == 2)
     {
         m_locomotionStopPhase = crossings[0];
@@ -729,24 +796,21 @@ void CCharacterAnimator::MeasureLocomotionFootPhases(CAnimationMesh& mesh)
     }
     std::cout << "[Locomotion] stop phases " << m_locomotionStopPhase << " / " << m_locomotionStopPhaseAlt
         << " (crossings " << crossings.size() << ", min gap " << closest << ")" << std::endl;
-    // --- 1周期で進む距離を、足の動く幅から測り直す ---
+
+    //--------------------------------------------------------------
+    // 接地している足が地面を滑らないよう、1周期で進む距離を足の動きから測り直す
+    //--------------------------------------------------------------
+    // 腰の移動キーの先頭と末尾の差は実際の歩幅と合っておらず、その値で再生速度を合わせても接地している足が地面を滑る
+    // その滑りを足の固定 (IK) で毎歩打ち消すため、固定が掛かった瞬間に足が跳んで見える
+    // (実測では、足首が1フレームで0.15モデル単位動き、前後のフレームでは0.003〜0.02しか動いていなかった)
     //
-    // もともとは腰の移動キーの先頭と末尾の差を使っていた。しかしその値は実際の歩幅と合っておらず、
-    // 再生速度を合わせても接地している足が地面を滑っていた。
-    // その滑りを足の固定(IK)が毎歩つかみ直して消そうとするため、
-    // **固定が掛かった瞬間に足が跳ぶ**(実測で足首が1フレームで0.15モデル単位動き、
-    // 前後のフレームは0.003〜0.02しか動いていなかった)。これが「足がとびとびに見える」正体。
+    // 測るのは、接地している足が体に対して後ろへ動く速さ
+    // 地面を踏んでいる間、足は地面に対して止まっているため、体から見るとちょうど移動の速さで後ろへ動く。この速さがクリップ本来の移動速度になる
     //
-    // 測り方: **接地している足が体に対して後ろへ流れる速さ**を見る。
-    // 地面を踏んでいる間、足は地面に対して止まっているので、体から見ると
-    // ちょうど移動の速さだけ後ろへ流れる。つまりその速さが「このクリップ本来の移動速度」になる。
+    // 足が前後に動く幅では測れない
+    // 幅は接地している間に進む距離でしかなく、1周期の6割ほどしかないため、歩幅を小さく見積もり、クリップを本来の3.2倍の速さで再生することになる
     //
-    // 足が前後に動く**幅**で測るのは誤り(一度そうして失敗した)。
-    // 幅は「接地している間に進む距離」でしかなく、1周期の6割ほどしかないため歩幅を小さく見積もる。
-    // その結果クリップを本来の3.2倍の速さで再生してしまい、歩きが異常に速くなった。
-    //
-    // 接地は1周期の半分以上を占めるので、1コマあたりの移動量の**中央値**を取れば
-    // 自然と接地中の値が選ばれる(踏み出し中は大きく動くが、数が少ないので中央値には出てこない)。
+    // 接地は1周期の半分以上を占めるため、1コマあたりの移動量の中央値を取れば接地中の値が選ばれる (踏み出し中は大きく動くが、数が少ないため中央値には現れない)
     if (m_clipToWorld > 0.0f)
     {
         for (size_t index = 0; index < m_blendSpaceClips.size(); ++index)
@@ -765,7 +829,7 @@ void CCharacterAnimator::MeasureLocomotionFootPhases(CAnimationMesh& mesh)
                 leftTrack.push_back(leftFootAt(pose));
                 rightTrack.push_back(rightFootAt(pose));
             }
-            // 1コマあたりの水平の移動量の中央値 = 接地中に足が後ろへ流れる量。
+            // 1コマあたりの水平の移動量の中央値は、接地中に足が後ろへ動く量に等しい
             const auto medianStep = [&down](const std::vector<Vector3>& track)
             {
                 std::vector<float> steps;
@@ -779,10 +843,10 @@ void CCharacterAnimator::MeasureLocomotionFootPhases(CAnimationMesh& mesh)
                 std::sort(steps.begin(), steps.end());
                 return steps.empty() ? 0.0f : steps[steps.size() / 2];
             };
-            // 左右の平均を取る(片足だけだと、そちらの接地の長さに偏る)。
+            // 片足だけでは、その足の接地の長さに偏るため、左右の平均を取る
             const float step =
                 0.5f * (medianStep(leftTrack) + medianStep(rightTrack));
-            // 1周期分に直す。コマ数を掛ければ「1周期で体が進む距離」になる。
+            // コマ数を掛けて、1周期で体が進む距離 (ゲーム内の単位) へ換算する
             const float measured = step * static_cast<float>(SAMPLES) * m_clipToWorld;
             if (measured > 0.01f)
                 m_blendSpaceClips[index].cycleDistance = measured;
@@ -791,8 +855,10 @@ void CCharacterAnimator::MeasureLocomotionFootPhases(CAnimationMesh& mesh)
 
     m_footPhaseMeasured = true;
 
-    // 攻撃から初めて戻る瞬間に重くならないよう、位相合わせで使う足の位置を先に作っておく。
-    // 位相そのものは変えない(ここで合わせると歩き始めの位相が変わる)。
+    //--------------------------------------------------------------
+    // 攻撃から初めて戻るフレームで処理が重くならないよう、位相合わせに使う足の位置を先に作る
+    //--------------------------------------------------------------
+    // 位相そのものは変えない。ここで位相を合わせると歩き始めの位相が変わるため
     {
         const float savedPhase = m_blendSpacePhase;
         const std::unordered_map<std::string, Matrix4x4> restPose = {
@@ -802,6 +868,9 @@ void CCharacterAnimator::MeasureLocomotionFootPhases(CAnimationMesh& mesh)
     }
 }
 
+//----------------------------------------------------------------------------
+//! 直前の姿勢とクリップの最初の姿勢から、脚のずらしを作る
+//----------------------------------------------------------------------------
 void CCharacterAnimator::BuildLegWarp(
     const std::unordered_map<std::string, Matrix4x4>& fromPose,
     const std::unordered_map<std::string, Matrix4x4>& clipPose,
@@ -815,11 +884,14 @@ void CCharacterAnimator::BuildLegWarp(
         const auto clip = clipPose.find(bone);
         if (from == fromPose.end() || clip == clipPose.end())
             continue;
-        // C = F * L0⁻¹。休止姿勢の平行移動は打ち消し合うので、残るのは回転だけ。
+        // C = F * L0⁻¹。休止姿勢の平行移動は打ち消し合うため、残るのは回転だけ
         outWarp[bone] = from->second * clip->second.Invert();
     }
 }
 
+//----------------------------------------------------------------------------
+//! ずらしを、残りの割合 (1 で全部、0 で無し) だけ姿勢へ適用する
+//----------------------------------------------------------------------------
 void CCharacterAnimator::ApplyLegWarp(
     const std::unordered_map<std::string, Matrix4x4>& warp,
     float amount,
@@ -833,21 +905,24 @@ void CCharacterAnimator::ApplyLegWarp(
         auto target = pose.find(bone);
         if (target == pose.end())
             continue;
-        // ずらしを弱めていく(回転はslerpで単位行列へ近づく)。
+        // 単位行列からずらしまでを球面線形補間し、残りの割合が小さいほど回転を弱める
         const Matrix4x4 partial =
             CAnimationMesh::BlendLocalMatrix(Matrix4x4::Identity, correction, weight);
         target->second = partial * target->second;
     }
 }
 
+//----------------------------------------------------------------------------
+//! 脚のつなぎに何秒かけるかを、足が実際に動く距離から決める
+//----------------------------------------------------------------------------
 float CCharacterAnimator::LegBlendDurationFor(
     CAnimationMesh& mesh,
     const std::unordered_map<std::string, Matrix4x4>& fromPose,
     const std::unordered_map<std::string, Matrix4x4>& toPose) const
 {
-    // 既定は真ん中あたり。骨が揃っていないときはこれを使う。
-    constexpr float SHORTEST = 0.10f;
-    constexpr float LONGEST = 0.40f;
+    constexpr float SHORTEST = 0.10f;    // 足がほとんど動かない場合のつなぎの秒数
+    constexpr float LONGEST = 0.40f;     // 足が脚の長さの6割以上動く場合のつなぎの秒数
+    // 脚の骨が揃っていない場合は、最短と最長の中ほどの秒数を使う
     if (m_leftLeg.empty() || m_leftKnee.empty() || m_leftFoot.empty() ||
         m_rightLeg.empty() || m_rightKnee.empty() || m_rightFoot.empty())
         return 0.24f;
@@ -861,24 +936,26 @@ float CCharacterAnimator::LegBlendDurationFor(
     const float moved = std::max(
         distanceOf(m_leftLeg, m_leftKnee, m_leftFoot),
         distanceOf(m_rightLeg, m_rightKnee, m_rightFoot));
-    // 脚の長さ(休止姿勢の腰からつま先まで)を基準にする。
+    // 動く距離は、休止姿勢の腰から足首までの長さに対する割合で見る。モデルを差し替えても同じ基準で判断するため
     static const std::unordered_map<std::string, Matrix4x4> emptyPose;
     const float legLength = std::max(0.001f,
         FootPositionFromPelvis(mesh, emptyPose, m_leftLeg, m_leftKnee, m_leftFoot).Length());
-    // 脚の長さの6割も動くなら最長。ほとんど動かないなら最短。
+    // 脚の長さの6割以上動く場合は最長、ほとんど動かない場合は最短とし、その間は比例させる
     const float ratio = std::clamp(moved / legLength, 0.0f, 0.6f);
     return SHORTEST + (ratio / 0.6f) * (LONGEST - SHORTEST);
 }
 
+//----------------------------------------------------------------------------
+//! 攻撃・前転から戻るときの、戻り先の脚の姿勢を返す
+//----------------------------------------------------------------------------
 std::unordered_map<std::string, Matrix4x4> CCharacterAnimator::LocomotionLegTargetPose(
     CAnimationMesh& mesh,
     const CharacterAnimationState& state)
 {
-    // 戻り先の脚は「止まっていれば待機クリップ」「動いていれば移動クリップ」。
+    // 戻り先の脚は、止まっていれば待機クリップ、動いていれば移動クリップの姿勢
     //
-    // 判断には、実際の混ぜ方を決めている「移動の姿勢の出し具合」(m_locomotionPresence)を使う。
-    // 生の速度は使わない。技には踏み込み(ルートモーション)があるので、入力が無くても0にならず、
-    // 「動いている」と誤判定して戻り先を取り違える。
+    // 止まっているかの判断には、実際の混ぜ具合である移動の姿勢の割合 (m_locomotionPresence) を使う
+    // 生の速度は使わない。技には踏み込み (ルートモーション) があり、入力が無くても速度が0にならないため、動いていると誤って判断して戻り先を取り違える
     const bool mostlyIdle = m_locomotionPresence < 0.5f;
     if (mostlyIdle)
     {
@@ -898,23 +975,25 @@ std::unordered_map<std::string, Matrix4x4> CCharacterAnimator::LocomotionLegTarg
     return mesh.SampleLocalPose(reference, m_blendSpacePhase, LowerBodyBones());
 }
 
+//----------------------------------------------------------------------------
+//! 今の脚の姿勢に最も近い位相へ合わせ直す
+//----------------------------------------------------------------------------
 void CCharacterAnimator::ResyncLocomotionPhase(
     CAnimationMesh& mesh,
     const std::unordered_map<std::string, Matrix4x4>& pose)
 {
-    // 攻撃や前転の間、足運びの位相は進まない。戻る瞬間の脚と位相が合っていないと、
-    // 補間の短い時間で足が反対側へ入れ替わってしまう。
-    // いまの脚に最も近い位相へ合わせ直せば、戻りはじめの足の動きが最小になる。
+    // 攻撃や前転の間、足運びの位相は進まない。戻る瞬間の脚と位相が合っていないと、補間の短い時間で足が反対側へ入れ替わる
+    // 今の脚に最も近い位相へ合わせ直すと、戻り始めの足の動きが最小になる
     if (!m_footPhaseMeasured || pose.empty())
         return;
     aiAnimation* reference = m_blendSpaceClips[0].animation;
     if (reference == nullptr)
         return;
 
-    constexpr int SAMPLES = 48;
+    constexpr int SAMPLES = 48;    // 1周期を等間隔に比べる位相の数
     if (m_resyncFootSamplesClip != reference || m_resyncFootSamples.size() != SAMPLES)
     {
-        // 位相ごとの足の位置はクリップで決まるので、初回(クリップが替わったとき)だけ求める。
+        // 位相ごとの足の位置はクリップだけで決まるため、初回とクリップが替わったときだけ求める
         const std::vector<std::string> legBones = {
             m_leftLeg, m_leftKnee, m_leftFoot, m_rightLeg, m_rightKnee, m_rightFoot };
         m_resyncFootSamples.clear();
@@ -950,6 +1029,9 @@ void CCharacterAnimator::ResyncLocomotionPhase(
     m_blendSpacePhase = bestPhase;
 }
 
+//----------------------------------------------------------------------------
+//! 方向と歩調に対応するブレンドツリーのクリップを返す。無いクリップは代用のクリップを返す
+//----------------------------------------------------------------------------
 const CCharacterAnimator::BlendSpaceClip& CCharacterAnimator::BlendSpaceClipOf(
     Anim::LocomotionDirection direction, Anim::LocomotionGait gait) const
 {
@@ -960,12 +1042,15 @@ const CCharacterAnimator::BlendSpaceClip& CCharacterAnimator::BlendSpaceClipOf(
     const BlendSpaceClip& wanted = m_blendSpaceClips[indexOf(direction, gait)];
     if (wanted.animation != nullptr)
         return wanted;
-    // 無い方向は、同じ歩調の前向きで代用する。それも無ければ前向きの歩き。
+    // 無い方向は同じ歩調の前向きのクリップで代用し、それも無い場合は前向きの歩きで代用する
     const BlendSpaceClip& forward =
         m_blendSpaceClips[indexOf(Anim::LocomotionDirection::Forward, gait)];
     return forward.animation != nullptr ? forward : m_blendSpaceClips[0];
 }
 
+//----------------------------------------------------------------------------
+//! 移動のブレンドツリーで姿勢を作り、骨の行列へ適用する
+//----------------------------------------------------------------------------
 bool CCharacterAnimator::UpdateLocomotionBlendSpace(
     CAnimationMesh& mesh,
     BoneCombMatrix& boneComb,
@@ -978,11 +1063,11 @@ bool CCharacterAnimator::UpdateLocomotionBlendSpace(
     if (!m_blendSpaceReady)
         return false;
 
-    // 実際の移動の速度へなめらかに追従する。
-    // 体の速さそのものに加減速が付いた(player.cpp)ので、ここでは壁に押し戻されたときなどの
-    // 1フレームだけの揺れを吸収する程度に、速く追従させる。
-    // (以前は押した瞬間に体が最高速になるのを、ここでゆっくり追わせていた。そのため
-    //  足の運び(この値で進める)が体に追いつかず、小刻みに押すと足が地面を滑っていた)
+    //--------------------------------------------------------------
+    // 壁に押し戻されたときなどの1フレームだけの速度の揺れを除くため、移動の速度をなめらかにする
+    //--------------------------------------------------------------
+    // 体の速さには加減速が付いているため、ここでは1フレームだけの揺れを除く程度に速く追従させる
+    // ゆっくり追従させると、この値で進める足運びが体に追いつかず、小刻みに押したときに足が地面を滑る
     const float actualSpeed = std::sqrt(
         state.velocityRight * state.velocityRight + state.velocityForward * state.velocityForward);
     const float follow = 1.0f - std::exp(-deltaSeconds * 25.0f);
@@ -991,24 +1076,22 @@ bool CCharacterAnimator::UpdateLocomotionBlendSpace(
     const float speed = std::sqrt(
         m_smoothedVelocityRight * m_smoothedVelocityRight +
         m_smoothedVelocityForward * m_smoothedVelocityForward);
-    constexpr float MOVING_SPEED = 0.5f;
+    constexpr float MOVING_SPEED = 0.5f;    // これより遅い速さは止まっているとみなす (ゲーム内の単位/秒)
     if (speed > MOVING_SPEED)
     {
         m_lastLocomotionRight = m_smoothedVelocityRight / speed;
         m_lastLocomotionForward = m_smoothedVelocityForward / speed;
     }
 
-    // 押していて、実際に進んでいるか。壁に向かって押し続けているとき(進んでいない)は止まる側にする
-    // (歩きの途中の姿勢で固まらないように)。
+    // 移動の入力を押していて、実際に進んでいる場合だけ動いているとみなす
+    // 壁に向かって押し続けて進んでいない場合は止まる側にし、歩きの途中の姿勢で固まらないようにする
     const bool wantsToMove = state.moveInputKnown ? state.moveInputHeld : actualSpeed > MOVING_SPEED;
     const bool moving = wantsToMove && speed > MOVING_SPEED;
 
-    // 立ち姿から歩き出すときは、両足が揃う位相から始める(1歩目の足が自然に出る)。
-    // 歩きの姿勢がまだ残っているうちに押し直したときは、前の一歩の続きから歩く
-    // (毎回同じ位相へ戻すと「歩きのモーションが毎回最初から始まる」ように見える。ユーザーの指摘)。
-    // 揃う位相は2つ(左足が出る側・右足が出る側)あるので、いまの位相から**先にある方**を選ぶ。
-    // 近い方を選ぶと、小刻みに押すたびに毎回同じ足から歩き出してしまう(実測で毎回同じ位相だった)。
-    // 先にある方なら、前回踏み出した足の次の足から出るので、左右が交互になる。
+    // 立ち姿から歩き出すときは、両足が揃う位相から始め、1歩目の足を自然に出す
+    // 歩きの姿勢がまだ残っているうちに押し直した場合は、前の一歩の続きから歩く。毎回同じ位相へ戻すと、歩きのモーションが毎回最初から始まるように見えるため
+    // 揃う位相は2つ (左足が出る側・右足が出る側) あるため、今の位相より先にある方を選ぶ
+    // 近い方を選ぶと、小刻みに押すたびに毎回同じ足から歩き出す。先にある方を選ぶと、前回踏み出した足の次の足から出るため、左右が交互になる
     if (moving && m_locomotionPresence <= 0.05f && m_footPhaseMeasured)
     {
         const auto aheadOf = [this](float target)
@@ -1022,22 +1105,18 @@ bool CCharacterAnimator::UpdateLocomotionBlendSpace(
             : m_locomotionStopPhaseAlt;
     }
 
-    // --- 移動の姿勢の出し具合 ---
-    // 速さではなく「押して進んでいるか」で決める。速さで決めると、小刻みに押したときに速さが上がりきらず、
-    // 立ち姿と歩きが半分ずつ混ざった中途半端な姿勢が続いていた(ユーザーの指摘)。
+    //--------------------------------------------------------------
+    // 小刻みに押しても中途半端な姿勢が続かないよう、移動の姿勢の割合を速さではなく入力で決める
+    //--------------------------------------------------------------
+    // 速さで決めると、小刻みに押したときに速さが上がりきらず、立ち姿と歩きが半分ずつ混ざった中途半端な姿勢が続く
+    // 離した後に足を揃える位相まで踏み切ってから立ち姿へ戻すと、体が止まった後も足だけが最大で半周期以上歩き続け、入力していないのに足が動いて見える
+    // そのため、足は体が実際に進んだ分だけ動かす (足運びの位相の計算)
     //
-    // 離したあと「足を揃える位相まで一歩を踏み切ってから」立ち姿へ戻すのも試したが、
-    // 体が止まってからも足だけが最大で半周期以上歩き続け、連打の合間に
-    // 「入力していないのに足が動いている」ように見えた(ユーザーの指摘)。
-    // 足は体が実際に進んだ分だけ動かす(下の位相の計算)。
-    //
-    // 切り替えの速さ: 以前は押して0.1秒で歩き、離して0.15秒で立ち姿へ戻していたが、
-    // 連打すると姿勢が細かく行き来して「速すぎてぐちゃぐちゃ」に見えた(ユーザーの指摘)。
-    // アクションゲームと同じく、離してもすぐには戻さず猶予(0.15秒)を置き、
-    // その間に押し直せば立ち姿を挟まずに歩き続ける。戻すときも0.25秒かけてゆっくり戻す。
-    constexpr float PRESENCE_IN_SECONDS = 0.15f;
-    constexpr float RELEASE_GRACE_SECONDS = 0.15f;
-    constexpr float PRESENCE_OUT_SECONDS = 0.25f;
+    // 切り替えが速すぎると、連打したときに姿勢が細かく行き来して乱れて見える
+    // 離してもすぐには立ち姿へ戻さず猶予を置き、その間に押し直せば立ち姿を挟まずに歩き続ける。戻すときもゆっくり戻す
+    constexpr float PRESENCE_IN_SECONDS = 0.15f;      // 押してから移動の姿勢になりきるまでの秒数
+    constexpr float RELEASE_GRACE_SECONDS = 0.15f;    // 離してから立ち姿へ戻し始めるまでの猶予の秒数
+    constexpr float PRESENCE_OUT_SECONDS = 0.25f;     // 立ち姿へ戻しきるまでの秒数
     if (moving)
     {
         m_locomotionReleaseSeconds = 0.0f;
@@ -1049,13 +1128,15 @@ bool CCharacterAnimator::UpdateLocomotionBlendSpace(
         if (m_locomotionReleaseSeconds > RELEASE_GRACE_SECONDS)
             m_locomotionPresence = std::max(0.0f, m_locomotionPresence - deltaSeconds / PRESENCE_OUT_SECONDS);
     }
+    // 割合の出し始めと出し終わりの変化をなめらかにするため、smoothstep の曲線を通す
     const float presence = m_locomotionPresence * m_locomotionPresence * (3.0f - 2.0f * m_locomotionPresence);
 
-    // 方向と歩調の重み。歩きより遅いときも歩きの姿勢で出す(遅さは足の運びの速さで表す)。
+    // 歩きより遅いときも歩きの姿勢にし、遅さは足運びの速さで表す
     const float gaitSpeed = std::max(speed, m_blendSpaceWalkSpeed);
     Anim::LocomotionWeights weights = Anim::ComputeLocomotionWeights(
         m_lastLocomotionRight * gaitSpeed, m_lastLocomotionForward * gaitSpeed,
         m_blendSpaceWalkSpeed, m_blendSpaceRunSpeed);
+    // 移動側の重みの合計を移動の姿勢の割合に合わせ、残りを待機の重みにする
     {
         float movingTotal = 0.0f;
         for (int i = 0; i < weights.movingCount; ++i)
@@ -1067,28 +1148,24 @@ bool CCharacterAnimator::UpdateLocomotionBlendSpace(
         weights.idle = 1.0f - presence;
     }
 
-    // 待機は上半身だけ。脚は骨の初期姿勢のままにする。
-    //
-    // 一度、待機クリップの脚も使ってみた(技へ入るときの足の移動が脚の長さの0.86倍もあり、
-    // 待機の構えを技に近づければ縮むと考えたため。実測では0.59まで縮んだ)。
-    // しかし**実機で見ると片脚が上がったままの不自然な立ち姿**になり、
-    // ユーザーから「浮いている」と指摘されたので戻した。
-    // この待機クリップの脚は腰が動く前提で作られていて、腰を固定したままでは姿勢が成り立たない。
-    // 待機に脚を入れるなら、腰の上下動も一緒に入れる必要がある。
+    // 待機では上半身だけをクリップで動かし、脚は骨の初期姿勢のままにする (全身をクリップで動かすモデルを除く)
+    // この待機クリップの脚は腰が動く前提で作られており、腰を固定したまま脚を使うと、片脚が上がったままの不自然な立ち姿になる
+    // 待機に脚を入れるなら、腰の上下動も一緒に入れる必要がある
     const std::vector<std::string>& upperBones = UpperBodyBones();
     std::vector<std::string> movingBones = upperBones;
     const std::vector<std::string>& lowerBones = LowerBodyBones();
     movingBones.insert(movingBones.end(), lowerBones.begin(), lowerBones.end());
-    // 全身をクリップで動かすモデル(騎士)は、腰の回転もクリップから取る(位置は下で休止姿勢へ戻す)。
-    // 騎士の構えは腰を約35度ひねった半身の姿勢で、腰を休止姿勢のままにすると剣が前を向かない。
+    // 全身をクリップで動かすモデル (騎士) は、腰の回転もクリップから取る。位置は後で休止姿勢へ戻す
+    // 騎士の構えは腰を約35度ひねった半身の姿勢で、腰を休止姿勢のままにすると剣が前を向かない
     if (m_clipsDriveWholeBody && !m_pelvis.empty())
         movingBones.push_back(m_pelvis);
 
-    // --- 足運びの位相を進める ---
-    // 全移動クリップで1つの正規化時間を共有する(同期)。クリップごとに別の時間で進めると、
-    // 混ぜたときに右足と左足が同時に前へ出るような破綻が起きる。
-    // 進める速さは「実際の速さ ÷ 1周期で進む距離」。これで足が地面を滑らない。
-    // 遅いときに下限を設けない(以前は元の0.5倍を下限にしていて、動き出しで足が体より先に流れていた)。
+    //--------------------------------------------------------------
+    // 足が地面を滑らないよう、足運びの位相を実際の速さに合わせて進める
+    //--------------------------------------------------------------
+    // 全移動クリップで1つの正規化時間を共有する。クリップごとに別の時間で進めると、混ぜたときに右足と左足が同時に前へ出るような姿勢になる
+    // 進める速さは、実際の速さを1周期で進む距離で割った値
+    // 遅いときも下限を設けない。下限があると、動き出しで足が体より先に進む
     float cyclesPerSecond = 0.0f;
     if (presence > 0.0001f)
     {
@@ -1100,27 +1177,25 @@ bool CCharacterAnimator::UpdateLocomotionBlendSpace(
             float rate = clip.cycleDistance > 0.01f
                 ? speed / clip.cycleDistance
                 : naturalRate;
-            // 異常値だけを防ぐため、元の4倍で打ち切る。
-            // (以前は2.5倍で打ち切っていたため、ダッシュで足が滑っていた)
+            // 異常値だけを防ぐため、クリップ本来の速さの4倍で打ち切る。上限を低くすると、ダッシュで足が滑る
             rate = std::clamp(rate, 0.0f, naturalRate * 4.0f);
             cyclesPerSecond += (entry.weight / presence) * rate;
         }
     }
 
-    // 位相は体が実際に進んだ分だけ進める。止まりかけでも足だけを先に進めることはしない。
-    // (以前は止まるとき、揃う位相へ近い側から寄せていた。その寄せは歩き出しの加速中にも効き、
-    //  後ろ向きにも戻すため、小刻みに押すたびに同じ姿勢へ引き戻されていた)
-    // 歩調(位相を進める速さ)は少し遅れて追いかける。体の速さにぴったり合わせると、
-    // 連打で減速・加速を繰り返すたびに歩調が急に変わり、足がせわしなく見えた。
-    // 追いかけの速さは1秒あたり8(約0.12秒でほぼ追いつく)。この遅れの分だけ足はわずかに滑るが、
-    // 加減速が短いので目立たない。
+    // 位相は体が実際に進んだ分だけ進める。止まりかけでも、足だけを先に進めたり、揃う位相へ戻したりしない
+    // 揃う位相へ近い側から近づけると、歩き出しの加速中にも位相が後ろ向きに戻り、小刻みに押すたびに同じ姿勢へ戻る
+    // 歩調 (位相を進める速さ) は少し遅れて追従させる。体の速さに完全に合わせると、連打で減速・加速を繰り返すたびに歩調が急に変わり、足の動きが落ち着かなく見える
+    // 追従の速さは1秒あたり8 (時定数は約0.12秒)。この遅れの分だけ足はわずかに滑るが、加減速が短いため目立たない
     const float cadenceFollow = 1.0f - std::exp(-deltaSeconds * 8.0f);
     m_smoothedCyclesPerSecond += (cyclesPerSecond - m_smoothedCyclesPerSecond) * cadenceFollow;
     m_blendSpacePhase += m_smoothedCyclesPerSecond * deltaSeconds;
     m_blendSpacePhase -= std::floor(m_blendSpacePhase);
-    // --- 姿勢を取り出して重み付きで混ぜる ---
-    // 2つずつ順に補間する。k本目を混ぜるときの比率を
-    // 「k本目の重み ÷ それまでの重みの合計」にすると、全体として重み付き平均になる。
+
+    //--------------------------------------------------------------
+    // 待機と各方向のクリップの姿勢を、重み付き平均で1つの姿勢にまとめる
+    //--------------------------------------------------------------
+    // 2つずつ順に補間する。k本目を混ぜるときの比率を、k本目の重みをそれまでの重みの合計で割った値にすると、全体として重み付き平均になる
     std::unordered_map<std::string, Matrix4x4> result;
     float accumulated = 0.0f;
     const auto blendIn = [&](const std::unordered_map<std::string, Matrix4x4>& pose, float weight)
@@ -1145,7 +1220,8 @@ bool CCharacterAnimator::UpdateLocomotionBlendSpace(
         accumulated += weight;
     };
 
-    // 待機は止まっている間も進め続ける。止めておくと、立ち止まるたびに同じ姿勢から始まる。
+    // 待機のクリップは移動中も進め続ける。止めておくと、立ち止まるたびに同じ姿勢から始まる
+    // m_idlePlaybackRate は 60Hz の1更新あたりのキー数のため、経過秒数に60を掛けて進める
     m_idleFrameAccumulator += m_idlePlaybackRate * deltaSeconds * 60.0f;
     if (weights.idle > 0.0001f)
     {
@@ -1158,8 +1234,8 @@ bool CCharacterAnimator::UpdateLocomotionBlendSpace(
             const float normalized = keys > 1
                 ? m_idleFrameAccumulator / static_cast<float>(keys - 1)
                 : 0.0f;
-            // 全身をクリップで動かすモデル(騎士)は、待機の脚もクリップどおりにする(腰を落とした構え)。
-            // 体の高さは足の骨から接地させる(GameScene)ので、腰を固定したままでも足は地面に着く。
+            // 全身をクリップで動かすモデル (騎士) は、待機の脚もクリップどおりにする (腰を落とした構え)
+            // 体の高さは足の骨の位置から接地させるため、腰を固定したままでも足は地面に着く
             idlePose = mesh.SampleLocalPose(m_idleAnimation, normalized,
                 m_clipsDriveWholeBody ? movingBones : upperBones);
         }
@@ -1169,32 +1245,30 @@ bool CCharacterAnimator::UpdateLocomotionBlendSpace(
     {
         const auto& entry = weights.moving[i];
         const BlendSpaceClip& clip = BlendSpaceClipOf(entry.direction, entry.gait);
-        // 読み込み時に測ったずれを足す。これで、どのクリップを混ぜても足の上げ下げが揃う。
+        // 読み込み時に測った位相のずれを足し、どのクリップを混ぜても足の上げ下げを揃える
         float phase = m_blendSpacePhase + clip.phaseOffset;
         phase -= std::floor(phase);
         blendIn(mesh.SampleLocalPose(clip.animation, phase, movingBones), entry.weight);
     }
 
-    // 腰は移動・待機では休止姿勢のまま使う(クリップの腰は入れない)。
-    // ただし**姿勢の表には入れておく**。技から戻るときに、技の腰の位置から
-    // ここへなめらかに戻す必要があるためである(入れないと腰だけ跳び、
-    // 腰は脚の親なので膝・足首・つま先がまとめて同じ量だけ平行移動する)。
+    // 移動・待機では、腰の位置は休止姿勢のまま使い、クリップの腰の位置は入れない
+    // ただし姿勢の表には腰を入れておく。技から戻るときに、技の腰の位置からなめらかに戻す必要があるため
+    // 入れないと腰だけが跳び、腰は脚の親なので、膝・足首・つま先がまとめて同じ量だけ平行移動する
     if (!m_pelvis.empty())
     {
         const Matrix4x4 restPelvis = mesh.GetRestLocalMatrix(m_pelvis);
         const auto [pelvis, inserted] = result.try_emplace(m_pelvis, restPelvis);
         if (!inserted)
         {
-            // クリップから取った腰は、回転だけを使い位置は休止姿勢にする(高さは接地が合わせる)。
+            // クリップから取った腰は回転だけを使い、位置は休止姿勢にする (高さは接地の処理で合わせる)
             pelvis->second._41 = restPelvis._41;
             pelvis->second._42 = restPelvis._42;
             pelvis->second._43 = restPelvis._43;
         }
     }
 
-    // 攻撃・前転の終わりから移動・待機へ戻るとき。
-    // 上半身は直前の姿勢から混ぜる。脚は混ぜず、**始めた瞬間のズレを減らしていく**
-    // (混ぜると、戻っている間だけ歩きの脚の動きが鈍って見えるため)。
+    // 攻撃・前転の終わりから移動・待機へ戻るときは、上半身を直前の姿勢から混ぜる
+    // 脚は混ぜず、戻り始めた瞬間のずれを減らしていく。混ぜると、戻っている間だけ歩きの脚の動きが鈍って見えるため
     if (blendFromPose != nullptr && !blendFromPose->empty())
     {
         if (m_locomotionLegWarpPending)
@@ -1206,7 +1280,7 @@ bool CCharacterAnimator::UpdateLocomotionBlendSpace(
         {
             for (auto& [bone, matrix] : result)
             {
-                // 脚と腰はワープ側で扱う。
+                // 脚と腰はずらし (ワープ) で扱う
                 if (IsLowerBodyBone(bone) || bone == m_pelvis)
                     continue;
                 const auto from = blendFromPose->find(bone);
@@ -1221,15 +1295,17 @@ bool CCharacterAnimator::UpdateLocomotionBlendSpace(
 
     mesh.ApplyLocalPose(boneComb, result, m_idlePose);
     return true;
-
 }
 
+//----------------------------------------------------------------------------
+//! コンボの段の設定 (再生を始める位置・再生速度・終わり) どおりにクリップを再生する
+//----------------------------------------------------------------------------
 void CCharacterAnimator::PlayImportedComboStep(
     aiAnimation* animation,
     const char* name,
     const Combat::PlayerComboStep& step)
 {
-    // 補間の開始や各種の状態の初期化は既存の関数に任せ、再生位置と速さだけを上書きする。
+    // 補間の開始と各種の状態の初期化は PlayImportedAttackAnimation で行い、ここでは再生位置と速さだけを上書きする
     PlayImportedAttackAnimation(
         animation,
         name,
@@ -1240,25 +1316,29 @@ void CCharacterAnimator::PlayImportedComboStep(
     unsigned int keys = 0;
     for (unsigned int c = 0; c < animation->mNumChannels; ++c)
         keys = std::max(keys, animation->mChannels[c]->mNumRotationKeys);
+    // assimp の mTicksPerSecond は double 型。値が設定されていないクリップは 30 キー/秒とみなす
     const double ticksPerSecond = animation->mTicksPerSecond > 0.0 ? animation->mTicksPerSecond : 30.0;
     const float clipSeconds = static_cast<float>(animation->mDuration / ticksPerSecond);
     if (keys < 2 || clipSeconds <= 0.0f)
         return;
 
-    // キーはクリップの長さに等間隔で並んでいるとみなす(ApplyAnimationToBonesと同じ前提)。
+    // キーはクリップの長さに等間隔で並んでいるとみなす (CAnimationMesh::ApplyAnimationToBones と同じ前提)
     const float keysPerSecond = static_cast<float>(keys - 1) / clipSeconds;
     m_importedClipKeysPerSecond = keysPerSecond;
     m_importedAnimationFrameAccumulator = step.clipStart * keysPerSecond;
     m_importedAnimationFrame = static_cast<int>(m_importedAnimationFrameAccumulator);
-    // 1更新(60Hz換算)あたりに進むキー数。Update側で経過時間を掛けて進めるので、fpsに依存しない。
+    // 60Hz の1更新あたりに進むキー数。Update で経過時間を掛けて進めるため、フレームレートに依存しない
     m_importedAnimationFrameRate = keysPerSecond * step.playbackRate / 60.0f;
-    // 踏み込みは再生を始めた位置から数える(飛ばした溜めの分の移動は足さない)。
+    // 踏み込みは再生を始めた位置から数える。飛ばした溜めの分の移動は足さない
     m_rootMotionPreviousTime = std::clamp(step.clipStart / clipSeconds, 0.0f, 0.9999f);
     m_attackRootMotionScale = step.rootMotionScale;
     m_attackOffHandClipAmount = std::clamp(step.offHandClipAmount, 0.0f, 1.0f);
     m_attackSwordArmClipAmount = std::clamp(step.swordArmClipAmount, 0.0f, 1.0f);
 }
 
+//----------------------------------------------------------------------------
+//! 腕に使うクリップの割合が1未満の技の間、腕の姿勢を待機の構えと混ぜる
+//----------------------------------------------------------------------------
 void CCharacterAnimator::DampArmsTowardGuard(CAnimationMesh& mesh, std::unordered_map<std::string, Matrix4x4>& pose)
 {
     const bool dampOffHand = m_attackOffHandClipAmount < 0.999f;
@@ -1268,8 +1348,8 @@ void CCharacterAnimator::DampArmsTowardGuard(CAnimationMesh& mesh, std::unordere
     if (!m_armBonesBuilt)
     {
         m_armBonesBuilt = true;
-        // 上腕の親(鎖骨・肩)も入れる。肩がクリップのまま大きく動くと、腕だけ戻しても横へ張り出す。
-        // ただし親が背骨・胸・首なら入れない(体ごと待機の姿勢へ引き戻してしまう)。
+        // 上腕の親 (鎖骨・肩) も入れる。肩がクリップのまま大きく動くと、腕だけ戻しても横へ張り出す
+        // ただし親が背骨・胸・首の場合は入れない。入れると体ごと待機の姿勢へ戻る
         const auto parents = mesh.GetDebugBoneParentNames();
         const auto shoulderOf = [&](const std::string& upperArm) -> std::string
         {
@@ -1291,12 +1371,12 @@ void CCharacterAnimator::DampArmsTowardGuard(CAnimationMesh& mesh, std::unordere
             if (!bone.empty())
                 bones.push_back(bone);
         };
-        // 左腕(剣を持たない方)は肩から手まで。
+        // 左腕 (剣を持たない方) は肩から手まで
         add(m_offHandBones, shoulderOf(m_leftArm));
         add(m_offHandBones, m_leftArm);
         add(m_offHandBones, m_leftElbow);
         add(m_offHandBones, m_leftHand);
-        // 右腕(剣を持つ方)は肩と上腕だけ。前腕と手はクリップのままにして、剣の振りを残す。
+        // 右腕 (剣を持つ方) は肩と上腕だけ。前腕と手はクリップのままにして、剣の振りを残す
         add(m_swordArmBones, shoulderOf(m_rightArm));
         add(m_swordArmBones, m_rightArm);
         std::cout << "[Animator] off-hand bones:";
@@ -1308,7 +1388,7 @@ void CCharacterAnimator::DampArmsTowardGuard(CAnimationMesh& mesh, std::unordere
         std::cout << std::endl;
     }
 
-    // 待機の構えの腕。待機クリップの、いまの再生位置の姿勢を使う(攻撃中は進まないので、技を始めた瞬間の構え)。
+    // 待機の構えの腕には、待機クリップの今の再生位置の姿勢を使う。攻撃中は待機クリップが進まないため、技を始めた瞬間の構えになる
     unsigned int keys = 0;
     for (unsigned int c = 0; c < m_idleAnimation->mNumChannels; ++c)
         keys = std::max(keys, m_idleAnimation->mChannels[c]->mNumRotationKeys);
@@ -1335,6 +1415,9 @@ void CCharacterAnimator::DampArmsTowardGuard(CAnimationMesh& mesh, std::unordere
         dampBones(m_swordArmBones, m_attackSwordArmClipAmount);
 }
 
+//----------------------------------------------------------------------------
+//! 技の枠に対応する攻撃クリップを返す
+//----------------------------------------------------------------------------
 aiAnimation* CCharacterAnimator::GetAttackAnimation(Combat::PlayerAttackSlot slot) const
 {
     const int index = static_cast<int>(slot);
@@ -1347,6 +1430,9 @@ aiAnimation* CCharacterAnimator::GetAttackAnimation(Combat::PlayerAttackSlot slo
     return nullptr;
 }
 
+//----------------------------------------------------------------------------
+//! 技の枠に対応する攻撃クリップを差し替える
+//----------------------------------------------------------------------------
 void CCharacterAnimator::SetAttackAnimation(Combat::PlayerAttackSlot slot, aiAnimation* animation)
 {
     const int index = static_cast<int>(slot);
@@ -1358,6 +1444,9 @@ void CCharacterAnimator::SetAttackAnimation(Combat::PlayerAttackSlot slot, aiAni
         m_heavyAttackAnimations[index - 3] = animation;
 }
 
+//----------------------------------------------------------------------------
+//! 再生中の技が、クリップのどこ (秒) まで進んだかを返す
+//----------------------------------------------------------------------------
 float CCharacterAnimator::GetPlayingAttackClipSeconds() const
 {
     if (m_importedAttackAnimation == nullptr || !m_motionPlaying || m_importedClipKeysPerSecond <= 0.0f)
@@ -1365,14 +1454,21 @@ float CCharacterAnimator::GetPlayingAttackClipSeconds() const
     return m_importedAnimationFrameAccumulator / m_importedClipKeysPerSecond;
 }
 
+//----------------------------------------------------------------------------
+//! クリップの長さ (秒) を返す
+//----------------------------------------------------------------------------
 float CCharacterAnimator::ClipSeconds(const aiAnimation* clip)
 {
     if (clip == nullptr)
         return 0.0f;
+    // assimp の mTicksPerSecond は double 型。値が設定されていないクリップは 30 キー/秒とみなす
     const double ticksPerSecond = clip->mTicksPerSecond > 0.0 ? clip->mTicksPerSecond : 30.0;
     return static_cast<float>(clip->mDuration / ticksPerSecond);
 }
 
+//----------------------------------------------------------------------------
+//! 攻撃クリップを、指定した時刻 (クリップの秒) の姿勢にする
+//----------------------------------------------------------------------------
 bool CCharacterAnimator::PoseAttackClip(
     CAnimationMesh& mesh,
     BoneCombMatrix& boneComb,
@@ -1383,12 +1479,12 @@ bool CCharacterAnimator::PoseAttackClip(
     const float length = ClipSeconds(clip);
     if (clip == nullptr || length <= 0.0f || m_pelvis.empty())
         return false;
-    // 1.0ちょうどを渡すと、SampleLocalPose側の巻き戻しで先頭へ戻ってしまうので手前で止める。
+    // 1.0 ちょうどを渡すと、SampleLocalPose の巻き戻しで先頭へ戻るため、手前で止める
     const auto normalized = [length](float seconds) {
         return std::clamp(seconds / length, 0.0f, 0.9999f);
     };
 
-    // ボーンの選び方はゲームで技を再生するとき(Update の踏み込みのある攻撃)と同じ。
+    // 骨の選び方は、ゲームで踏み込みのある技を再生するとき (Update) と同じ
     std::vector<std::string> bones;
     bones.reserve(m_importedAttackBones.size() + 8);
     for (const std::string& bone : m_importedAttackBones)
@@ -1406,7 +1502,7 @@ bool CCharacterAnimator::PoseAttackClip(
     Matrix4x4 pelvis = mesh.SampleHipsInPlace(
         clip, normalized(clipSeconds), m_pelvis, m_attackHipsRotationMode);
 
-    // 腰の高さ: 技の始まりの高さを立ち姿(休止姿勢)へそろえ、そこからの上下動だけを残す。
+    // 腰の高さは、技の始まりの高さを立ち姿 (休止姿勢) へそろえ、そこからの上下動だけを残す
     const Matrix4x4 restPelvis = mesh.GetRestLocalMatrix(m_pelvis);
     const Matrix4x4 startPelvis = mesh.SampleHipsInPlace(
         clip, normalized(referenceClipSeconds), m_pelvis, m_attackHipsRotationMode);
@@ -1429,6 +1525,9 @@ bool CCharacterAnimator::PoseAttackClip(
     return true;
 }
 
+//----------------------------------------------------------------------------
+//! クリップの腰の水平移動 (踏み込み) を、キャラクターから見た右・前の移動量で返す
+//----------------------------------------------------------------------------
 bool CCharacterAnimator::SampleRootMotion(
     const CAnimationMesh& mesh,
     aiAnimation* clip,
@@ -1446,7 +1545,7 @@ bool CCharacterAnimator::SampleRootMotion(
     const auto normalized = [length](float seconds) {
         return std::clamp(seconds / length, 0.0f, 0.9999f);
     };
-    // ゲームの踏み込み(Update)と同じく、ゲーム内では-Zが前・右は-X。
+    // ゲームの踏み込み (Update) と同じく、-Z が前、-X が右
     const Vector3 from = mesh.SampleBonePositionOffset(clip, normalized(fromSeconds), m_pelvis);
     const Vector3 to = mesh.SampleBonePositionOffset(clip, normalized(toSeconds), m_pelvis);
     forward = ClipForwardDelta(clip, m_pelvis, to - from) * m_clipToWorld * scale;
@@ -1454,9 +1553,12 @@ bool CCharacterAnimator::SampleRootMotion(
     return true;
 }
 
+//----------------------------------------------------------------------------
+//! ダッシュ攻撃 (走りながらの弱攻撃) を再生する
+//----------------------------------------------------------------------------
 void CCharacterAnimator::PlayDashAttackMotion()
 {
-    // クリップが無ければ通常の弱攻撃1段目で代用する。
+    // クリップが無い場合は通常の弱攻撃の1段目で代用する
     if (m_dashAttackAnimation == nullptr)
     {
         PlayAttackMotion(1);
@@ -1466,11 +1568,14 @@ void CCharacterAnimator::PlayDashAttackMotion()
         m_dashAttackAnimation,
         "External dash attack / advancing leap slash",
         Combat::PlayerDashAttackStep());
-    // 踏み切って跳ぶ技。接地の計算で足を地面へ引き戻さないようにする
-    // (引き戻すと、脚を抱えた分だけ体が下がって膝が地面についた)。
+    // 踏み切って跳ぶ技のため、接地の計算で足を地面の高さへ合わせない
+    // 合わせると、脚を抱えた分だけ体が下がり、膝が地面につく
     m_attackLeavesGround = true;
 }
 
+//----------------------------------------------------------------------------
+//! 前回取り出してから今までの踏み込みの移動量を返し、内部の値を0へ戻す
+//----------------------------------------------------------------------------
 bool CCharacterAnimator::ConsumeRootMotion(float& right, float& forward)
 {
     right = m_pendingRootMotionRight;
@@ -1480,38 +1585,52 @@ bool CCharacterAnimator::ConsumeRootMotion(float& right, float& forward)
     return right != 0.0f || forward != 0.0f;
 }
 
+//----------------------------------------------------------------------------
+//! 被弾したときの上体ののけぞりのクリップを設定する
+//----------------------------------------------------------------------------
 void CCharacterAnimator::SetImpactAnimation(aiAnimation* animation)
 {
     m_impactAnimation = animation;
 }
 
+//----------------------------------------------------------------------------
+//! 被弾したときの上体ののけぞりを再生する
+//----------------------------------------------------------------------------
 void CCharacterAnimator::PlayImpactMotion()
 {
     if (m_impactAnimation == nullptr)
         return;
-    // 攻撃クリップと同じ上半身レイヤーの経路で再生する。
-    // 予兆・判定の区間は使わないので0にする(剣の軌跡や攻撃判定には関わらない。
-    // それらは戦闘システム側の攻撃状態で決まる)。
+    // 攻撃クリップと同じ上半身レイヤーの経路で再生する
+    // 予兆・判定の区間は使わないため0にする。剣の軌跡と攻撃判定は戦闘システム側の攻撃状態で決まり、このモーションには関わらない
     PlayImportedAttackAnimation(m_impactAnimation, "Impact", 0.60f, 0.0f, 0.0f);
 }
 
+//----------------------------------------------------------------------------
+//! 力尽きるモーションを再生し、最後の姿勢のまま止める
+//----------------------------------------------------------------------------
 void CCharacterAnimator::PlayDeathMotion()
 {
     if (m_deathAnimation == nullptr)
         return;
-    // 攻撃クリップと同じ全身の経路(脚・腰もクリップから取り、腰の水平移動は位置へ移す)で再生する。
-    // 被弾ののけぞりと違って脚まで動かさないと、立ったまま上体だけが倒れてしまう。
+    // 攻撃クリップと同じ全身の経路で再生する。脚・腰もクリップから取り、腰の水平移動は位置の移動にする
+    // 被弾ののけぞりと違い、脚まで動かさないと立ったまま上体だけが倒れる
     PlayImportedAttackAnimation(m_deathAnimation, "Death", ClipSeconds(m_deathAnimation), 0.0f, 0.0f);
     m_attackRootMotionScale = m_deathRootMotionScale;
     m_hitStopSeconds = 0.0f;
     m_holdImportedLastPose = true;
 }
 
+//----------------------------------------------------------------------------
+//! 弱攻撃の1段目を再生する
+//----------------------------------------------------------------------------
 void CCharacterAnimator::PlayAttackMotion()
 {
     PlayAttackMotion(1);
 }
 
+//----------------------------------------------------------------------------
+//! 弱攻撃の指定した段を再生する
+//----------------------------------------------------------------------------
 void CCharacterAnimator::PlayAttackMotion(int comboStep)
 {
     const int profileIndex = std::clamp(comboStep, 1, 3) - 1;
@@ -1522,7 +1641,7 @@ void CCharacterAnimator::PlayAttackMotion(int comboStep)
             "External weak 2 / simple grounded slash",
             "External weak 3 / simple grounded slash",
         };
-        // クリップ本来の長さを保ち、段ごとの再生位置・速さで再生する(以前は0.95秒へ詰めていた)。
+        // クリップ本来の長さを保ち、段ごとの再生位置・速さで再生する
         PlayImportedComboStep(
             m_weakAttackAnimations[profileIndex],
             names[profileIndex],
@@ -1530,6 +1649,7 @@ void CCharacterAnimator::PlayAttackMotion(int comboStep)
         return;
     }
 
+    // 外部のクリップが無い段は、.motion ファイルの攻撃モーションを0.95秒へ詰めて使う。ファイルが無い場合は手続きで組んだモーションを使う
     BeginAttackBlend();
     struct WeakProfile
     {
@@ -1562,6 +1682,9 @@ void CCharacterAnimator::PlayAttackMotion(int comboStep)
     m_useCustomMotion = m_motionPlaying;
 }
 
+//----------------------------------------------------------------------------
+//! 名前からの推測で骨を見つけた後、モデルの骨の対応表で手足と体幹の骨を決め直す
+//----------------------------------------------------------------------------
 void CCharacterAnimator::Initialize(const CAnimationMesh& mesh, const CharacterModelProfile& profile)
 {
     Initialize(mesh);
@@ -1584,7 +1707,7 @@ void CCharacterAnimator::Initialize(const CAnimationMesh& mesh, const CharacterM
     m_rightLeg = resolve(CanonicalJoint::RightUpperLeg);
     m_rightKnee = resolve(CanonicalJoint::RightLowerLeg);
     m_rightFoot = resolve(CanonicalJoint::RightFoot);
-    // 後から表に足した骨。表に無いモデルは Initialize(mesh) の名前からの推測のまま。
+    // 次の骨は、対応表に別名が書かれているモデルだけ決め直す。書かれていないモデルは Initialize(mesh) の名前からの推測のまま
     const auto resolveIfListed = [&resolve, &profile](CanonicalJoint joint, std::string& bone) {
         if (profile.canonicalAliases[static_cast<size_t>(joint)].empty())
             return;
@@ -1596,7 +1719,7 @@ void CCharacterAnimator::Initialize(const CAnimationMesh& mesh, const CharacterM
     resolveIfListed(CanonicalJoint::LeftToe, m_leftToe);
     resolveIfListed(CanonicalJoint::RightToe, m_rightToe);
 
-    // クリップのかけ方。骨の名前が決まってから組み立て直す。
+    // クリップを適用する骨の一覧は、骨の名前が決まってから作り直す
     m_clipsDriveWholeBody = profile.clipsDriveWholeBody;
     m_extraLowerBodyBones = profile.extraLowerBodyBones;
     m_lowerBodyBonesCache.clear();
@@ -1605,10 +1728,9 @@ void CCharacterAnimator::Initialize(const CAnimationMesh& mesh, const CharacterM
     m_skeletonBones.clear();
     if (m_clipsDriveWholeBody && !m_pelvis.empty())
     {
-        // 骨の一覧(GetBoneNames)には、骨以外のノード(RootNode・Armature・メッシュのノード)も入っている。
-        // それらへクリップの姿勢を入れると、クリップに無いノードが単位行列になり、
-        // アーマチュアの倍率(FBXのセンチメートル→100倍)が消えて体が1/100へ縮んだ(実機で確認)。
-        // 腰(pelvis)の子孫だけを骨とみなす。
+        // 骨の一覧 (GetBoneNames) には、骨以外のノード (RootNode・Armature・メッシュのノード) も入っている
+        // それらへクリップの姿勢を入れると、クリップに無いノードが単位行列になり、アーマチュアの倍率 (FBX のセンチメートルからの100倍) が消えて体が1/100へ縮む
+        // そのため、腰 (pelvis) の子孫だけを骨とみなす
         const std::unordered_map<std::string, std::string> parents = mesh.GetDebugBoneParentNames();
         for (const std::string& bone : m_boneNames)
         {
@@ -1628,8 +1750,8 @@ void CCharacterAnimator::Initialize(const CAnimationMesh& mesh, const CharacterM
     }
     if (m_clipsDriveWholeBody)
     {
-        // 攻撃クリップも、脚と腰以外のすべての骨へかける(名前の部分一致で脚・指・剣を外す作りは
-        // Mixamo の命名に合わせたもので、ほかのリグでは脚の付け根や指を取りこぼすため)。
+        // 攻撃クリップも、脚と腰以外のすべての骨へ適用する
+        // 名前の部分一致で脚・指・剣を外す方法は Mixamo の命名に合わせたもので、ほかのリグでは脚の付け根や指を外し損ねるため
         m_importedAttackBones = UpperBodyBones();
         std::cout << "[Player] whole-body clips: upper=" << UpperBodyBones().size()
             << " lower=" << LowerBodyBones().size() << " (";
@@ -1639,11 +1761,11 @@ void CCharacterAnimator::Initialize(const CAnimationMesh& mesh, const CharacterM
     }
     if (!profile.useLegacyMotionFiles)
     {
-        // Sword and Shield Pack 用の姿勢ファイルは骨格が違うと壊れた姿勢になるので使わない。
+        // Sword and Shield Pack 用の姿勢ファイルは、骨格が違うモデルでは崩れた姿勢になるため使わない
         m_idlePose.clear();
         m_seatedPose.clear();
     }
-    // 骨の役割は名前から決めているので、別のリグに差し替えたときに確かめられるよう出しておく。
+    // 骨の役割は名前から決めているため、別のリグに差し替えたときに確かめられるよう、決まった骨の名前をログへ出力する
     std::cout << "[Player] bones pelvis=" << m_pelvis << " spine=" << m_spine << "/" << m_spine01 << "/" << m_spine02
         << " armR=" << m_rightArm << "/" << m_rightElbow << "/" << m_rightHand
         << " armL=" << m_leftArm << "/" << m_leftElbow << "/" << m_leftHand
@@ -1651,11 +1773,17 @@ void CCharacterAnimator::Initialize(const CAnimationMesh& mesh, const CharacterM
         << " legR=" << m_rightLeg << "/" << m_rightKnee << "/" << m_rightFoot << "/" << m_rightToe << std::endl;
 }
 
+//----------------------------------------------------------------------------
+//! 強攻撃の1段目を再生する
+//----------------------------------------------------------------------------
 void CCharacterAnimator::PlayHeavyAttackMotion()
 {
     PlayHeavyAttackMotion(1);
 }
 
+//----------------------------------------------------------------------------
+//! 強攻撃の指定した段を再生する
+//----------------------------------------------------------------------------
 void CCharacterAnimator::PlayHeavyAttackMotion(int comboStep)
 {
     const int profileIndex = std::clamp(comboStep, 1, 3) - 1;
@@ -1666,7 +1794,7 @@ void CCharacterAnimator::PlayHeavyAttackMotion(int comboStep)
             "External heavy 2 / simple grounded heavy slash",
             "External heavy 3 / simple grounded heavy slash",
         };
-        // クリップ本来の長さを保ち、段ごとの再生位置・速さで再生する(以前は1.10秒へ詰めていた)。
+        // クリップ本来の長さを保ち、段ごとの再生位置・速さで再生する
         PlayImportedComboStep(
             m_heavyAttackAnimations[profileIndex],
             names[profileIndex],
@@ -1674,6 +1802,7 @@ void CCharacterAnimator::PlayHeavyAttackMotion(int comboStep)
         return;
     }
 
+    // 外部のクリップが無い段は、.motion ファイルの攻撃モーションを1.10秒へ詰めて使う。ファイルが無い場合は手続きで組んだモーションを使う
     BeginAttackBlend();
     struct HeavyProfile
     {
@@ -1706,27 +1835,37 @@ void CCharacterAnimator::PlayHeavyAttackMotion(int comboStep)
     m_useCustomMotion = m_motionPlaying;
 }
 
+//----------------------------------------------------------------------------
+//! 攻撃が当たったときにモーションを止める時間を設定する
+//----------------------------------------------------------------------------
 void CCharacterAnimator::TriggerHitStop(float seconds)
 {
+    // 長いほうを残し、1回で止める時間は0.20秒までにする
     m_hitStopSeconds = std::max(m_hitStopSeconds, std::clamp(seconds, 0.0f, 0.20f));
 }
 
+//----------------------------------------------------------------------------
+//! 直前の姿勢から攻撃の姿勢へつなぐ準備をする
+//----------------------------------------------------------------------------
 void CCharacterAnimator::BeginAttackBlend()
 {
-    // 脚のつなぎの長さと腰の高さのずらし量は、クリップの最初の姿勢を見てから決める。
+    // 脚のつなぎの長さと腰の高さのずらし量は、クリップの最初の姿勢を見てから決める
     m_attackLegBlendPending = true;
     m_attackHipsOffsetPending = true;
     m_attackLowerBodyPending = true;
-    // 既定は「地面を離れない」。離れる技(ダッシュ攻撃)だけが、この後で立て直す。
+    // 既定は地面を離れない技。離れる技 (ダッシュ攻撃) だけ、この後で true にする
     m_attackLeavesGround = false;
     m_attackBlendFromPose = m_lastRenderedPose;
     m_attackBlendTime = 0.0f;
     m_locomotionBlendActive = false;
-    // PlayAttackMotion()の時点ではmeshを受け取れないため、実際の現在姿勢は
-    // 次のUpdateで取得する。これにより歩行中の上半身姿勢を正確にfrom側へ使える。
+    // PlayAttackMotion の時点では mesh を受け取れないため、実際の今の姿勢は次の Update で取得する
+    // 次の Update で取得すると、歩行中の上半身の姿勢を補間の開始側として正確に使える
     m_attackBlendPending = true;
 }
 
+//----------------------------------------------------------------------------
+//! 読み込んだクリップを攻撃の経路で再生する
+//----------------------------------------------------------------------------
 void CCharacterAnimator::PlayImportedAttackAnimation(
     aiAnimation* animation,
     const char* name,
@@ -1738,11 +1877,11 @@ void CCharacterAnimator::PlayImportedAttackAnimation(
     m_holdImportedLastPose = false;
     m_importedForceFullBody = false;
     m_importedAttackAnimation = animation;
-    // 技(コンボの段)として再生するときだけ、PlayImportedComboStepが設定し直す。
+    // 次の値は、技 (コンボの段) として再生するときだけ PlayImportedComboStep で設定し直される
     m_importedClipKeysPerSecond = 0.0f;
     m_attackOffHandClipAmount = 1.0f;
     m_attackSwordArmClipAmount = 1.0f;
-    // 踏み込みはクリップの先頭から数える。前の攻撃の残りは持ち越さない。
+    // 踏み込みはクリップの先頭から数える。前の攻撃の残りは持ち越さない
     m_rootMotionPreviousTime = 0.0f;
     m_pendingRootMotionRight = 0.0f;
     m_pendingRootMotionForward = 0.0f;
@@ -1753,6 +1892,7 @@ void CCharacterAnimator::PlayImportedAttackAnimation(
         maxRotationKeys = std::max(
             maxRotationKeys,
             animation->mChannels[channel]->mNumRotationKeys);
+    // 60Hz の1更新あたりに進むキー数。クリップ全体を duration 秒で再生する速さにする
     if (maxRotationKeys > 1 && duration > 0.0f)
     {
         m_importedAnimationFrameRate = static_cast<float>(maxRotationKeys - 1) /
@@ -1770,31 +1910,33 @@ void CCharacterAnimator::PlayImportedAttackAnimation(
     m_attackMotionFilename = name;
     m_motionLoop = false;
     m_motionPlaying = true;
-    // FBX攻撃経路でも、歩行姿勢から攻撃姿勢へ短くクロスフェードする。
+    // 読み込んだクリップでも、歩行の姿勢から攻撃の姿勢へ0.10秒でクロスフェードする
     m_attackBlendDuration = 0.10f;
-    // 読み込んだFBXは一致するMixamoボーンへ直接適用し、
-    // 旧来の手作業による.motion姿勢レイヤーは通さない。
+    // 読み込んだクリップは名前の一致する Mixamo の骨へ直接適用し、手作業で作る .motion の姿勢のレイヤーは通さない
     m_useCustomMotion = false;
     m_importedAttackPose = false;
 }
 
+//----------------------------------------------------------------------------
+//! 回避の前転を再生する
+//----------------------------------------------------------------------------
 void CCharacterAnimator::PlayDodgeMotion()
 {
-    // 回避は読み込み攻撃をキャンセルできる。
-    // 攻撃クリップを先に解除し、攻撃再生側の処理に回避モーションが隠されないようにする。
+    // 回避は読み込んだ攻撃クリップの再生を中断できる
+    // 攻撃クリップを先に解除し、攻撃の再生の処理で回避モーションが上書きされないようにする
     m_importedAttackAnimation = nullptr;
     m_importedAnimationFrame = 0;
     m_importedAnimationFrameAccumulator = 0.0f;
-    // 取り出されていない踏み込みを回避へ持ち越さない(回避の移動に上乗せされてしまう)。
+    // 取り出されていない踏み込みを回避へ持ち越さない。持ち越すと回避の移動に足される
     m_pendingRootMotionRight = 0.0f;
     m_pendingRootMotionForward = 0.0f;
     m_attackBlendPending = false;
     m_locomotionBlendActive = false;
     if (m_dodgeAnimation != nullptr)
     {
-        // 前転のクリップを全身へ再生する(力尽きるモーションと同じ経路)。
-        // クリップはその場で回る形なので、腰の水平移動は位置へ移さない(移動は player.cpp が持つ)。
-        // 跳び込む前転で体が地面から離れるので、接地の計算で体を引き下ろさない(m_attackLeavesGround)。
+        // 前転のクリップを、力尽きるモーションと同じ経路で全身へ再生する
+        // クリップはその場で回る形で、回避の移動はゲーム側で行うため、腰の水平移動は位置の移動にしない
+        // 跳び込む前転で体が地面から離れるため、接地の計算で体を地面の高さへ合わせない (m_attackLeavesGround)
         m_dodgeMotion = false;
         m_hitStopSeconds = 0.0f;
         PlayImportedAttackAnimation(
@@ -1805,7 +1947,7 @@ void CCharacterAnimator::PlayDodgeMotion()
         return;
     }
     BuildFallbackDodgeMotion();
-    // 次のUpdateで、回避を始めた瞬間の姿勢(腕の構え)を保存する。
+    // 回避を始めた瞬間の姿勢 (腕の構え) は、mesh を受け取れる次の Update で保存する
     m_dodgeBasePosePending = true;
     m_motionTime = 0.0f;
     m_motionLoop = false;
@@ -1813,6 +1955,9 @@ void CCharacterAnimator::PlayDodgeMotion()
     m_useCustomMotion = m_motionPlaying;
 }
 
+//----------------------------------------------------------------------------
+//! .motion ファイルの攻撃モーションを読み込む。読み込めない場合は手続きで組んだ攻撃モーションにする
+//----------------------------------------------------------------------------
 bool CCharacterAnimator::LoadMotionFile(const std::string& filename)
 {
     m_motionFilename = filename;

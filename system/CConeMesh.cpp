@@ -1,16 +1,13 @@
+//----------------------------------------------------------------------------
+//! @file   CConeMesh.cpp
+//! @brief  円錐のメッシュの頂点とインデックスの生成
+//----------------------------------------------------------------------------
 #include    <iostream>
 #include    "CConeMesh.h"
 
-/**
- * @brief 円錐メッシュを初期化する
- *
- * 指定された分割数、半径、高さ、頂点カラーに基づいて、円錐の頂点・インデックスを生成します。
- * @param divx 横方向の分割数
- * @param radius 円錐底面の半径
- * @param height 円錐の高さ
- * @param color 頂点の色
- * @param bottomup true: 底面→頂点の順で頂点生成、false: 頂点→底面の順で頂点生成
- */
+//----------------------------------------------------------------------------
+//! 形状の値を保存し、bottomup の指定に従って頂点とインデックスを作り直す
+//----------------------------------------------------------------------------
 void CConeMesh::Init(
     int     divx,
     float   radius,
@@ -18,18 +15,14 @@ void CConeMesh::Init(
     Color color,
     bool bottomup)
 {
-    // サイズセット（幅と高さ）（XY平面）
     m_height = height;
-    m_width = 2.0f * PI * radius;       // 直径×円周率
+    m_width = 2.0f * PI * radius;       // 底面の円周の長さ
     m_radius = radius;
 
-    // 分割数
     m_division_x = divx;
 
-    // 頂点カラー
     m_color = color;
 
-    // 頂点デタ生成
     if (bottomup) {
         CreateVertex();
     }
@@ -38,17 +31,15 @@ void CConeMesh::Init(
     }
 }
 
-/**
- * @brief 頂点を「底面→頂点」の順で生成する
- *
- * 円錐の頂点配列を底面から山頂に向かって構成し、インデックスも追加します。
- * 底面周辺の三角形および底面自体のポリゴンも含めて構築します。
- */
+//----------------------------------------------------------------------------
+//! 底面の中心を原点、先端を +Y 側の高さ m_height に置いた上向きの円錐を生成する
+//----------------------------------------------------------------------------
 void CConeMesh::CreateVertex()
 {
     m_vertices.clear();
     m_indices.clear();
 
+    // 三角形を作れない分割数と、大きさのない形状にならないよう、最小の値に直す
     if (m_division_x < 3) {
         m_division_x = 3;
     }
@@ -73,6 +64,7 @@ void CConeMesh::CreateVertex()
             m_vertices.emplace_back(v);
         };
 
+    // 母線に垂直な側面の法線。側面の傾きから、水平成分 1 に対して上向きの成分は 半径 / 高さ になる
     auto MakeSideNormal = [&](float azimuth)
         {
             float c = cosf(azimuth);
@@ -88,9 +80,9 @@ void CConeMesh::CreateVertex()
             return n;
         };
 
-    // ------------------------------------------------------------
-    // 側面
-    // ------------------------------------------------------------
+    //--------------------------------------------------------------
+    // 先端の法線を三角形ごとに変えるため、側面は分割ごとに頂点を独立させる
+    //--------------------------------------------------------------
     for (unsigned int i = 0; i < m_division_x; i++) {
         float azimuth0 = (2.0f * PI * static_cast<float>(i)) / static_cast<float>(m_division_x);
         float azimuth1 = (2.0f * PI * static_cast<float>(i + 1)) / static_cast<float>(m_division_x);
@@ -112,7 +104,7 @@ void CConeMesh::CreateVertex()
         Vector3 n0 = MakeSideNormal(azimuth0);
         Vector3 n1 = MakeSideNormal(azimuth1);
 
-        // 頂点の法線は、その面の中間方向にしておく
+        // 先端は全ての母線が集まる点で法線が1つに決まらないため、この三角形の両端の母線の法線の中間にする
         Vector3 topNormal = n0 + n1;
         topNormal.Normalize();
 
@@ -127,9 +119,9 @@ void CConeMesh::CreateVertex()
         m_indices.emplace_back(start + 2);
     }
 
-    // ------------------------------------------------------------
-    // 底面
-    // ------------------------------------------------------------
+    //--------------------------------------------------------------
+    // 底面は平面のため、中心と外周の頂点を共有して扇状に三角形を並べる
+    //--------------------------------------------------------------
     unsigned int bottomCenterIndex = static_cast<unsigned int>(m_vertices.size());
 
     AddVertex(
@@ -139,6 +131,7 @@ void CConeMesh::CreateVertex()
 
     unsigned int bottomRingStart = static_cast<unsigned int>(m_vertices.size());
 
+    // 外周の最後に最初と同じ位置の頂点をもう1つ置き、最後の三角形も添字 i + 1 で閉じられるようにする
     for (unsigned int i = 0; i <= m_division_x; i++) {
         float azimuth = (2.0f * PI * static_cast<float>(i)) / static_cast<float>(m_division_x);
 
@@ -160,19 +153,16 @@ void CConeMesh::CreateVertex()
         m_indices.emplace_back(bottomRingStart + i + 1);
     }
 }
-/**
- * @brief 頂点を「頂点→底面」の順で生成する
- *
- * 円錐の頂点配列を山頂から底面に向かって構成し、インデックスも追加します。
- * 底面周辺の三角形および底面自体のポリゴンも含めて構築します。
- */
+
+//----------------------------------------------------------------------------
+//! 先端を原点、底面を +Y 側の高さ m_height に置いた下向きの円錐を生成する
+//----------------------------------------------------------------------------
 void CConeMesh::CreateVertexTopDown()
 {
-    // 頂点・インデックスデータクリア
     m_vertices.clear();
     m_indices.clear();
 
-    // 安全対策
+    // 三角形を作れない分割数と、大きさのない形状にならないよう、最小の値に直す
     if (m_division_x < 3) {
         m_division_x = 3;
     }
@@ -202,11 +192,7 @@ void CConeMesh::CreateVertexTopDown()
             float c = cosf(azimuth);
             float s = sinf(azimuth);
 
-            // ----------------------------------------------------
-            // TopDown版
-            // 頂点が Y=0、底面が Y=m_height にあるので、
-            // 側面法線のY成分はマイナス方向になる。
-            // ----------------------------------------------------
+            // 先端が Y=0、底面が Y=m_height にあるため、側面の法線の Y 成分は負になる
             Vector3 n(
                 c,
                 -(m_radius / m_height),
@@ -217,9 +203,9 @@ void CConeMesh::CreateVertexTopDown()
             return n;
         };
 
-    // ------------------------------------------------------------
-    // 1. 側面用の頂点・インデックスを作成
-    // ------------------------------------------------------------
+    //--------------------------------------------------------------
+    // 先端の法線を三角形ごとに変えるため、側面は分割ごとに頂点を独立させる
+    //--------------------------------------------------------------
     for (unsigned int i = 0; i < static_cast<unsigned int>(m_division_x); i++)
     {
         float azimuth0 =
@@ -251,43 +237,38 @@ void CConeMesh::CreateVertexTopDown()
         Vector3 n0 = MakeSideNormal(azimuth0);
         Vector3 n1 = MakeSideNormal(azimuth1);
 
-        // 頂点部分の法線は、その三角形の中間方向にする
+        // 先端は全ての母線が集まる点で法線が1つに決まらないため、この三角形の両端の母線の法線の中間にする
         Vector3 topNormal = n0 + n1;
         topNormal.Normalize();
 
         unsigned int start =
             static_cast<unsigned int>(m_vertices.size());
 
-        // 側面用頂点
         AddVertex(topPos, topNormal);
         AddVertex(p0, n0);
         AddVertex(p1, n1);
 
-        // 側面三角形
-        m_indices.emplace_back(start + 0);  // 頂点
-        m_indices.emplace_back(start + 1);  // 現在の底面頂点
-        m_indices.emplace_back(start + 2);  // 次の底面頂点
+        m_indices.emplace_back(start + 0);  // 先端
+        m_indices.emplace_back(start + 1);  // 底面の外周のうち、この分割の始まりの点
+        m_indices.emplace_back(start + 2);  // 底面の外周のうち、次の分割の始まりの点
     }
 
-    // ------------------------------------------------------------
-    // 2. 底面用の頂点・インデックスを作成
-    // ------------------------------------------------------------
-
-    // 底面中心
+    //--------------------------------------------------------------
+    // 底面は平面のため、中心と外周の頂点を共有して扇状に三角形を並べる
+    //--------------------------------------------------------------
     unsigned int bottomCenterIndex =
         static_cast<unsigned int>(m_vertices.size());
 
-    // TopDown版では底面が Y=m_height 側にあるため、
-    // 外向き法線は +Y
+    // 底面が Y=m_height 側にあるため、外向きの法線は +Y
     AddVertex(
         Vector3(0.0f, m_height, 0.0f),
         Vector3(0.0f, 1.0f, 0.0f)
     );
 
-    // 底面外周
     unsigned int bottomRingStart =
         static_cast<unsigned int>(m_vertices.size());
 
+    // 外周の最後に最初と同じ位置の頂点をもう1つ置き、最後の三角形も添字 i + 1 で閉じられるようにする
     for (unsigned int i = 0; i <= static_cast<unsigned int>(m_division_x); i++)
     {
         float azimuth =
@@ -300,14 +281,14 @@ void CConeMesh::CreateVertexTopDown()
             m_radius * sinf(azimuth)
         );
 
-        // 底面用頂点なので、法線はすべて +Y
+        // 底面は平面のため、外周の頂点の法線も全て外向きの +Y
         AddVertex(
             p,
             Vector3(0.0f, 1.0f, 0.0f)
         );
     }
 
-    // 底面三角形
+    // 底面の外向きが CreateVertex と逆になるため、表の面が外を向くよう添字の並びを CreateVertex と逆にする
     for (unsigned int i = 0; i < static_cast<unsigned int>(m_division_x); i++)
     {
         m_indices.emplace_back(bottomCenterIndex);

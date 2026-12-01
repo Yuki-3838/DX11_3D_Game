@@ -1,13 +1,16 @@
-PROJECT_NAME           = "DX11_3D_Game"
-PROJECT_BRIEF          = "DX11/C++ one-on-one action prototype"
+PROJECT_NAME           = "DragonHunt"
+PROJECT_BRIEF          = "DirectX11 / C++20 の1対1の3Dハンティングアクション"
 OUTPUT_DIRECTORY       = docs/generated
-INPUT                  = DX11_3D_Game docs
+OUTPUT_LANGUAGE        = Japanese
+INPUT                  = README.md Application.h Application.cpp game.h game.cpp main.h fpscontrol.h DX11_3D_Game gameobject scene system shader docs/技術解説.md docs/スキニング技術解説.md
 RECURSIVE              = YES
-FILE_PATTERNS          = *.h *.cpp *.md
-EXTENSION_MAPPING      = md=md
-USE_MDFILE_AS_MAINPAGE = docs/設計概要.md
+FILE_PATTERNS          = *.h *.cpp *.hlsl *.hlsli *.md
+EXTENSION_MAPPING      = md=md hlsl=C++ hlsli=C++
+EXCLUDE                = system/imgui system/stb_image.h system/stb_perlin.h DX11_3D_Game/x64 DX11_3D_Game/Debug DX11_3D_Game/DX11_3D_Game
+USE_MDFILE_AS_MAINPAGE = README.md
 EXTRACT_ALL            = YES
 EXTRACT_PRIVATE        = YES
+EXTRACT_STATIC         = YES
 SOURCE_BROWSER         = YES
 INLINE_SOURCES         = NO
 REFERENCED_BY_RELATION = YES

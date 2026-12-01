@@ -1,57 +1,63 @@
+//----------------------------------------------------------------------------
+//! @file  camera.cpp
+//! @brief カメラのビュー行列と透視投影行列の作成
+//! @detail DirectXTK の SimpleMath にある CreateLookAt と CreatePerspectiveFieldOfView は右手系です。
+//!         右手系の行列では三角形の頂点の並びが反時計回りになり、背面として除かれて描画されないため、左手系の DirectXMath の関数を使います。
+//----------------------------------------------------------------------------
 #include "renderer.h"
 #include "camera.h"
 #include "../application.h"
 
+//----------------------------------------------------------------------------
+//! 初期化の処理はなく、空の実装
+//----------------------------------------------------------------------------
 void Camera::Init()
 {
 }
 
+//----------------------------------------------------------------------------
+//! 解放するリソースを持たないため、空の実装
+//----------------------------------------------------------------------------
 void Camera::Dispose()
 {
 
 }
 
-
+//----------------------------------------------------------------------------
+//! 毎フレーム更新する状態を持たないため、空の実装
+//----------------------------------------------------------------------------
 void Camera::Update()
 {
 
 }
 
+//----------------------------------------------------------------------------
+//! ビュー行列と透視投影行列を作り直して Renderer へ設定する
+//----------------------------------------------------------------------------
 void Camera::Draw()
 {
-    // ビュー変換後列作成
-    m_viewmtx = 
+    m_viewmtx =
         DirectX::XMMatrixLookAtLH(
-            m_position, 
-            m_lookat, 
-            m_up);              // 左手系にした　20230511 by suzuki.tomoki
-
-    // DIRECTXTKのメソッドは右手系　20230511 by suzuki.tomoki
-    // 右手系にすると３角形頂点が反時計回りになるので描画されなくなるので注意
-    // このコードは確認テストのために残す
-    //  m_ViewMatrix = m_ViewMatrix.CreateLookAt(m_Position, m_Target, up);                 
+            m_position,
+            m_lookat,
+            m_up);
 
     Renderer::SetViewMatrix(&m_viewmtx);
 
-    //プロジェクション行列の生成
-    constexpr float fieldOfView = DirectX::XMConvertToRadians(45.0f);    // 視野角
-    
-    float aspectRatio = static_cast<float>(Application::GetWidth()) / static_cast<float>(Application::GetHeight()); // アスペクト比   
-    float nearPlane = 1.0f;       // ニアクリップ
-    float farPlane = 10000.0f;      // ファークリップ
+    // 垂直方向の視野角
+    constexpr float fieldOfView = DirectX::XMConvertToRadians(45.0f);
 
-    //プロジェクション行列の生成
+    // ウィンドウの縦横比が変わっても描画結果が伸び縮みしないように、Draw のたびに縦横比を求め直す
+    float aspectRatio = static_cast<float>(Application::GetWidth()) / static_cast<float>(Application::GetHeight());
+    float nearPlane = 1.0f;         // ニアクリップ面までの距離（ワールドの単位）
+    float farPlane = 10000.0f;      // ファークリップ面までの距離（ワールドの単位）
+
     m_projmtx =
         DirectX::XMMatrixPerspectiveFovLH(
-            fieldOfView, 
-            aspectRatio, 
-            nearPlane, 
-            farPlane);  // 左手系にした　20230511 by suzuki.tomoki
-
-    // DIRECTXTKのメソッドは右手系　20230511 by suzuki.tomoki
-    // 右手系にすると３角形頂点が反時計回りになるので描画されなくなるので注意
-    // このコードは確認テストのために残す
-//  projectionMatrix = DirectX::SimpleMath::Matrix::CreatePerspectiveFieldOfView(fieldOfView, aspectRatio, nearPlane, farPlane);
+            fieldOfView,
+            aspectRatio,
+            nearPlane,
+            farPlane);
 
     Renderer::SetProjectionMatrix(&m_projmtx);
 }

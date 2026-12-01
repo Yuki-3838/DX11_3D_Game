@@ -1,11 +1,19 @@
+//----------------------------------------------------------------------------
+//! @file   game.cpp
+//! @brief  ゲーム全体の初期化・1フレームの進行・終了処理と、起動時の設定の読み込み
+//! @detail 起動時の設定は、コマンドライン引数、dev_settings.ini、既定値の順に参照します。
+//!         引数も dev_settings.ini も無い場合は、ゲームループあり・デバッグ表示なし・フレームの上限 120 で動きます。
+//----------------------------------------------------------------------------
 #include    <cstdint>
 #include    <algorithm>
 #include    <string>
 #include    <fstream>
 #include    <cwchar>
+
 #include    <windows.h>
 #include    <shellapi.h>
 #pragma comment(lib, "shell32.lib")
+
 #include    "system/renderer.h"
 #include    "system/DebugUI.h"
 #include    "system/CDirectInput.h"
@@ -20,8 +28,13 @@
 
 namespace
 {
-// dev_settings.ini(未コミット・ローカル専用)から1つの設定を読む。無ければ空文字。
-// ファイルが無ければ提出用と同じ挙動になるので、提出前に消す必要はない。
+
+//----------------------------------------------------------------------------
+//! dev_settings.ini から、指定したキーの設定値を1つ読み出す
+//! @param  [in] key 設定のキー名。ファイルの各行は「キー=値」の形式
+//! @return 値の文字列。末尾の改行・空白・タブは除く。ファイルかキーが無い場合は空文字列
+//! @detail dev_settings.ini が無い場合は空文字列が返り、呼び出し側で各設定の既定値が使われます。
+//----------------------------------------------------------------------------
 std::string LoadSetting(const std::string& key)
 {
     std::ifstream input("dev_settings.ini");
@@ -43,9 +56,14 @@ std::string LoadSetting(const std::string& key)
     return {};
 }
 
-// コマンドライン引数に指定の文字列があるか。
-// VSではツールバーのコマンドライン引数欄(またはプロジェクトのプロパティ→デバッグ→コマンド引数)で渡す。
-// __argv はこの環境では null のまま(読むとアクセス違反)なので、Windowsから直接受け取る。
+//----------------------------------------------------------------------------
+//! コマンドライン引数に、指定した文字列と完全に一致する引数があるかを調べる
+//! @param  [in] name 探す引数の文字列（--loop など）
+//! @retval true      見つかった
+//! @retval false     見つからない、または引数の取得に失敗した
+//! @detail __argv はこの環境では null のままで、読むとアクセス違反になるため、
+//!         GetCommandLineW で取得したコマンドラインを分解して調べます。
+//----------------------------------------------------------------------------
 bool HasArg(const wchar_t* name)
 {
     int argc = 0;
@@ -61,8 +79,10 @@ bool HasArg(const wchar_t* name)
     return found;
 }
 
-// いまの進行の形をウィンドウのタイトルに出す。
-// 画面へ文字を描く仕組みを増やさずに、どちらで動いているか一目で分かるようにする。
+//----------------------------------------------------------------------------
+//! 進行の形（ゲームループか本編だけか）をウィンドウのタイトルに表示する
+//! @detail 画面へ文字を描く仕組みを増やさずに、どちらの進行で動いているかを確認できるようにするためです。
+//----------------------------------------------------------------------------
 void UpdateWindowTitle()
 {
     SetWindowText(
@@ -72,14 +92,15 @@ void UpdateWindowTitle()
             : TEXT("就職作品 ［本編だけ］ F5でゲームループへ"));
 }
 
-// 「進行の形」と「デバッグ表示」は別々に決める。
-// どちらも 引数 → dev_settings.ini → 既定(提出用) の順に見る。
-// 引数も設定ファイルも無ければ提出用と同じ挙動(ゲームループ・デバッグ非表示)。
-
-// タイトルとリザルトを使うか(ゲームループ)。
-//   --loop / gameloop=1 : タイトル → ゲーム → リザルト → タイトル
-//   --game / gameloop=0 : ゲーム本編だけ。決着がついたら同じ戦いをやり直す。
-//   --timeline          : ゲーム本編だけで始め、攻撃のタイムラインエディターを開いておく。
+//----------------------------------------------------------------------------
+//! タイトルとリザルトを含むゲームループで進めるかを、起動時の設定から決める
+//! @retval true  タイトル → ゲーム → リザルト → タイトル の順に進める
+//! @retval false ゲーム本編だけで進め、決着がついたら同じ戦いをやり直す
+//! @detail 引数 --game と --timeline は false、--loop は true になります。
+//!         --timeline は攻撃のタイムラインエディターを開いた状態で始める起動で、本編だけで進めます。
+//!         引数が無い場合は dev_settings.ini の gameloop を参照し、0 のときだけ false になります。
+//!         引数も設定も無い場合は true です。デバッグ表示の有無とは別に決めます。
+//----------------------------------------------------------------------------
 bool ResolveUseGameLoop()
 {
     if (HasArg(L"--game") || HasArg(L"--timeline"))
@@ -89,9 +110,14 @@ bool ResolveUseGameLoop()
     return LoadSetting("gameloop") != "0";
 }
 
-// 起動時からデバッグ表示を出すか。
-//   --debug   / devmode=1 : 出す
-//   --nodebug / devmode=0 : 出さない
+//----------------------------------------------------------------------------
+//! 起動時からデバッグ表示を出すかを、起動時の設定から決める
+//! @retval true  起動時からデバッグ表示を出す
+//! @retval false 起動時はデバッグ表示を出さない
+//! @detail 引数 --nodebug は false、--debug は true になります。
+//!         引数が無い場合は dev_settings.ini の devmode を参照し、1 のときだけ true になります。
+//!         引数も設定も無い場合は false です。進行の形とは別に決めます。
+//----------------------------------------------------------------------------
 bool ResolveDebugVisible()
 {
     if (HasArg(L"--nodebug"))
@@ -101,7 +127,10 @@ bool ResolveDebugVisible()
     return LoadSetting("devmode") == "1";
 }
 
-// フレームの上限(既定120)。
+//----------------------------------------------------------------------------
+//! フレームの上限（1秒あたりのフレーム数）を dev_settings.ini の fps_limit から決める
+//! @return フレームの上限。0 は上限なし。設定が無い場合と数値として読めない場合は 120、負の値は 0
+//----------------------------------------------------------------------------
 uint64_t ResolveFpsLimit()
 {
     const std::string value = LoadSetting("fps_limit");
@@ -116,24 +145,26 @@ uint64_t ResolveFpsLimit()
         return 120;
     }
 }
-}
+}    // namespace
 
+//----------------------------------------------------------------------------
+//! レンダラー・入力・デバッグ表示・サウンド・シーンを初期化し、最初のシーンを開始する
+//----------------------------------------------------------------------------
 void gameinit()
 {
-    // レンダラの初期化
     LogStartup("gameinit start");
     Renderer::Init();
     LogStartup("Renderer::Init done");
 
-    // DirectInputの初期化
     CDirectInput::GetInstance().Init(Application::GetHInstance(), 
         Application::GetWindow(),
         Application::GetWidth(),
         Application::GetHeight());
 
-    // デバッグUIの初期化
     DebugUI::Init(Renderer::GetDevice(), Renderer::GetDeviceContext());
-    // 処理時間の計測。perf_log=ファイル名 で1秒ごとのまとめとカクついたフレームの内訳を書く。
+    // 処理時間の計測。dev_settings.ini の perf_log にファイル名がある場合だけ、1秒ごとのまとめと、
+    // perf_hitch_ms（既定 25 ミリ秒）以上かかったフレームの内訳をそのファイルへ書き出す。
+    // perf_exit_seconds が 0 より大きい場合は、その秒数が経過した時点で終了する
     {
         const std::string hitch = LoadSetting("perf_hitch_ms");
         const std::string exitSeconds = LoadSetting("perf_exit_seconds");
@@ -144,19 +175,14 @@ void gameinit()
     SoundManager::Init();
     LogStartup("DebugUI/Sound init done");
 
-    // シーンマネージャの初期化
     SceneManager::Init();
 
-    //　シーン選択
-    // 通常の起動はタイトルシーンから開始する。
-    // F1はデバッグ用にゲームシーンへ直接移るショートカットとして残す。
     GameFlow::useGameLoop = ResolveUseGameLoop();
     GameFlow::openAttackTimelineOnStart = HasArg(L"--timeline");
     GameFlow::autoStart = LoadSetting("auto_start") == "1";
-    // 最初のシーンの init がこの値を見るので、シーンを作るより先に決めておく。
+    // 最初のシーンの初期化でデバッグ表示の既定値が参照されるため、シーンを作るより先に決める
     const bool debugVisible = ResolveDebugVisible();
     DebugUI::SetGameplayDefaultVisible(debugVisible);
-    // ゲームループを使うならタイトルから。本編だけなら直接ゲームへ。
     SceneManager::SetCurrentScene(GameFlow::useGameLoop ? "TitleScene" : "GameScene");
     LogStartup("first scene init done");
     UpdateWindowTitle();
@@ -167,17 +193,20 @@ void gameinit()
 
 }
 
+//----------------------------------------------------------------------------
+//! 入力を読み、シーンを1フレーム進める
+//----------------------------------------------------------------------------
 void gameupdate(uint64_t deltatime)
 {
     auto& input = CInputManager::GetInstance();
     input.Update();
-    // キーボード・マウスとゲームパッドを「行動」(攻撃・回避など)へまとめる。CInputManagerの後に呼ぶ。
+    // キーボード・マウスとゲームパッドの入力を、攻撃・回避などの行動へまとめる。
+    // CInputManager で更新した入力の状態を読むため、input.Update の後に呼ぶ
     GameInput::Get().Update();
     SoundManager::Update();
 
-    // F1：ゲームシーン、F4：デバッグ表示切り替え
-    // F5：ゲームループ(タイトル→ゲーム→リザルト)と本編だけの切り替え
-    //     デバッグ表示とは独立している(デバッグ表示は F4)
+    // 開発中の確認用のキー操作。F1 はゲームシーンへ直接移り、F4 はデバッグ表示を切り替え、
+    // F5 は進行の形（ゲームループか本編だけか）を切り替える。F5 と F4 は互いに独立している
     if (input.IsKeyTriggered(DIK_F1))
     {
         SceneManager::SetCurrentScene("GameScene");
@@ -188,9 +217,8 @@ void gameupdate(uint64_t deltatime)
     }
     else if (input.IsKeyTriggered(DIK_F5))
     {
-        // 進行の形だけを切り替える(デバッグ表示はそのまま)。
-        // 引数や設定ファイルを渡せないPC(お披露目先など)でも、その場で切り替えられるようにする。
-        // 決着がついた瞬間にこの値を見るので、戦闘中に押しても次の決着から効く。
+        // 起動引数や dev_settings.ini を渡せない環境でも、実行中に進行の形を切り替えられるようにする。
+        // 決着がついた時点でこの値が参照されるため、戦闘中に押した場合は次の決着から反映される
         GameFlow::useGameLoop = !GameFlow::useGameLoop;
         UpdateWindowTitle();
     }
@@ -202,28 +230,30 @@ void gameupdate(uint64_t deltatime)
     {
         SceneManager::SetCurrentScene(requestedScene);
     }
-    // 本編だけのとき、決着後に同じ戦いをやり直す。
-    // シーンを作り直すので、体力も位置もAIの状態も初期化される。
+    // 本編だけで進める場合の、決着後のやり直し。
+    // シーンを作り直すことで、体力・位置・AI の状態をまとめて初期状態へ戻す
     else if (GameFlow::ConsumeRestart())
     {
         SceneManager::SetCurrentScene(SceneManager::GetCurrentSceneName(), true);
     }
 }
 
+//----------------------------------------------------------------------------
+//! シーンとデバッグ表示を描画して画面へ表示する
+//----------------------------------------------------------------------------
 void gamedraw(uint64_t deltatime) 
 {
-    // レンダリング前処理
     Renderer::Begin();
     {
         PROFILE_CPU("ImGui開始");
         DebugUI::BeginFrame();
     }
 
-    // シーンマネージャの描画
     {
         PROFILE_SCOPE("描画");
         SceneManager::Draw(deltatime);
     }
+    // 起動時間の記録で、最初のフレームを描き終えた時点を1度だけ記録する
     static bool firstFrameLogged = false;
     if (!firstFrameLogged)
     {
@@ -231,13 +261,11 @@ void gamedraw(uint64_t deltatime)
         LogStartup("first frame drawn");
     }
 
-    // デバッグUIの描画
     {
         PROFILE_SCOPE("ImGui描画");
         DebugUI::Render();
     }
 
-    // レンダリング後処理
     FrameProfiler::Get().EndGpuFrame();
     {
         PROFILE_CPU("Present待ち");
@@ -246,45 +274,46 @@ void gamedraw(uint64_t deltatime)
     }
 }
 
+//----------------------------------------------------------------------------
+//! gameinit で初期化したものを解放する
+//----------------------------------------------------------------------------
 void gamedispose() 
 {
-    // デバッグUIの終了処理
     DebugUI::DisposeUI();
 
-    // シーンマネージャの終了処理
     SceneManager::Dispose();
     SoundManager::Shutdown();
 
-    // レンダラの終了処理
     FrameProfiler::Get().Shutdown();
     Renderer::Dispose();
 
 }
 
+//----------------------------------------------------------------------------
+//! 1フレームの更新と描画を行い、フレームの上限に合わせて待つ
+//----------------------------------------------------------------------------
 void gameloop()
 {
-    uint64_t delta_time = 0;
+    uint64_t delta_time = 0;    // 前のフレームの開始からの経過時間（マイクロ秒）
 
-    // フレームの上限。以前は65(垂直同期で60に揃っていた)。
-    // dev_settings.ini の fps_limit で変えられる(0で上限なし)。垂直同期を使う(vsync=1)なら画面の更新に揃う。
+    // フレームの上限に合わせて待つための計時。上限は dev_settings.ini の fps_limit で決まり、0 は上限なし。
+    // 垂直同期を使う設定（vsync=1）の場合は、画面の更新の周期にも揃う
     static FPS fpsrate(ResolveFpsLimit());
 
-    // 表示待ちの絵が溜まらないよう、次の絵を描いてよくなるまで待つ(フリップ方式のとき)。
-    // 入力を読むのはこの後なので、操作してから画面に出るまでが短くなる。
+    // 表示待ちのフレームがたまらないよう、次のフレームを描画できるまで待つ（フリップ方式の場合）。
+    // 入力はこの待ちの後に読むため、操作してから画面に表示されるまでの時間が短くなる
     Renderer::WaitForNextFrame();
 
-    // 前回実行されてからの経過時間を計算する
     delta_time = fpsrate.BeginFrame();
     FrameProfiler::Get().BeginFrame();
 
-    // 更新処理、描画処理を呼び出す
     {
         PROFILE_CPU("更新");
         gameupdate(delta_time);
     }
     gamedraw(delta_time);
 
-    // 規定時間までWAIT
+    // 処理が早く終わった場合は、フレームの上限に合わせて残りの時間を待つ
     {
         PROFILE_CPU("FPS上限の待ち");
         fpsrate.EndFrame();

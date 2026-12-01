@@ -1,3 +1,9 @@
+//----------------------------------------------------------------------------
+//! @file  OneVsOneCombat.cpp
+//! @brief プレイヤーと敵の1対1の戦闘の、攻撃の段階の進行と当たり判定の実装
+//! @detail 剣の判定は、粗い判定(AABB の重なり)で外れた場合に細かい判定を省きます。
+//!         細かい判定は、部位の形があればカプセル同士、なければ OBB 同士の分離軸判定で行います。
+//----------------------------------------------------------------------------
 #include "OneVsOneCombat.h"
 
 #include <algorithm>
@@ -11,6 +17,12 @@ namespace
     using GM31::GE::Collision::BoundingBoxAABB;
     using GM31::GE::Collision::BoundingBoxOBB;
 
+    //----------------------------------------------------------------------------
+    //! 2点の水平面(XZ)上の距離を求める
+    //! @param  [in] left  1つ目の位置
+    //! @param  [in] right 2つ目の位置
+    //! @return 高さの差を無視した距離
+    //----------------------------------------------------------------------------
     float DistanceXZ(const Vector3& left, const Vector3& right)
     {
         Vector3 delta = right - left;
@@ -18,6 +30,14 @@ namespace
         return delta.Length();
     }
 
+    //----------------------------------------------------------------------------
+    //! 剣の柄、剣先、前の剣先の3点を包む AABB を作る
+    //! @param  [in] swordBase        剣の柄の位置
+    //! @param  [in] swordTip         剣先の位置
+    //! @param  [in] previousSwordTip 前の更新での剣先の位置
+    //! @param  [in] padding          3点を包む箱の各面へ足す余白
+    //! @return 粗い判定に使う箱
+    //----------------------------------------------------------------------------
     BoundingBoxAABB MakePointCloudAabb(
         const Vector3& swordBase,
         const Vector3& swordTip,
@@ -32,11 +52,19 @@ namespace
         return result;
     }
 
+    //----------------------------------------------------------------------------
+    //! 線分に太さを持たせた OBB を作る
+    //! @param  [in] start     線分の始点
+    //! @param  [in] end       線分の終点
+    //! @param  [in] thickness 線分に直交する2軸の辺の長さ
+    //! @return 線分の方向を Y 軸に持つ OBB
+    //----------------------------------------------------------------------------
     BoundingBoxOBB MakeSegmentObb(
         const Vector3& start,
         const Vector3& end,
         float thickness)
     {
+        // 長さがほぼ 0 の線分は方向を決められないため、上向きの最小の長さとして扱う
         Vector3 axisY = end - start;
         float length = axisY.Length();
         if (length <= 0.0001f)
@@ -49,6 +77,7 @@ namespace
             axisY /= length;
         }
 
+        // 線分が上向きに近いと上方向との外積が 0 に近づくため、その場合は X 軸を補助の方向に使う
         const Vector3 helper = std::abs(axisY.y) < 0.95f
             ? Vector3(0.0f, 1.0f, 0.0f)
             : Vector3(1.0f, 0.0f, 0.0f);
@@ -64,14 +93,20 @@ namespace
         result.axisY = axisY;
         result.axisZ = axisZ;
         result.lengthx = thickness;
-        // 長さは柄から剣先までの実際の距離にする。
-        // ここへ厚みを足すとOBBが両端からはみ出し、方向が正しくても
-        // デバッグ表示と見た目の剣が一致しなくなる。
+        // 長さは柄から剣先までの実際の距離にする。厚みを足すと OBB が両端からはみ出し、
+        // 方向が正しくてもデバッグ表示と見た目の剣が一致しなくなる
         result.lengthy = std::max(length, 0.001f);
         result.lengthz = thickness;
         return result;
     }
 
+    //----------------------------------------------------------------------------
+    //! 2つの AABB が重なっているか判定する
+    //! @param  [in] a 1つ目の箱
+    //! @param  [in] b 2つ目の箱
+    //! @retval true  重なっている(面が接している場合を含む)
+    //! @retval false 離れている
+    //----------------------------------------------------------------------------
     bool OverlapsAabb(const BoundingBoxAABB& a, const BoundingBoxAABB& b)
     {
         return a.min.x <= b.max.x && a.max.x >= b.min.x &&
@@ -79,11 +114,20 @@ namespace
             a.min.z <= b.max.z && a.max.z >= b.min.z;
     }
 
+    //----------------------------------------------------------------------------
+    //! 2つの OBB が、指定した軸へ投影したときに離れているか判定する
+    //! @param  [in] a    1つ目の箱
+    //! @param  [in] b    2つ目の箱
+    //! @param  [in] axis 投影する軸。正規化していなくてよい
+    //! @retval true  この軸で離れている(分離軸である)
+    //! @retval false この軸では重なっているか、軸の長さがほぼ 0 で判定できない
+    //----------------------------------------------------------------------------
     bool SeparatedOnAxis(
         const BoundingBoxOBB& a,
         const BoundingBoxOBB& b,
         Vector3 axis)
     {
+        // 平行な辺同士の外積は長さがほぼ 0 になり、分離の判定に使えないため、重なっている扱いにする
         const float lengthSquared = axis.LengthSquared();
         if (lengthSquared <= 0.000001f)
             return false;
@@ -103,10 +147,19 @@ namespace
             radiusA += halfA[i] * std::abs(axesA[i].Dot(axis));
             radiusB += halfB[i] * std::abs(axesB[i].Dot(axis));
         }
+        // 誤差で接している面を離れていると判定しないよう、わずかな余裕を足して比べる
         const float centerDistance = std::abs((b.worldcenter - a.worldcenter).Dot(axis));
         return centerDistance > radiusA + radiusB + 0.0001f;
     }
 
+    //----------------------------------------------------------------------------
+    //! 2つの OBB が重なっているか、分離軸判定で判定する
+    //! @param  [in] a 1つ目の箱
+    //! @param  [in] b 2つ目の箱
+    //! @retval true  重なっている
+    //! @retval false 離れている
+    //! @detail 各箱の3軸と、軸同士の外積9本の合計15本を分離軸の候補として調べます。
+    //----------------------------------------------------------------------------
     bool OverlapsObb(const BoundingBoxOBB& a, const BoundingBoxOBB& b)
     {
         const std::array<Vector3, 3> axesA = { a.axisX, a.axisY, a.axisZ };
@@ -121,6 +174,17 @@ namespace
         return true;
     }
 
+    //----------------------------------------------------------------------------
+    //! 剣と敵の当たり判定を計算し、途中結果をまとめて返す
+    //! @param  [in] swordBase           剣の柄の位置
+    //! @param  [in] swordTip            剣先の位置
+    //! @param  [in] previousSwordTip    前の更新での剣先の位置
+    //! @param  [in] swordTransformValid 剣の柄と剣先の位置が取れたか。false の場合は剣の判定を行わない
+    //! @param  [in] playerObb           プレイヤーの OBB
+    //! @param  [in] enemyObb            敵の OBB
+    //! @param  [in] enemyHurtShapes     敵の受ける形。nullptr か空の場合は OBB で判定する
+    //! @return 判定の途中結果
+    //----------------------------------------------------------------------------
     OneVsOneCombat::CollisionDebugState EvaluateSwordCollision(
         const Vector3& swordBase,
         const Vector3& swordTip,
@@ -137,7 +201,7 @@ namespace
         result.playerBroadPhase = GM31::GE::Collision::BuildWorldAABBFromOBB(playerObb);
         result.enemyBroadPhase = GM31::GE::Collision::BuildWorldAABBFromOBB(enemyObb);
         // 部位の形があれば、粗い判定の箱も部位の形を包む箱にする。
-        // モデルの休止姿勢の箱だと、振り回した尾や伸ばした首がはみ出すため。
+        // モデルの休止姿勢の箱では、振り回した尾や伸ばした首がはみ出すため
         const bool useParts = enemyHurtShapes != nullptr && !enemyHurtShapes->empty();
         if (useParts)
         {
@@ -153,9 +217,9 @@ namespace
         result.attackBroadPhase = MakePointCloudAabb(
             swordBase, swordTip, previousSwordTip, 1.1f);
         // 剣は「刃(柄→剣先)」「剣先の通り道(前の剣先→今の剣先)」「柄→前の剣先」の3本のカプセルで表す。
-        // 太さは箱のとき(刃1.4・通り道2.2)と同じ。3本目は、刃が1フレームで掃いた三角形の
-        // もう1辺で、速い振りで細い部位(首・脚)をすり抜けないようにするため。
-        // 粗い判定で外れても描けるよう、先に作って残しておく。
+        // 太さは箱の場合(刃 1.4、通り道 2.2)と同じ。3本目は刃が1フレームで掃いた三角形のもう1辺で、
+        // 速い振りで細い部位(首、脚)をすり抜けないようにするために足す。
+        // 粗い判定で外れてもデバッグ表示で描けるよう、粗い判定の前に作って残す
         result.swordShapes = {
             { swordBase, swordTip, 0.7f, Combat::HitPart::Claw },
             { previousSwordTip, swordTip, 1.1f, Combat::HitPart::Claw },
@@ -180,8 +244,11 @@ namespace
             OverlapsObb(result.tipSweepObb, result.enemyObb);
         return result;
     }
-}
+}    // namespace
 
+//----------------------------------------------------------------------------
+//! 体力と攻撃の状態を戦闘の開始時へ戻す
+//----------------------------------------------------------------------------
 void OneVsOneCombat::Reset()
 {
     m_playerHp = PLAYER_MAX_HP;
@@ -198,6 +265,9 @@ void OneVsOneCombat::Reset()
     m_playerHitContactValid = false;
 }
 
+//----------------------------------------------------------------------------
+//! デバッグ表示のうち、敵に関わる判定の結果だけを消す
+//----------------------------------------------------------------------------
 void OneVsOneCombat::ClearEnemyCollisionDebug()
 {
     m_collisionDebug.broadPhaseOverlap = false;
@@ -215,6 +285,9 @@ void OneVsOneCombat::ClearEnemyCollisionDebug()
     m_collisionDebug.playerHurtHitIndex = -1;
 }
 
+//----------------------------------------------------------------------------
+//! 剣と敵の当たり判定を、戦闘の状態を変えずに計算する
+//----------------------------------------------------------------------------
 OneVsOneCombat::CollisionDebugState OneVsOneCombat::EvaluateSwordCollisionPreview(
     const Vector3& swordBase,
     const Vector3& swordTip,
@@ -227,6 +300,9 @@ OneVsOneCombat::CollisionDebugState OneVsOneCombat::EvaluateSwordCollisionPrevie
         swordBase, swordTip, previousSwordTip, true, playerObb, enemyObb, enemyHurtShapes);
 }
 
+//----------------------------------------------------------------------------
+//! 敵がいない間に、剣とプレイヤーの判定の箱だけをデバッグ表示へ設定する
+//----------------------------------------------------------------------------
 void OneVsOneCombat::UpdatePlayerCollisionDebug(
     const Vector3& swordBase,
     const Vector3& swordTip,
@@ -246,6 +322,7 @@ void OneVsOneCombat::UpdatePlayerCollisionDebug(
     if (!swordTransformValid)
         return;
 
+    // 太さと余白は EvaluateSwordCollision() の箱と同じ値にし、敵がいる場合と同じ大きさで表示する
     m_collisionDebug.bladeObb = MakeSegmentObb(swordBase, swordTip, 1.4f);
     m_collisionDebug.tipSweepObb = MakeSegmentObb(
         previousSwordTip, swordTip, 2.2f);
@@ -253,35 +330,51 @@ void OneVsOneCombat::UpdatePlayerCollisionDebug(
         swordBase, swordTip, previousSwordTip, 1.1f);
 }
 
+//----------------------------------------------------------------------------
+//! プレイヤーの攻撃を回避で取り消せるか
+//----------------------------------------------------------------------------
 bool OneVsOneCombat::CanCancelPlayerAttack(int cancelEndFrame) const
 {
     if (!IsPlayerAttacking() || IsPlayerDefeated() || IsEnemyDefeated())
         return false;
     // 振り終わった後の硬直は、回避で切り上げられる(モンスターハンターの片手剣と同じ)。
-    // 硬直を最後まで縛られると、攻撃を振った直後の敵の攻撃を避ける手段が無くなり、
-    // 「攻めたら必ず被弾する」戦いになってしまう。
+    // 硬直を最後まで縛ると、攻撃を振った直後の敵の攻撃を避ける手段が無くなり、
+    // 攻めると必ず被弾する戦いになる
     if (m_playerAttack.phase == Phase::Recovery)
         return true;
     return GetPlayerAttackFrame() <= cancelEndFrame;
 }
 
+//----------------------------------------------------------------------------
+//! 進行中のプレイヤーの攻撃を取り消す
+//----------------------------------------------------------------------------
 void OneVsOneCombat::CancelPlayerAttack()
 {
     if (IsPlayerAttacking())
         m_playerAttack = {};
 }
 
+//----------------------------------------------------------------------------
+//! 敵が怯んだときに、進行中の敵の攻撃を取り消す
+//----------------------------------------------------------------------------
 void OneVsOneCombat::CancelEnemyAttack()
 {
     if (IsEnemyAttacking())
         m_enemyAttack = {};
 }
 
+//----------------------------------------------------------------------------
+//! プレイヤーの攻撃を始めてからの経過フレーム(60 fps 基準)を返す
+//----------------------------------------------------------------------------
 int OneVsOneCombat::GetPlayerAttackFrame() const
 {
+    // 取り消しの受付フレームと同じ 60 fps 基準の単位へ換算する
     return static_cast<int>(m_playerAttack.totalElapsed * 60.0f);
 }
 
+//----------------------------------------------------------------------------
+//! プレイヤーと敵の攻撃を1回の更新ぶん進め、当たりを判定する
+//----------------------------------------------------------------------------
 void OneVsOneCombat::Update(
     uint64_t deltaMicroseconds,
     const Vector3& playerPosition,
@@ -297,10 +390,14 @@ void OneVsOneCombat::Update(
     const BoundingBoxOBB& playerObb,
     const BoundingBoxOBB& enemyObb)
 {
+    //--------------------------------------------------------------
+    // 剣の判定と、段階の境界での接触の持ち越し
+    //--------------------------------------------------------------
+    // 処理落ちで経過時間が大きくなっても、攻撃の段階を一度に飛ばさないよう 0.1 秒で切り詰める
     const float deltaSeconds = std::min(
         static_cast<float>(deltaMicroseconds) / 1000000.0f,
         0.1f);
-    // 大型の敵は間合いも大きいので、表の距離と比べられるよう倍率で割る。
+    // 大型の敵は間合いも大きいので、攻撃の表の距離と比べられるよう倍率で割る
     const float distance = DistanceXZ(playerPosition, enemyPosition) / Combat::EnemyReachScale();
     m_playerHitLanded = false;
     m_enemyHitLanded = false;
@@ -324,9 +421,9 @@ void OneVsOneCombat::Update(
         m_playerAttack.phase == Phase::Active) &&
         m_collisionDebug.narrowPhaseHit)
     {
-        // フェーズ境界で発生した短い接触を少しだけ保持する。
-        // 60Hz更新では、振りかぶり中に剣が交差して次のダメージ開始フレームで
-        // すでに離れていることがあるためである。
+        // 段階の境界で起きた短い接触を 0.12 秒だけ保持する。
+        // 60 Hz の更新では、振りかぶり中に剣が交差し、判定が始まるフレームで
+        // すでに離れていることがあるため
         m_playerHitGrace = 0.12f;
         m_graceContactValid = m_collisionDebug.partShapesUsed;
         m_graceContact = m_collisionDebug.swordContactPoint;
@@ -334,6 +431,9 @@ void OneVsOneCombat::Update(
 
     m_enemyCooldown = std::max(0.0f, m_enemyCooldown - deltaSeconds);
 
+    //--------------------------------------------------------------
+    // 決着がついている間は攻撃を進めない
+    //--------------------------------------------------------------
     if (IsPlayerDefeated())
     {
         m_playerAttack.phase = Phase::Defeated;
@@ -346,13 +446,16 @@ void OneVsOneCombat::Update(
     {
         AdvancePlayerAttack(deltaSeconds, playerAttackTriggered, playerHeavyAttackTriggered, true);
 
-        // 敵の攻撃の時間・威力・射程は、敵AIが選んだ攻撃データから引く。
-        // これにより攻撃の種類ごとに「予兆の長さ」「隙の大きさ」が変わり、
-        // プレイヤーは予兆を見て回避するか踏み込むかを選べる。
+        //--------------------------------------------------------------
+        // 敵の攻撃の段階の進行と当たりの判定
+        //--------------------------------------------------------------
+        // 敵の攻撃の時間、威力、射程は、敵AIが選んだ攻撃データから読み出す。
+        // 攻撃の種類ごとに予兆の長さと隙の大きさが変わり、
+        // プレイヤーは予兆を見て回避するか踏み込むかを選べる
         const Combat::AttackData& enemyAttack = Combat::EnemyAttackOf(m_enemyAttackKind);
         const float enemyWindup = enemyAttack.frames.anticipationSeconds;
-        // 尾回転は「半回転 → 一拍 → 半回転」で、回数によって判定の長さが変わる。
-        // 敵AI(enemy::activeSeconds)と同じ計算をして、時刻をそろえる。
+        // 尾回転は「半回転、一拍、半回転」で、回数によって判定の長さが変わる。
+        // 敵AIと同じ計算で求め、判定の時刻を敵AIのモーションと一致させる
         const float enemyActive =
             m_enemyAttackKind == Combat::EnemyAttackKind::TailSpin
                 ? Combat::EnemySpinActiveSeconds(m_enemySpinHalfTurns)
@@ -375,43 +478,45 @@ void OneVsOneCombat::Update(
         else if (m_enemyAttack.phase == Phase::Active)
         {
             // ダメージを与えるのは最初の一撃だけにする。
-            // その後の踏み込みは移動・アニメーション専用で、二重にヒットさせない。
+            // その後の踏み込みは移動とアニメーションのためのもので、二重に当てない
             const float firstHitTime = Combat::EnemyFirstHitTimeOf(m_enemyAttackKind);
-            // 尾回転だけは、当たり判定の基準が敵の正面ではなく**尾の向き(正面の反対)**で、
-            // 体の回転につれて危険な向きが動いていく。
-            // そのため「当たる瞬間を1回だけ見る」方式では判定できず、
-            // 判定時間の間ずっと「いま尾がプレイヤーの方を通ったか」を見る。
+            // 尾回転だけは当たり判定の基準が敵の正面ではなく尾の向き(正面の反対)で、
+            // 体の回転につれて危険な向きが動く。
+            // そのため当たる瞬間を1回だけ見る方式では判定できず、
+            // 判定の時間の間ずっと、尾がプレイヤーの方を通ったかを見る
             const bool tailArc = Combat::EnemyAttackUsesTailArc(m_enemyAttackKind);
-            // 突進も、体ごと走って危険な場所そのものが動くので、判定時間の間ずっと見る。
+            // 突進も体ごと走り、危険な場所そのものが動くため、判定の時間の間ずっと見る
             const bool continuous = Combat::EnemyAttackHitsContinuously(m_enemyAttackKind);
-            // 尾回転は半回転ごとに1回まで当たる。半回転の間の一拍では判定を出さない
-            // (尾が止まっているので、そこへ歩いて当たるのは見た目と合わない)。
+            // 尾回転は半回転ごとに1回まで当たる。半回転の間の一拍では判定を出さない。
+            // 尾が止まっているため、そこへ歩いて当たるのは見た目と合わない
             const int maxHits = Combat::EnemyMaxHitsOf(m_enemyAttackKind, m_enemySpinHalfTurns);
             const Combat::EnemySpinPhase spinPhase =
                 Combat::EnemySpinPhaseAt(m_enemyAttack.elapsed, m_enemySpinHalfTurns);
             const bool spinPausing = tailArc && spinPhase.pausing;
-            // 部位の形(攻撃する形とプレイヤーの受ける形)がそろっていれば、それで当たりを見る。
-            // 以前の「距離と角度(扇形)」では、前脚を振り下ろす攻撃で爪の内側(懐)に入っていても
-            // 扇形の中にいるだけで当たっていた(審査会での指摘)。
+            // 部位の形(攻撃する形とプレイヤーの受ける形)がそろっていれば、形の重なりで当たりを見る。
+            // 距離と角度(扇形)の判定では、前脚を振り下ろす攻撃で爪の内側(懐)に入っていても、
+            // 扇形の中にいるだけで当たる
             const bool useShapes = !m_enemyAttackShapes.empty() && !m_playerHurtShapes.empty();
             m_collisionDebug.enemyAttackUsesShapes = useShapes;
+
+            //---- 部位の形による判定 ----
             if (useShapes &&
                 m_enemyAttack.hitCount < maxHits &&
                 !spinPausing &&
                 // 尾回転は回り始めの時刻から、ほかは判定が出ている間ずっと見る。
-                // 判定の時間(Active)そのものが「振り下ろしの前後だけ」に絞ってあるので、
-                // その間に爪・頭・尾が実際にプレイヤーの体へ触れたときだけ当てる。
+                // 判定の時間(Active)そのものが振り下ろしの前後だけに絞ってあるので、
+                // その間に爪、頭、尾が実際にプレイヤーの体へ触れたときだけ当てる
                 m_enemyAttack.elapsed >= (tailArc ? firstHitTime : 0.0f))
             {
-                // 尾回転は半回転ごとに1回まで(同じ半回転の中で重なり続けても1回)。
+                // 尾回転は、同じ半回転の中で重なり続けても1回だけ当てる
                 const int segment = tailArc ? spinPhase.segmentIndex : 0;
                 if (segment != m_enemyAttack.lastHitSegment)
                 {
                     m_collisionDebug.enemyAttackLive = true;
                     const Combat::HitShapeContact contact =
                         Combat::FindFirstOverlap(m_enemyAttackShapes, m_playerHurtShapes);
-                    // 尾回転の懐(尾が頭上を通る距離)は、形が重なっても当てない。
-                    // 「踏み込んで避ける」答えを残すための決まりで、形の判定より優先する。
+                    // 尾回転の懐(尾が頭上を通る距離)では、形が重なっても当てない。
+                    // 踏み込んで避けるという答えを残すための決まりで、形の判定より優先する
                     const float minHitRange = Combat::EnemyMinHitRangeOf(m_enemyAttackKind);
                     const bool wouldHit = contact.hit && distance >= minHitRange;
                     if (wouldHit)
@@ -424,29 +529,28 @@ void OneVsOneCombat::Update(
                             if (!m_playerDebugInvincible)
                                 DamagePlayer(static_cast<float>(enemyAttack.damage));
                         }
-                        // 当たったとき、または前転の無敵でくぐり抜けたときに権利を使う。
-                        // 外れている間は使わない(振っている部位が届いたときだけ当たる)。
+                        // 当たったとき、または前転の無敵でくぐり抜けたときに判定の権利を使う。
+                        // 外れている間は使わず、振っている部位が届いたときだけ当てる
                         ++m_enemyAttack.hitCount;
                         m_enemyAttack.lastHitSegment = segment;
                     }
                 }
             }
+            //---- 骨が取れないモデルのための、距離と正面からの角度による判定 ----
             else if (!useShapes &&
                 m_enemyAttack.hitCount < maxHits &&
                 !spinPausing &&
                 m_enemyAttack.elapsed >= firstHitTime)
             {
-                // --- 従来の判定(骨が取れないモデル用): 距離と正面からの角度 ---
-                // 射程は攻撃の種類ごとに違う。噛みつきは近距離だけ、薙ぎ払いは広い。
+                // 射程は攻撃の種類ごとに違う。噛みつきは近距離だけ、薙ぎ払いは広い
                 const float hitRange = enemyAttack.broadPhaseFilter.maxDistance;
-                // 尾回転には近すぎて当たらない距離がある(尾が頭上を通る懐)。
-                // 「離れて避ける」以外に「踏み込んで避ける」答えを残すためである。
+                // 尾回転には近すぎて当たらない距離(尾が頭上を通る懐)がある。
+                // 離れて避ける以外に、踏み込んで避けるという答えを残すため
                 const float minHitRange = Combat::EnemyMinHitRangeOf(m_enemyAttackKind);
-                // 左右の広さも攻撃ごとに変える。以前は距離だけで判定していたため、
-                // 真後ろにいても噛みつきが当たっていた。それでは
-                // 「予兆の形を見て回り込む」という選択が成立しない。
-                // 基準の向きは、尾回転なら尾の向き、ほかは敵の正面
-                // (どちらも enemy.cpp と同じ -sin/-cos の向きの取り方)。
+                // 左右の広さも攻撃ごとに変える。距離だけで判定すると真後ろにいても噛みつきが当たり、
+                // 予兆の形を見て回り込むという選択が成立しない。
+                // 基準の向きは、尾回転なら尾の向き、ほかは敵の正面。
+                // 向きの取り方(-sin、-cos)は enemy.cpp の敵の向きと一致させる
                 constexpr float HALF_TURN = 3.14159265f;
                 const float referenceYaw =
                     tailArc ? m_enemyFacingYaw + HALF_TURN : m_enemyFacingYaw;
@@ -456,7 +560,7 @@ void OneVsOneCombat::Update(
                 const float toPlayerZ = playerPosition.z - enemyPosition.z;
                 const float toPlayerLength =
                     std::sqrt(toPlayerX * toPlayerX + toPlayerZ * toPlayerZ);
-                // 真上から重なっているときは向きを決められないので、当たり扱いにする。
+                // 真上から重なっているときは向きを決められないため、角度 0(当たる向き)として扱う
                 float angleToPlayer = 0.0f;
                 if (toPlayerLength > 0.0001f)
                 {
@@ -472,20 +576,20 @@ void OneVsOneCombat::Update(
                 const bool wouldHit = inHitRange && inHitArc;
                 if (wouldHit && !playerInvincible)
                 {
-                    // 当たったことは無敵の設定に関係なく記録する(吹き飛ばしや画面の揺れはこれで出す)。
-                    // 撮影・調整用の「プレイヤーを無敵」では、体力だけ減らさない。
+                    // 当たったことは調整用の無敵に関係なく記録する。吹き飛ばしと画面の揺れはこの記録で出す。
+                    // 調整用のプレイヤーの無敵では、体力だけ減らさない
                     m_enemyHitLanded = true;
                     if (!m_playerDebugInvincible)
                         DamagePlayer(static_cast<float>(enemyAttack.damage));
                 }
-                // 判定の権利を使い切るタイミング。
-                // ほかの攻撃は「当たる瞬間」に1回だけ見るので、外れてもそこで使い切る。
-                // 尾回転は尾がまだ来ていないうちに使い切ってしまうと当たらない攻撃になるため、
+                // 判定の権利を使い切る時刻の決まり。
+                // ほかの攻撃は当たる瞬間に1回だけ見るので、外れてもそこで使い切る。
+                // 尾回転は、尾がまだ来ていないうちに使い切ると当たらない攻撃になるため、
                 // 尾がプレイヤーの方を通った(避けられた場合も含む)ときだけ使い切る。
-                // 権利は半回転ごとに1回(Combat::EnemyMaxHitsOf)。2回目も当たるようにしないと
-                // 「1回目を避けたら残りは無視してよい」ことになり、待ちの読み合いが消える。
+                // 権利は半回転ごとに1回(Combat::EnemyMaxHitsOf)。2回目も当たるようにしないと、
+                // 1回目を避けたら残りは無視してよいことになり、待ちの読み合いが消える。
                 // 突進も同じで、走っている間に体がプレイヤーへ届いたときだけ使い切る。
-                // 前転の無敵で受けたときも使い切る(尾回転と同じく、合わせてくぐり抜けたら成功)。
+                // 前転の無敵で受けたときも使い切る(尾回転と同じく、合わせてくぐり抜けたら成功)
                 if (!continuous || wouldHit)
                 {
                     ++m_enemyAttack.hitCount;
@@ -514,6 +618,7 @@ void OneVsOneCombat::Update(
             m_enemyAttack = {};
         }
 
+        // この更新の当たりで体力が 0 になった側は、次の更新を待たずに攻撃を止める
         if (IsEnemyDefeated())
             m_enemyAttack = { Phase::Defeated, 0.0f, false };
         if (IsPlayerDefeated())
@@ -521,11 +626,14 @@ void OneVsOneCombat::Update(
     }
 }
 
+//----------------------------------------------------------------------------
+//! 敵の火球がプレイヤーに当たったときのダメージを与える
+//----------------------------------------------------------------------------
 bool OneVsOneCombat::ApplyEnemyProjectileHit(float damage)
 {
     if (IsPlayerDefeated() || IsEnemyDefeated())
         return false;
-    // 撮影・調整用の「プレイヤーを無敵」では、体力だけ減らさない(演出は呼び出し側が出す)。
+    // 調整用のプレイヤーの無敵では、体力だけ減らさない。命中の演出は呼び出し側で出す
     if (!m_playerDebugInvincible)
         DamagePlayer(damage);
     if (IsPlayerDefeated())
@@ -533,6 +641,9 @@ bool OneVsOneCombat::ApplyEnemyProjectileHit(float damage)
     return true;
 }
 
+//----------------------------------------------------------------------------
+//! プレイヤーの体力を減らし、減った分の一部を回復できる体力(赤)にする
+//----------------------------------------------------------------------------
 void OneVsOneCombat::DamagePlayer(float damage)
 {
     const float before = m_playerHp;
@@ -542,25 +653,29 @@ void OneVsOneCombat::DamagePlayer(float damage)
         m_playerRecoverableHp = 0.0f;
         return;
     }
-    // 減った分の一部を回復できる体力(赤)に足す。前の被弾の赤も残す(足し合わせる)。
-    // 赤と今の体力の合計は最大体力を超えない。
+    // 減った分の一部を回復できる体力(赤)に足す。前の被弾の赤も残して足し合わせる。
+    // 赤と今の体力の合計は最大体力を超えない
     const float lost = before - m_playerHp;
     m_playerRecoverableHp = std::min(
         m_playerRecoverableHp + lost * std::clamp(PlayerRecoverableRatio, 0.0f, 1.0f),
         PLAYER_MAX_HP - m_playerHp);
-    // 食らうたびに回復の待ち時間はやり直し(連続で食らっている間は戻らない)。
+    // 被弾のたびに回復の待ち時間をやり直し、連続で被弾している間は戻さない
     m_playerRecoveryWait = PlayerRecoveryDelaySeconds;
 }
 
+//----------------------------------------------------------------------------
+//! 敵がいないとき(素振り)の更新。プレイヤーの攻撃の段、判定、硬直だけを進め、ダメージは出さない
+//----------------------------------------------------------------------------
 void OneVsOneCombat::UpdateWithoutEnemy(
     uint64_t deltaMicroseconds,
     bool playerAttackTriggered,
     bool playerHeavyAttackTriggered)
 {
+    // Update() と同じ理由で、経過時間を 0.1 秒で切り詰める
     const float deltaSeconds = std::min(
         static_cast<float>(deltaMicroseconds) / 1000000.0f,
         0.1f);
-    // 当たる相手がいないので、境界での接触の保持も持ち越さない。
+    // 当たる相手がいないので、境界での接触の保持も持ち越さない
     m_playerHitGrace = 0.0f;
     m_graceContactValid = false;
     m_playerHitContactValid = false;
@@ -571,19 +686,25 @@ void OneVsOneCombat::UpdateWithoutEnemy(
     AdvancePlayerAttack(deltaSeconds, playerAttackTriggered, playerHeavyAttackTriggered, false);
 }
 
+//----------------------------------------------------------------------------
+//! プレイヤーの攻撃の入力受付と段の進行。敵の有無に関係なく同じ処理を通す
+//----------------------------------------------------------------------------
 void OneVsOneCombat::AdvancePlayerAttack(
     float deltaSeconds,
     bool playerAttackTriggered,
     bool playerHeavyAttackTriggered,
     bool canHitEnemy)
 {
+        //--------------------------------------------------------------
+        // 攻撃の開始と、次の段の入力の予約
+        //--------------------------------------------------------------
         if ((playerAttackTriggered || playerHeavyAttackTriggered) && m_playerAttack.phase == Phase::Ready)
         {
             m_playerAttack = {};
             m_playerAttack.phase = Phase::Windup;
             m_playerAttack.kind = playerHeavyAttackTriggered ? AttackKind::Heavy : AttackKind::Normal;
             m_playerAttack.comboStep = 1;
-            // 走りながらの弱攻撃はダッシュ攻撃(突進斬り)として出す。
+            // 走りながらの弱攻撃はダッシュ攻撃(突進斬り)として出す
             m_playerAttack.dash = !playerHeavyAttackTriggered && m_playerSprinting;
         }
         else if ((playerAttackTriggered || playerHeavyAttackTriggered) &&
@@ -592,8 +713,8 @@ void OneVsOneCombat::AdvancePlayerAttack(
         {
             const AttackKind requestedKind = playerHeavyAttackTriggered ? AttackKind::Heavy : AttackKind::Normal;
             const bool sameKind = requestedKind == m_playerAttack.kind;
-            // 現在の攻撃中に次の入力を受け付ける。
-            // 有効時間や硬直の境界直前に押してもコンボが途切れないようにする。
+            // 攻撃の途中でも次の入力を受け付ける。
+            // 判定や硬直の境界の直前に押してもコンボが途切れないようにするため
             const bool canBuffer = m_playerAttack.phase == Phase::Windup ||
                 m_playerAttack.phase == Phase::Active ||
                 m_playerAttack.phase == Phase::Recovery;
@@ -601,10 +722,13 @@ void OneVsOneCombat::AdvancePlayerAttack(
                 m_playerAttack.comboQueued = std::min(2, m_playerAttack.comboQueued + 1);
         }
 
+        //--------------------------------------------------------------
+        // 段階の進行と、剣の命中の反映
+        //--------------------------------------------------------------
         m_playerAttack.elapsed += deltaSeconds;
         m_playerAttack.totalElapsed += deltaSeconds;
-        // 時間はコンボの段ごとに、再生するクリップの振りの位置から決まっている。
-        // アニメーター側も同じ表を見るので、見た目の振りと判定がずれない。
+        // 時間はコンボの段ごとに、再生するクリップの振りの位置から決めてある。
+        // アニメーター側も同じ表を参照するので、見た目の振りと判定がずれない
         const Combat::PlayerComboStep& comboStepData = IsPlayerDashAttack()
             ? Combat::PlayerDashAttackStep()
             : Combat::PlayerComboStepOf(m_playerAttack.kind == AttackKind::Heavy, m_playerAttack.comboStep);
@@ -622,10 +746,10 @@ void OneVsOneCombat::AdvancePlayerAttack(
             if (canHitEnemy && !m_playerAttack.hit &&
                 (m_collisionDebug.narrowPhaseHit || m_playerHitGrace > 0.0f))
             {
-                // 当たったことは無敵の設定に関係なく記録する(火花・ヒットストップ・怯みはこれで出す)。
-                // 撮影・調整用の「敵を無敵」では、体力だけ減らさない(倒れず、弱り具合も変わらない)。
+                // 当たったことは調整用の無敵に関係なく記録する。火花、ヒットストップ、怯みはこの記録で出す。
+                // 調整用の敵の無敵では、体力だけ減らさない(倒れず、弱り具合も変わらない)
                 m_playerHitLanded = true;
-                // 火花を出す位置。今のフレームで触れていればその点、境界の持ち越しならそのときの点。
+                // 火花を出す位置。今のフレームで触れていればその点、境界の持ち越しなら持ち越した点
                 if (m_collisionDebug.narrowPhaseHit && m_collisionDebug.partShapesUsed)
                 {
                     m_playerHitContactValid = true;
@@ -655,9 +779,9 @@ void OneVsOneCombat::AdvancePlayerAttack(
              (m_playerAttack.comboQueued && m_playerAttack.comboStep < 3 &&
               m_playerAttack.elapsed >= comboStepData.comboLinkSeconds)))
         {
-            // 次の段の入力が予約されていれば、硬直の終わりを待たずに振り終わり直後から次へつなぐ。
-            // 以前は硬直が全部終わるまで待っていた。クリップ本来の長さで再生するようにしたため
-            // 硬直(戻りの動き)が長くなり、待つと片手剣らしい連撃の速さが出ない。
+            // 次の段の入力が予約されていれば、硬直の終わりを待たずに振り終わりの直後から次の段へつなぐ。
+            // クリップ本来の長さで再生すると硬直(戻りの動き)が長く、
+            // 硬直の終わりまで待つと片手剣らしい連撃の速さが出ないため
             if (m_playerAttack.comboQueued && m_playerAttack.comboStep < 3)
             {
                 const AttackKind kind = m_playerAttack.kind;
@@ -674,6 +798,9 @@ void OneVsOneCombat::AdvancePlayerAttack(
         }
 }
 
+//----------------------------------------------------------------------------
+//! デバッグ表示に出す、戦闘の状態の名前を返す
+//----------------------------------------------------------------------------
 std::string_view OneVsOneCombat::GetStateName() const
 {
     if (IsEnemyDefeated()) return "敵を撃破";

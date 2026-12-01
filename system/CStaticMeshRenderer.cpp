@@ -1,26 +1,30 @@
+//----------------------------------------------------------------------------
+//! @file  CStaticMeshRenderer.cpp
+//! @brief 静的メッシュの描画の準備、サブセットごとの表示状態の切り替え、サブセットごとの描画
+//----------------------------------------------------------------------------
 #include "CStaticMeshRenderer.h"
 
 #include <algorithm>
 #include <cctype>
 #include <string>
 
-// 静的メッシュのサブセット、マテリアル、テクスチャを描画用に準備する。
+//----------------------------------------------------------------------------
+//! メッシュの頂点とインデックスからバッファを作成し、サブセット・マテリアル・テクスチャを描画用に用意する
+//----------------------------------------------------------------------------
 void CStaticMeshRenderer::Init(CStaticMesh& mesh)
 {
-    // 再初期化されるケースでも、前のメッシュの描画情報を残さない。
+    // 同じインスタンスを別のメッシュで初期化し直した場合に、前のメッシュの描画用のデータを残さない
     m_Subsets.clear();
     m_SubsetVisible.clear();
     m_DiffuseTextures.clear();
     m_Materiales.clear();
 
-    // 頂点バッファとインデックスバッファを生成する。
     CMeshRenderer::Init(mesh);
 
-    // サブセット情報を取得する。
     m_Subsets = mesh.GetSubsets();
 
-    // 一部のFBXはマテリアル/サブセット情報を持たず、頂点とインデックスだけ
-    // 読み込まれることがある。その場合もメッシュ全体を1回で描画できるようにする。
+    // 一部の FBX はマテリアルとサブセットの情報を持たず、頂点とインデックスだけが読み込まれることがある
+    // その場合もメッシュ全体を1回で描画できるように、全インデックスを範囲とするサブセットを1つ作る
     if (m_Subsets.empty() && !mesh.GetIndices().empty())
     {
         SUBSET fallbackSubset{};
@@ -33,16 +37,13 @@ void CStaticMeshRenderer::Init(CStaticMesh& mesh)
         m_Subsets.push_back(fallbackSubset);
     }
 
-    // 初期状態では全サブセットを表示する。
     m_SubsetVisible.assign(m_Subsets.size(), true);
 
-    // 拡散テクスチャ情報を取得する。
     m_DiffuseTextures = mesh.GetDiffuseTextures();
 
-    // マテリアル情報を取得する。
     std::vector<MATERIAL> materials = mesh.GetMaterials();
 
-    // マテリアルがないメッシュ用に、不透明な既定マテリアルを作成する。
+    // マテリアルを持たないメッシュでも描画できるように、テクスチャなしの不透明な既定のマテリアルを1つ作る
     if (materials.empty() && !mesh.GetIndices().empty())
     {
         MATERIAL fallbackMaterial{};
@@ -55,7 +56,6 @@ void CStaticMeshRenderer::Init(CStaticMesh& mesh)
         materials.push_back(fallbackMaterial);
     }
 
-    // マテリアル数分ループして、描画用マテリアルを生成する。
     for (const MATERIAL& material : materials)
     {
         auto rendererMaterial = std::make_unique<CMaterial>();
@@ -64,13 +64,15 @@ void CStaticMeshRenderer::Init(CStaticMesh& mesh)
     }
 }
 
-// マテリアル名またはメッシュ名にキーワードを含むサブセットの表示状態を変更する。
-// 装備の一部だけを隠す場合に使用する。
+//----------------------------------------------------------------------------
+//! メッシュ名またはマテリアル名にキーワードを含むサブセットの表示状態を変える。装備の一部だけを隠す場合に使う
+//----------------------------------------------------------------------------
 bool CStaticMeshRenderer::SetSubsetVisibleByKeyword(std::string_view keyword, bool visible)
 {
     if (keyword.empty())
         return false;
 
+    // 英字の大文字と小文字を区別せずに比べるため、キーワードと名前の両方を小文字へそろえる
     const auto toLowerAscii = [](std::string value)
     {
         std::transform(value.begin(), value.end(), value.begin(),
@@ -102,16 +104,16 @@ bool CStaticMeshRenderer::SetSubsetVisibleByKeyword(std::string_view keyword, bo
     return changed;
 }
 
-// 登録済みのサブセットをマテリアルとテクスチャ付きで描画する。
+//----------------------------------------------------------------------------
+//! 表示状態のサブセットを、それぞれのマテリアルとテクスチャを設定して描画する
+//----------------------------------------------------------------------------
 void CStaticMeshRenderer::Draw()
 {
-    // インデックスバッファと頂点バッファをセットする。
     BeforeDraw();
 
     bool drewSubset = false;
     for (std::size_t index = 0; index < m_Subsets.size(); ++index)
     {
-        // 非表示に設定された装備パーツは描画しない。
         if (index < m_SubsetVisible.size() && !m_SubsetVisible[index])
             continue;
 
@@ -119,7 +121,7 @@ void CStaticMeshRenderer::Draw()
         if (m_Materiales.empty())
             continue;
 
-        // FBX側のマテリアル番号が欠落/不整合でも、既定マテリアルで描画を継続する。
+        // FBX 側のマテリアル番号が欠けている、またはマテリアルの数を超えている場合も、先頭のマテリアルで描画を続ける
         const unsigned int materialIndex =
             subset.MaterialIdx < m_Materiales.size() ? subset.MaterialIdx : 0;
         if (!m_Materiales[materialIndex])
@@ -136,12 +138,11 @@ void CStaticMeshRenderer::Draw()
         if (subset.IndexNum == 0)
             continue;
 
-        // サブセットの開始位置とインデックス数を指定して描画する。
         DrawSubset(subset.IndexNum, subset.IndexBase, subset.VertexBase);
         drewSubset = true;
     }
 
-    // サブセット情報がないメッシュでも、全体を描画できるようにする。
+    // 描画できたサブセットが1つもない場合も、先頭のマテリアルでメッシュ全体を描画し、メッシュが見えなくならないようにする
     if (!drewSubset && m_IndexNum > 0 && !m_Materiales.empty() && m_Materiales[0])
     {
         m_Materiales[0]->SetGPU();

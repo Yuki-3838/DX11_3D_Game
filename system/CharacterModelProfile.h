@@ -1,3 +1,10 @@
+//----------------------------------------------------------------------------
+//! @file   CharacterModelProfile.h
+//! @brief  プレイヤーのモデルごとの違い（メッシュ、骨の名前、クリップ、剣の扱い）の表と、使うモデルの選択
+//! @detail 騎士のモデル (assets/model/Knight) は購入したアセットで、リポジトリには含みません。
+//!         騎士のモデルが置いてあれば騎士を使い、無ければ Sword and Shield Pack のモデルを使います。
+//!         dev_settings.ini の player_model=paladin で Sword and Shield Pack のモデルに固定できます。
+//----------------------------------------------------------------------------
 #pragma once
 
 #include <array>
@@ -11,6 +18,10 @@
 
 using DirectX::SimpleMath::Vector3;
 
+//--------------------------------------------------------------
+//! モデルに依存しない骨の呼び名。モデルごとの骨の名前は CharacterModelProfile::canonicalAliases で対応付ける
+//! @detail この並びの番号を添字にした表があるため、骨を足すときは並びを変えずに Count の直前へ足します。
+//--------------------------------------------------------------
 enum class CanonicalJoint : unsigned char
 {
     Root, Hips, Spine, Chest, Neck, Head,
@@ -18,12 +29,14 @@ enum class CanonicalJoint : unsigned char
     RightUpperArm, RightLowerArm, RightHand,
     LeftUpperLeg, LeftLowerLeg, LeftFoot,
     RightUpperLeg, RightLowerLeg, RightFoot,
-    // 後から足した骨。並びを変えると既存の表がずれるので末尾へ足す。
     Spine1, LeftToe, RightToe,
     Count
 };
 
-/** 移動のブレンドツリーのクリップの並び(CCharacterAnimator の [方向(前,右,後,左) x 2 + 歩調(歩き,走り)])。 */
+//--------------------------------------------------------------
+//! 移動のブレンドツリーのクリップの並び
+//! @detail 前、右、後、左の方向ごとに、歩きと走りの2つを並べます。並びは CCharacterAnimator の移動のクリップの表と一致させてください。
+//--------------------------------------------------------------
 enum class LocomotionClipSlot : unsigned char
 {
     WalkForward, RunForward,
@@ -33,7 +46,9 @@ enum class LocomotionClipSlot : unsigned char
     Count
 };
 
-/** dev_settings.ini でクリップを差し替えるときのキー(LocomotionClipSlot の並び)。 */
+//  dev_settings.ini で移動のクリップを差し替えるときのキーを返す
+//! @param  [in] slot 移動のクリップの並びの位置
+//! @return キーの文字列。並びは LocomotionClipSlot と同じ
 inline const char* LocomotionClipKey(LocomotionClipSlot slot)
 {
     static const char* keys[static_cast<size_t>(LocomotionClipSlot::Count)] = {
@@ -42,73 +57,115 @@ inline const char* LocomotionClipKey(LocomotionClipSlot slot)
     return keys[static_cast<size_t>(slot)];
 }
 
-/**
- * プレイヤーのモデルごとの違いをまとめた表。
- *
- * - Sword and Shield Pack(assets/model/SwordShieldPack): リポジトリに入っている Mixamo のモデルとモーション。
- * - 騎士(assets/model/Knight): 購入した有料のモデル。リポジトリには入れていない(.gitignore)。
- *   tools/blender_export_knight.py で .blend から書き出して置く。置いてあればこちらを使い、無ければ Sword and Shield Pack に戻す。
- *   dev_settings.ini の player_model=paladin で Sword and Shield Pack に固定できる(見比べる用)。
- */
+//--------------------------------------------------------------
+//! プレイヤーのモデルごとの違いをまとめた表
+//--------------------------------------------------------------
 struct CharacterModelProfile
 {
-    const char* id = "character";
-    const char* displayName = "";
-    const char* meshPath = "";
-    const char* textureDirectory = "";
+    //--------------------------------------------------------------
+    //! @name モデルのファイルと配置
+    //--------------------------------------------------------------
+    //!@{
+
+    const char* id = "character";       //!< 表を区別する名前
+    const char* displayName = "";       //!< ログに出すモデルの名前
+    const char* meshPath = "";          //!< メッシュのファイルのパス
+    const char* textureDirectory = "";  //!< テクスチャのフォルダー。末尾は "/"
+
+    //! モデルの拡大率。ファイルの単位と大きさをゲームの大きさへ合わせる値
     Vector3 modelScale{1.0f, 1.0f, 1.0f};
-    float groundY = -0.3f;
-    std::string weaponBone;
+
+    float groundY = -0.3f;              //!< 足を接地させる地面の高さ
+
+    //!@}
+    //--------------------------------------------------------------
+    //! @name 剣の持たせ方
+    //--------------------------------------------------------------
+    //!@{
+
+    std::string weaponBone;             //!< 剣を付ける骨の名前。空なら既定の骨
+
+    //! 別のモデルの剣を手に持たせるときの回転（度）。embeddedWeapon が false のときに使う
     Vector3 weaponRotationDegrees{0.0f, 0.0f, 0.0f};
+
+    //! 別のモデルの剣を手に持たせるときの手からの位置のずれ。embeddedWeapon が false のときに使う
     Vector3 weaponHandOffset{0.0f, 0.0f, 0.0f};
-    float weaponScale = 1.0f;
-    /**
-     * 剣がモデルの一部(weaponBone へスキンした部品)として入っているか。
-     * true なら、メッシュ名に embeddedWeaponMeshKeyword を含む部品を剣とみなし、
-     * その頂点を weaponBone で動かした位置から攻撃判定・軌跡の柄と剣先を求める。
-     * 剣先の向きは weaponHandBone(握っている手)から遠い側。
-     * (Sword and Shield Pack はファイル名で判断する古い経路のままにしている)
-     */
+
+    float weaponScale = 1.0f;           //!< 別のモデルの剣の拡大率
+
+    //! 剣がモデルの一部 (weaponBone へスキンした部品) として入っているか
+    //! true なら、メッシュ名に embeddedWeaponMeshKeyword を含む部品を剣として扱い、
+    //! その頂点を weaponBone で動かした位置から、攻撃判定と軌跡に使う柄と剣先を求める
+    //! 剣先は weaponHandBone（握っている手）から遠い側の端
+    //! Sword and Shield Pack はこの値を false にし、ファイル名で剣を判断する
     bool embeddedWeapon = false;
+
+    //! embeddedWeapon が true のとき、剣の部品を探すためにメッシュ名と照合する文字列
     std::string embeddedWeaponMeshKeyword = "sword";
-    std::string weaponHandBone;
+
+    std::string weaponHandBone;         //!< 剣を握る手の骨の名前。空なら既定の骨
+
+    //!@}
+    //--------------------------------------------------------------
+    //! @name 骨の名前の対応
+    //--------------------------------------------------------------
+    //!@{
+
+    //! CanonicalJoint ごとの、このモデルでの骨の名前の候補。読み込んだモデルにある名前を使う
     std::array<std::vector<std::string>, static_cast<size_t>(CanonicalJoint::Count)> canonicalAliases;
 
-    // --- クリップのかけ方(CCharacterAnimator) ---
-    /**
-     * 待機・移動・攻撃のクリップを、脚と腰を除くすべての骨へかけるか。
-     * false(Sword and Shield Pack)は、背骨と上腕・前腕の7本だけへかける(手は剣の握りを保つため、
-     * 肩・首などは手作業の姿勢のまま)。その作りは Mixamo の骨格に合わせて調整したもの。
-     * true にすると、肩・手首・手・指・首・頭までクリップどおりに動く。
-     */
+    //!@}
+    //--------------------------------------------------------------
+    //! @name クリップを適用する骨 (CCharacterAnimator)
+    //--------------------------------------------------------------
+    //!@{
+
+    //! 待機・移動・攻撃のクリップを、脚と腰を除くすべての骨へ適用するか
+    //! false では背骨と上腕・前腕の7本だけへ適用し、手は剣の握りを保つため、肩・首などは手作業で作った姿勢のまま動かさない
+    //! false の動かし方は Mixamo の骨格に合わせて調整したもの
+    //! true にすると、肩・手首・手・指・首・頭までクリップどおりに動く
     bool clipsDriveWholeBody = false;
-    /// 脚として扱う骨の追加(腰と太ももの間にある骨など)。脚は移動・待機のクリップが受け持つ。
+
+    //! 脚として扱う追加の骨（腰と太ももの間にある骨など）。脚は移動と待機のクリップで動かす
     std::vector<std::string> extraLowerBodyBones;
-    /// Sword and Shield Pack 用に作った姿勢ファイル(assets/motion/*.motion)を重ねるか。骨格が違うモデルでは使わない。
+
+    //! Sword and Shield Pack 用に作った姿勢のファイル (assets/motion/*.motion) を重ねるか。骨格が違うモデルでは使わない
     bool useLegacyMotionFiles = true;
-    /**
-     * 攻撃中の腰の回転の取り込み方(CCharacterAnimator::SetAttackHipsRotationMode の既定)。
-     * 1 = クリップの腰の回転を休止姿勢へ重ねる(Mixamo のクリップは腰の休止姿勢が単位回転なので、これで合う)。
-     * 2 = クリップの腰の回転をそのまま使う(クリップとモデルが同じリグから書き出したもの)。
-     */
+
+    //! 攻撃中の腰の回転の取り込み方。CCharacterAnimator::SetAttackHipsRotationMode の既定値
+    //! 1 はクリップの腰の回転を休止姿勢へ重ねる。Mixamo のクリップは腰の休止姿勢が単位回転なので、この方法で合う
+    //! 2 はクリップの腰の回転をそのまま使う。クリップとモデルを同じリグから書き出した場合に使う
     int attackHipsRotationMode = 1;
 
-    // --- クリップ ---
-    // 移動のブレンドツリー。空なら同じ歩調の前向きクリップで代用する(前歩きは必須)。
+    //!@}
+    //--------------------------------------------------------------
+    //! @name クリップ
+    //--------------------------------------------------------------
+    //!@{
+
+    //! 移動のブレンドツリーのクリップ。空の位置は同じ歩調の前向きのクリップで代用するため、前向きの歩きは必須
     std::array<std::string, static_cast<size_t>(LocomotionClipSlot::Count)> locomotionClips;
-    std::string idleClip;
-    std::string impactClip;
-    std::string deathClip;   ///< 空なら力尽きるモーションなし(立ったまま)
-    /// 回避の前転。空(または読めない)ならプログラムで組んだ前転(CCharacterAnimator::BuildFallbackDodgeMotion)を使う。
-    /// その場で回るクリップにすること(回避の移動はプログラム側: player.cpp)。
+
+    std::string idleClip;               //!< 待機のクリップ
+    std::string impactClip;             //!< 攻撃を受けたときのクリップ
+    std::string deathClip;              //!< 力尽きるクリップ。空なら立ったまま
+
+    //! 回避の前転のクリップ。空または読めない場合は CCharacterAnimator::BuildFallbackDodgeMotion で組んだ前転を使う
+    //! 回避の移動はプログラムで行うため、その場で回るクリップにする
     std::string dodgeClip;
-    /// 力尽きるクリップの腰の水平移動を、キャラクターの位置の移動にするか(倒れながら後ずさる等)。
-    /// 移動量の計算は Mixamo のクリップの軸(Y が上・Z が前後)を前提にしている。
+
+    //! 力尽きるクリップの腰の水平移動を、キャラクターの位置の移動にするか（倒れながら後ずさる動きなど）
+    //! 移動量の計算は Mixamo のクリップの軸（Y が上、Z が前後）を前提にしている
     bool deathRootMotion = true;
-    /// 技(コンボ・ダッシュ攻撃)の既定のクリップと時間の組。値は CombatAttackTable.h の DefaultPlayerAttack。
+
+    //! 技（コンボ・ダッシュ攻撃）の既定のクリップと時間の組。値は CombatAttackTable.h の DefaultPlayerAttack
     Combat::PlayerAttackSet attackSet = Combat::PlayerAttackSet::SwordShield;
+
+    //!@}
 };
 
+//  Sword and Shield Pack（Mixamo のモデルとモーション）の表を作る
+//! @return Sword and Shield Pack の表
 inline CharacterModelProfile MakeSwordShieldPlayerProfile()
 {
     CharacterModelProfile value;
@@ -141,10 +198,10 @@ inline CharacterModelProfile MakeSwordShieldPlayerProfile()
     value.canonicalAliases[static_cast<size_t>(CanonicalJoint::LeftToe)] = { "mixamorig:LeftToeBase" };
     value.canonicalAliases[static_cast<size_t>(CanonicalJoint::RightToe)] = { "mixamorig:RightToeBase" };
 
-    // 手持ちのクリップの腰の移動量を調べて方向を割り当てた(2026-09-15):
-    //   walk=前 / walk (2)=後ろ / run=前 / run (2)=後ろ
-    //   strafe (2)=歩き+X / strafe (3)=走り+X / strafe=歩き-X / strafe (4)=走り-X
-    // Mixamoのキャラクターは+Zを向いており、+Xがキャラクターの左になる。
+    // ファイル名から方向が分からないクリップがあるため、方向の割り当ては各クリップの腰の移動の向きを根拠にしている
+    //   walk は前、walk (2) は後ろ、run は前、run (2) は後ろ
+    //   strafe (2) は歩きで +X、strafe (3) は走りで +X、strafe は歩きで -X、strafe (4) は走りで -X
+    // Mixamo のキャラクターは +Z を向いており、+X がキャラクターの左にあたる
     using Slot = LocomotionClipSlot;
     const auto clip = [&value](Slot slot, const char* file) { value.locomotionClips[static_cast<size_t>(slot)] = file; };
     clip(Slot::WalkForward, "assets/motion/sword and shield walk.fbx");
@@ -162,22 +219,14 @@ inline CharacterModelProfile MakeSwordShieldPlayerProfile()
     return value;
 }
 
-/**
- * 購入した騎士のモデル。骨の名前は Blender のリグのもの(pelvis / thighl / armupperr / handr ...)。
- *
- * - 大きさ: 元のモデルは身長約2.16(足元が0)。FBX はセンチメートルで書かれるので216になり、
- *   倍率0.082で身長約17.7(Sword and Shield Pack と並べて撮って、同じくらいの大きさに見えることを確かめた)。
- * - 剣: 右手の骨 handr.002 へスキンした部品として Knight.fbx に入っている(書き出しスクリプトで作り替えた)。
- * - 歩き・走り・横歩きは、前のモデル(Sword and Shield Pack)のクリップを書き出しスクリプトで
- *   騎士の骨格へ移し替えた Knight_mx_*.fbx を使う。
- *   騎士の元の歩きは腰を落としたすり足(約1.1m/秒)、走りは剣を前へ突き出した小走り(約1.3m/秒)で、
- *   ゲームの移動の速さ(歩き20・ダッシュ45 = 約2.4m/秒・5.5m/秒)に合わせると、歩きが約2.2倍速、
- *   走りが上限の4倍速で回り、足がばたついて見えた(移動の再生速度は足の流れる速さから決まる:
- *   CCharacterAnimator::MeasureLocomotionFootPhases)。前のモデルの移動はこの速さに合わせて選んだもの。
- * - 力尽きるクリップは元のモデルに無いので、Sword and Shield Pack(Mixamo)の death を書き出しスクリプトで
- *   騎士の骨格へ移し替えた Knight_death.fbx を使う。腰の位置の軸が Mixamo と違う(Z が上・-Y が前)ので、
- *   倒れる間の位置の移動(ルートモーション)は使わず、その場で倒れる。
- */
+//  購入した騎士のモデルの表を作る。骨の名前は Blender のリグのもの (pelvis、thighl、armupperr、handr など)
+//! @return 騎士のモデルの表
+//! @detail 剣は右手の骨 handr.002 へスキンした部品として Knight.fbx に入っています。
+//!         騎士の元の歩きは腰を落としたすり足（約1.1m/秒）、走りは剣を前へ突き出した小走り（約1.3m/秒）です。
+//!         ゲームの移動の速さ（歩き約2.4m/秒、ダッシュ約5.5m/秒）に合わせると歩きが約2.2倍速、走りが上限の4倍速で再生され、足がばたついて見えます。
+//!         そのため、歩き・走り・横歩きには Sword and Shield Pack のクリップを騎士の骨格へ移し替えた Knight_mx_*.fbx を使います。
+//!         力尽きるクリップは元のモデルに無いため、Sword and Shield Pack の death を移し替えた Knight_death.fbx を使います。
+//!         このクリップは腰の位置の軸が Mixamo と違う（Z が上、-Y が前）ため、ルートモーションは使わず、その場で倒れます。
 inline CharacterModelProfile MakeKnightPlayerProfile()
 {
     CharacterModelProfile value;
@@ -185,7 +234,8 @@ inline CharacterModelProfile MakeKnightPlayerProfile()
     value.displayName = "Knight";
     value.meshPath = "assets/model/Knight/Knight.fbx";
     value.textureDirectory = "assets/model/Knight/";
-    // Blender の FBX はセンチメートルで書かれる(身長2.16 → 216)。0.082倍で身長約17.7。
+    // 元のモデルは足元を0として身長約2.16で、Blender から書き出した FBX はセンチメートルの単位のため216になる
+    // 0.082倍で身長約17.7になり、Sword and Shield Pack のモデルと並べたときに同じくらいの大きさに見える
     value.modelScale = Vector3(0.082f, 0.082f, 0.082f);
     value.groundY = -0.3f;
     value.weaponBone = "handr.002";
@@ -214,10 +264,12 @@ inline CharacterModelProfile MakeKnightPlayerProfile()
     alias(J::RightFoot, { "footr" });
     alias(J::RightToe, { "toesR" });
     value.clipsDriveWholeBody = true;
-    // pelvis の子で、太もも(thighl / thighr)の親。脚と一緒に動かす。
+
+    // hipl と hipr は pelvis の子で、太もも (thighl、thighr) の親のため、脚と一緒に動かす
     value.extraLowerBodyBones = { "hipl", "hipr" };
     value.useLegacyMotionFiles = false;
-    // クリップの腰の回転は休止姿勢(約88度)を含んだ値なので、休止姿勢へ重ねると二重に回る。そのまま使う。
+
+    // クリップの腰の回転は休止姿勢（約88度）を含んだ値で、休止姿勢へ重ねると二重に回るため、そのまま使う
     value.attackHipsRotationMode = 2;
 
     using Slot = LocomotionClipSlot;
@@ -230,22 +282,25 @@ inline CharacterModelProfile MakeKnightPlayerProfile()
     clip(Slot::RunBackward, "assets/model/Knight/anim/Knight_mx_run_2.fbx");
     clip(Slot::WalkLeft, "assets/model/Knight/anim/Knight_mx_strafe_2.fbx");
     clip(Slot::RunLeft, "assets/model/Knight/anim/Knight_mx_strafe_3.fbx");
-    // 騎士の battle_idle は腰を深く落とした構え(腰の高さが脚の長さの0.68倍)で、へっぴり腰に見えたので、
-    // 前のモデルの待機を移し替えたものを使う。
+
+    // 騎士の battle_idle は腰を深く落とした構え（腰の高さが脚の長さの0.68倍）で腰が引けて見えるため、
+    // Sword and Shield Pack の待機を騎士の骨格へ移し替えたものを使う
     value.idleClip = "assets/model/Knight/anim/Knight_mx_idle.fbx";
     value.impactClip = "assets/model/Knight/anim/Knight_impact.fbx";
     value.deathClip = "assets/model/Knight/anim/Knight_death.fbx";
     value.deathRootMotion = false;
-    // 回避の前転。騎士にも Sword and Shield Pack にも前転が無いので、Unity の無料アセット
-    // 「RPG Character Mecanim Animation Pack FREE」の跳び込み前転を書き出しスクリプトで移し替えたもの
-    // (tools/blender_rpg_to_mixamo.py → tools/blender_export_knight.py の "roll")。
-    // 無い環境ではプログラムで組んだ前転になる。
+
+    // 騎士にも Sword and Shield Pack にも前転のクリップが無いため、Unity の無料アセット
+    // 「RPG Character Mecanim Animation Pack FREE」の跳び込み前転を騎士の骨格へ移し替えたものを使う
+    // ファイルが無い環境ではプログラムで組んだ前転になる
     value.dodgeClip = "assets/model/Knight/anim/Knight_roll.fbx";
     value.attackSet = Combat::PlayerAttackSet::Knight;
     return value;
 }
 
-/** 騎士のモデルが置いてあるか(購入アセットなので、リポジトリを取ってきただけの環境には無い)。 */
+//  騎士のモデルのファイルが置いてあるかを調べる。購入したアセットのため、リポジトリを取得しただけの環境には無い
+//! @retval true  騎士のモデルがある
+//! @retval false 騎士のモデルが無い
 inline bool KnightPlayerModelAvailable()
 {
     std::error_code error;
@@ -254,18 +309,20 @@ inline bool KnightPlayerModelAvailable()
 
 namespace PlayerModelDetail
 {
+
+//  選んだモデルの表を指すポインターの置き場所を返す。未選択の間は nullptr
+//! @return ポインターへの参照。書き換えると選んだモデルが変わる
 inline const CharacterModelProfile*& Active()
 {
     static const CharacterModelProfile* active = nullptr;
     return active;
 }
-}
+}    // namespace PlayerModelDetail
 
-/**
- * 使うプレイヤーのモデルを選ぶ。id は "knight" か "paladin"(Sword and Shield Pack)。
- * 騎士を選んでもモデルが置いていなければ Sword and Shield Pack にする。
- * GameScene の初期化の最初に1回呼ぶ(以降の GetPlayerModelProfile はこれを返す)。
- */
+//  使うプレイヤーのモデルを選ぶ。騎士を選んでもモデルが置いていなければ Sword and Shield Pack にする
+//! @param  [in] id "paladin" または "sword_shield" なら Sword and Shield Pack、それ以外は騎士
+//! @return 選んだモデルの表
+//! @detail GameScene の初期化の最初に1回呼びます。以降の GetPlayerModelProfile はこの関数で選んだ表を返します。
 inline const CharacterModelProfile& SelectPlayerModelProfile(const std::string& id)
 {
     static const CharacterModelProfile swordShield = MakeSwordShieldPlayerProfile();
@@ -275,6 +332,8 @@ inline const CharacterModelProfile& SelectPlayerModelProfile(const std::string& 
     return *PlayerModelDetail::Active();
 }
 
+//  選んだプレイヤーのモデルの表を返す。まだ選んでいなければ騎士を選ぶ
+//! @return 選んだモデルの表
 inline const CharacterModelProfile& GetPlayerModelProfile()
 {
     if (PlayerModelDetail::Active() == nullptr)

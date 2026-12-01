@@ -1,3 +1,7 @@
+//----------------------------------------------------------------------------
+//! @file  LineDrawer.cpp
+//! @brief デバッグ表示用の太さを持つ線分の描画
+//----------------------------------------------------------------------------
 #include    <iostream>
 
 #include    "CommonTypes.h"
@@ -6,76 +10,92 @@
 #include    "CLineMesh.h"
 #include    "CShader.h"
 
-static CLineMesh g_mesh;
-static CMeshRenderer g_renderer;
-static CMaterial g_material;
+//============================================================================
+//! @name 線分の描画リソース
+//============================================================================
+//!@{
 
-static CShader g_shader;
-static ComPtr<ID3D11Buffer> g_linewidthbuffer;
+static CLineMesh g_mesh;            //!< 描画のたびに作り直す線分のメッシュ
+static CMeshRenderer g_renderer;    //!< g_mesh の頂点バッファーとインデックスバッファー
+static CMaterial g_material;        //!< 線の色を拡散色として持つマテリアル
 
-// 線の太さ設定用定数バッファ
+static CShader g_shader;                            //!< 線分を四角形へ広げるジオメトリステージを含むシェーダー
+static ComPtr<ID3D11Buffer> g_linewidthbuffer;      //!< 線の太さの定数バッファー
+
+//!@}
+
+//--------------------------------------------------------------
+//! 線の太さの定数バッファーの内容
+//! @detail GeometryShader.hlsl の cbuffer LINEWIDTH (b6) に対応します。
+//--------------------------------------------------------------
 struct LINEWIDTHCBUFFER {
-    float width[4];             
+    float width[4];    //!< 4要素とも同じ太さ。定数バッファーの大きさを16バイトの倍数にするため配列にする
 };
 
+//----------------------------------------------------------------------------
+//! 線分の描画に使うメッシュ・マテリアル・シェーダー・線の太さの定数バッファーを作る
+//----------------------------------------------------------------------------
 void LineDrawerInit()
 {
     g_mesh.Init(Vector3(0, 0, 0), Vector3(0, 0, 1), 1);
     g_renderer.Init(g_mesh);
 
     MATERIAL mtrl;
-    // マテリアル生成
-    mtrl.Ambient = Color(0, 0, 0, 0);
-    mtrl.Diffuse = Color(1, 1, 1, 1);
-    mtrl.Emission = Color(0, 0, 0, 0);
-    mtrl.Specular = Color(0, 0, 0, 0);
-    mtrl.Shiness = 0;
-    mtrl.TextureEnable = FALSE;
+    mtrl.Ambient = Color(0, 0, 0, 0);       // 環境光の反射なし
+    mtrl.Diffuse = Color(1, 1, 1, 1);       // 白。描画のたびに SetDiffuse で線の色へ置き換える
+    mtrl.Emission = Color(0, 0, 0, 0);      // 自己発光なし
+    mtrl.Specular = Color(0, 0, 0, 0);      // 鏡面反射なし
+    mtrl.Shiness = 0;                       // 鏡面反射を使わないため 0
+    mtrl.TextureEnable = FALSE;             // テクスチャを貼らず、色だけで描く
 
     g_material.Create(mtrl);
 
-    // シェーダーの初期化
     g_shader.Create(
-        "shader/unlitTextureVS.hlsl",           // 頂点シェーダー
-        "shader/unlitTexturePS.hlsl",           // ピクセルシェーダー
-        "shader/GeometryShader.hlsl"            // ジオメトリシェーダ
+        "shader/unlitTextureVS.hlsl",
+        "shader/unlitTexturePS.hlsl",
+        "shader/GeometryShader.hlsl"
     );
 
-    // 定数バッファを作成する（線の太さを渡すため）add 20250724 by tomoki suzuki
+    // 線の太さをジオメトリステージへ渡す定数バッファー
     bool sts = CreateConstantBuffer(
-        Renderer::GetDevice(),                  // デバイスオブジェクト
-        sizeof(LINEWIDTHCBUFFER),               // コンスタントバッファサイズ
-        g_linewidthbuffer.GetAddressOf()        // コンスタントバッファ
+        Renderer::GetDevice(),
+        sizeof(LINEWIDTHCBUFFER),
+        g_linewidthbuffer.GetAddressOf()
     );
 
     assert(sts);
 
 }
 
+//----------------------------------------------------------------------------
+//! 以降に描画する線分の太さを設定する
+//----------------------------------------------------------------------------
 void SetLineWidth(float linewidth) 
 {
 
-    float writedata[4] = { linewidth ,linewidth ,linewidth ,linewidth };
+    float writedata[4] = { linewidth ,linewidth ,linewidth ,linewidth };    // LINEWIDTHCBUFFER と同じ並び
 
-    // 定数バッファへ書き込み
     Renderer::GetDeviceContext()->UpdateSubresource(g_linewidthbuffer.Get(), 0, nullptr, writedata, 0, 0);
 
-    // ジオメトリシェーダーにセット
+    // GeometryShader.hlsl の cbuffer LINEWIDTH (b6) に対応するスロット
     Renderer::GetDeviceContext()->GSSetConstantBuffers(6, 1, g_linewidthbuffer.GetAddressOf());
 
 }
 
+//----------------------------------------------------------------------------
+//! 始点から指定の向きへ指定の長さだけ伸びた線分を描画する
+//----------------------------------------------------------------------------
 void LineDrawerDraw(
     float length,
     Vector3 start,
     Vector3 direction, 
     Color col)
 {
+    // 線分ごとに頂点の位置が変わるため、毎回メッシュを作り直して頂点バッファーを書き換える
     g_mesh.Clear();
     g_mesh.Init(start, direction, length);
-    Matrix4x4 mtx = Matrix4x4::Identity;
+    Matrix4x4 mtx = Matrix4x4::Identity;    // 頂点をワールド座標で作るため、ワールド行列は単位行列
 
-    // 頂点バッファを更新
     g_renderer.Modify(g_mesh.GetVertices());
 
     Renderer::SetWorldMatrix(&mtx);
