@@ -1,45 +1,45 @@
 #pragma once
 
-#include	<vector>
-#include	<wrl/client.h>
-#include	"dx11helper.h"
-#include	"NonCopyable.h"
+#include    <vector>
+#include    <wrl/client.h>
+#include    "dx11helper.h"
+#include    "NonCopyable.h"
 
-#include	"renderer.h"
+#include    "renderer.h"
 
 using Microsoft::WRL::ComPtr;
 
 class CIndexBuffer : NonCopyable {
 
-	ComPtr<ID3D11Buffer> m_IndexBuffer;
+    ComPtr<ID3D11Buffer> m_IndexBuffer;
 
 public:
-	void Create(const std::vector<unsigned int>& indices) {
+    void Create(const std::vector<unsigned int>& indices) {
 
-		// ƒfƒoƒCƒXŽæ“¾
-		ID3D11Device* device = nullptr;
+        // ãƒ‡ãƒã‚¤ã‚¹å–å¾—
+        ID3D11Device* device = nullptr;
 
-		device = Renderer::GetDevice();
+        device = Renderer::GetDevice();
 
-		assert(device);
+        assert(device);
 
-		// ƒCƒ“ƒfƒbƒNƒXƒoƒbƒtƒ@ì¬
-		bool sts = CreateIndexBuffer(
-			device,										// ƒfƒoƒCƒX
-			(unsigned int)(indices.size()),				// ƒCƒ“ƒfƒbƒNƒX”
-			(void*)indices.data(),						// ƒCƒ“ƒfƒbƒNƒXƒf[ƒ^æ“ªƒAƒhƒŒƒX
-			&m_IndexBuffer);							// ƒCƒ“ƒfƒbƒNƒXƒoƒbƒtƒ@
+        // ã‚¤ãƒ³ãƒ‡ãƒƒã‚¯ã‚¹ãƒãƒƒãƒ•ã‚¡ä½œæˆ
+        bool sts = CreateIndexBuffer(
+            device,                                     // ãƒ‡ãƒã‚¤ã‚¹
+            (unsigned int)(indices.size()),             // ã‚¤ãƒ³ãƒ‡ãƒƒã‚¯ã‚¹æ•°
+            (void*)indices.data(),                      // ã‚¤ãƒ³ãƒ‡ãƒƒã‚¯ã‚¹ãƒ‡ãƒ¼ã‚¿å…ˆé ­ã‚¢ãƒ‰ãƒ¬ã‚¹
+            &m_IndexBuffer);                            // ã‚¤ãƒ³ãƒ‡ãƒƒã‚¯ã‚¹ãƒãƒƒãƒ•ã‚¡
 
-		assert(sts == true);
-	}
+        assert(sts == true);
+    }
 
-	void SetGPU() {
-		// ƒfƒoƒCƒXƒRƒ“ƒeƒLƒXƒgŽæ“¾
-		ID3D11DeviceContext* devicecontext = nullptr;
-		devicecontext = Renderer::GetDeviceContext();
+    void SetGPU() {
+        // ãƒ‡ãƒã‚¤ã‚¹ã‚³ãƒ³ãƒ†ã‚­ã‚¹ãƒˆå–å¾—
+        ID3D11DeviceContext* devicecontext = nullptr;
+        devicecontext = Renderer::GetDeviceContext();
 
-		// ƒCƒ“ƒfƒbƒNƒXƒoƒbƒtƒ@‚ðƒZƒbƒg
-		devicecontext->IASetIndexBuffer(m_IndexBuffer.Get(), DXGI_FORMAT_R32_UINT, 0);
+        // ã‚¤ãƒ³ãƒ‡ãƒƒã‚¯ã‚¹ãƒãƒƒãƒ•ã‚¡ã‚’ã‚»ãƒƒãƒˆ
+        devicecontext->IASetIndexBuffer(m_IndexBuffer.Get(), DXGI_FORMAT_R32_UINT, 0);
 
-	}
+    }
 };

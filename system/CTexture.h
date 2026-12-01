@@ -1,43 +1,43 @@
 #pragma once
 
-#include	<d3d11.h>
-#include	<string>
-#include	<wrl/client.h>							// ComPtr‚Ì’è‹`‚ğŠÜ‚Şƒwƒbƒ_ƒtƒ@ƒCƒ‹
-#include	<filesystem>
-#include	<vector>
-#include	"NonCopyable.h"
+#include    <d3d11.h>
+#include    <string>
+#include    <wrl/client.h>                          // ComPtrã®å®šç¾©ã‚’å«ã‚€ãƒ˜ãƒƒãƒ€ãƒ•ã‚¡ã‚¤ãƒ«
+#include    <filesystem>
+#include    <vector>
+#include    "NonCopyable.h"
 
 using Microsoft::WRL::ComPtr;
 
-// ƒeƒNƒXƒ`ƒƒ‚ğˆµ‚¤ƒNƒ‰ƒX
+// ãƒ†ã‚¯ã‚¹ãƒãƒ£ã‚’æ‰±ã†ã‚¯ãƒ©ã‚¹
 class CTexture : NonCopyable
 {
-	std::string m_texname{};						// ƒtƒ@ƒCƒ‹–¼
-	ComPtr<ID3D11ShaderResourceView> m_srv{};		// ƒVƒF[ƒ_[ƒŠƒ\[ƒXƒrƒ…[
+    std::string m_texname{};                        // ãƒ•ã‚¡ã‚¤ãƒ«å
+    ComPtr<ID3D11ShaderResourceView> m_srv{};       // ã‚·ã‚§ãƒ¼ãƒ€ãƒ¼ãƒªã‚½ãƒ¼ã‚¹ãƒ“ãƒ¥ãƒ¼
 
-	int m_width{};									// •
-	int m_height{};									// ‚‚³
-	int m_bpp{};									// BPP
+    int m_width{};                                  // å¹…
+    int m_height{};                                 // é«˜ã•
+    int m_bpp{};                                    // BPP
 public:
-	bool Load(const std::string& filename);
-	bool LoadFromFemory(const unsigned char* data,int len);
+    bool Load(const std::string& filename);
+    bool LoadFromFemory(const unsigned char* data,int len);
 
-	bool Load(const std::u8string& filename);		// 20250711
+    bool Load(const std::u8string& filename);       // 20250711
 
-	void SetGPU();
+    void SetGPU();
 
-	int GetWidth() { return m_width; }				// 20260414
-	int GetHeight() { return m_height; }			// 20260414
+    int GetWidth() { return m_width; }              // 20260414
+    int GetHeight() { return m_height; }            // 20260414
 
-	// Model cache (ModelCache.h). While s_keepPixels is true on this thread, Load keeps the decoded RGBA pixels
-	// so the loader can save them. CreateFromRGBA builds the texture from saved pixels (defined in ModelCache.cpp).
-	static inline thread_local bool s_keepPixels = false;
-	bool CreateFromRGBA(const unsigned char* pixels, int width, int height, const std::string& name);
-	const std::vector<unsigned char>& GetPixels() const { return m_pixels; }
-	void ReleasePixels() { m_pixels.clear(); m_pixels.shrink_to_fit(); }
-	const std::string& GetName() const { return m_texname; }
+    // Model cache (ModelCache.h). While s_keepPixels is true on this thread, Load keeps the decoded RGBA pixels
+    // so the loader can save them. CreateFromRGBA builds the texture from saved pixels (defined in ModelCache.cpp).
+    static inline thread_local bool s_keepPixels = false;
+    bool CreateFromRGBA(const unsigned char* pixels, int width, int height, const std::string& name);
+    const std::vector<unsigned char>& GetPixels() const { return m_pixels; }
+    void ReleasePixels() { m_pixels.clear(); m_pixels.shrink_to_fit(); }
+    const std::string& GetName() const { return m_texname; }
 private:
-	std::vector<unsigned char> m_pixels{};
+    std::vector<unsigned char> m_pixels{};
 public:
 
 };

@@ -1,301 +1,301 @@
 #include    "CommonTypes.h"
-#include	"utility.h"
-#include	<filesystem>
-#include	<string>
-#include	<Windows.h>
-#include	<random>
-#include	<assimp/scene.h>
+#include    "utility.h"
+#include    <filesystem>
+#include    <string>
+#include    <Windows.h>
+#include    <random>
+#include    <assimp/scene.h>
 
 namespace utility {
-    // std::string —p‚ÌƒfƒBƒŒƒNƒgƒŠæ“¾ŠÖ”
+    // std::string ç”¨ã®ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªå–å¾—é–¢æ•°
     std::filesystem::path get_directory(const std::string& path) {
         return std::filesystem::path(path).parent_path();
     }
 
-    // std::u8string —p‚ÌƒfƒBƒŒƒNƒgƒŠæ“¾ŠÖ”
+    // std::u8string ç”¨ã®ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªå–å¾—é–¢æ•°
     std::filesystem::path get_directory(const std::u8string& path) {
         return std::filesystem::path(path).parent_path();
     }
 
-    // std::wstring —p‚ÌƒfƒBƒŒƒNƒgƒŠæ“¾ŠÖ”
+    // std::wstring ç”¨ã®ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªå–å¾—é–¢æ•°
     std::filesystem::path get_directory(const std::wstring& path) {
         return std::filesystem::path(path).parent_path();
     }
 
-	// ƒƒCƒh•¶š(utf16)‚ğ‚“|‚Š‚‰‚“‚É
-	std::string wide_to_multi_winapi(std::wstring const& src)
-	{
-		auto const dest_size = ::WideCharToMultiByte(
-			CP_ACP,
-			0U,
-			src.data(),
-			-1,
-			nullptr,
-			0,
-			nullptr,
-			nullptr);
-		std::vector<char> dest(dest_size, '\0');
-		if (::WideCharToMultiByte(
-			CP_ACP,
-			0U,
-			src.data(),
-			-1,
-			dest.data(),
-			static_cast<int>(dest.size()),
-			nullptr,
-			nullptr) == 0) {
-			throw std::system_error{ static_cast<int>(::GetLastError()), std::system_category() };
-		}
-		dest.resize(std::char_traits<char>::length(dest.data()));
-		dest.shrink_to_fit();
-		return std::string(dest.begin(), dest.end());
-	}
+    // ãƒ¯ã‚¤ãƒ‰æ–‡å­—(utf16)ã‚’ï½“âˆ’ï½Šï½‰ï½“ã«
+    std::string wide_to_multi_winapi(std::wstring const& src)
+    {
+        auto const dest_size = ::WideCharToMultiByte(
+            CP_ACP,
+            0U,
+            src.data(),
+            -1,
+            nullptr,
+            0,
+            nullptr,
+            nullptr);
+        std::vector<char> dest(dest_size, '\0');
+        if (::WideCharToMultiByte(
+            CP_ACP,
+            0U,
+            src.data(),
+            -1,
+            dest.data(),
+            static_cast<int>(dest.size()),
+            nullptr,
+            nullptr) == 0) {
+            throw std::system_error{ static_cast<int>(::GetLastError()), std::system_category() };
+        }
+        dest.resize(std::char_traits<char>::length(dest.data()));
+        dest.shrink_to_fit();
+        return std::string(dest.begin(), dest.end());
+    }
 
-	// utf-8‚ğƒƒCƒh•¶š(utf-16)‚É
-	std::wstring utf8_to_wide_winapi(std::string const& src)
-	{
-		auto const dest_size = ::MultiByteToWideChar(
-			CP_UTF8,			 // ƒ\[ƒX‘¤‚ªUTF-8
-			0U,
-			src.data(),
-			-1,
-			nullptr,
-			0U);
-		std::vector<wchar_t> dest(dest_size, L'\0');
-		if (::MultiByteToWideChar(CP_UTF8, 0U, src.data(), -1, dest.data(), static_cast<int>(dest.size())) == 0) {
-			throw std::system_error{ static_cast<int>(::GetLastError()), std::system_category() };
-		}
-		dest.resize(std::char_traits<wchar_t>::length(dest.data()));
-		dest.shrink_to_fit();
-		return std::wstring(dest.begin(), dest.end());
-	}
+    // utf-8ã‚’ãƒ¯ã‚¤ãƒ‰æ–‡å­—(utf-16)ã«
+    std::wstring utf8_to_wide_winapi(std::string const& src)
+    {
+        auto const dest_size = ::MultiByteToWideChar(
+            CP_UTF8,             // ã‚½ãƒ¼ã‚¹å´ãŒUTF-8
+            0U,
+            src.data(),
+            -1,
+            nullptr,
+            0U);
+        std::vector<wchar_t> dest(dest_size, L'\0');
+        if (::MultiByteToWideChar(CP_UTF8, 0U, src.data(), -1, dest.data(), static_cast<int>(dest.size())) == 0) {
+            throw std::system_error{ static_cast<int>(::GetLastError()), std::system_category() };
+        }
+        dest.resize(std::char_traits<wchar_t>::length(dest.data()));
+        dest.shrink_to_fit();
+        return std::wstring(dest.begin(), dest.end());
+    }
 
-	// utf8‚ğS-JIS‚É
-	std::string utf8_to_multi_winapi(std::string const& src)
-	{
-		auto const wide = utf8_to_wide_winapi(src);
-		return wide_to_multi_winapi(wide);
-	}
+    // utf8ã‚’S-JISã«
+    std::string utf8_to_multi_winapi(std::string const& src)
+    {
+        auto const wide = utf8_to_wide_winapi(src);
+        return wide_to_multi_winapi(wide);
+    }
 
 
-	Matrix4x4 aiMtxToDxMtx(aiMatrix4x4 asimpmtx) 
-	{
-		Matrix4x4 dxmtx;
+    Matrix4x4 aiMtxToDxMtx(aiMatrix4x4 asimpmtx) 
+    {
+        Matrix4x4 dxmtx;
 
-		dxmtx._11 = asimpmtx.a1; dxmtx._12 = asimpmtx.b1; dxmtx._13 = asimpmtx.c1; dxmtx._14 = asimpmtx.d1;
-		dxmtx._21 = asimpmtx.a2; dxmtx._22 = asimpmtx.b2; dxmtx._23 = asimpmtx.c2; dxmtx._24 = asimpmtx.d2;
-		dxmtx._31 = asimpmtx.a3; dxmtx._32 = asimpmtx.b3; dxmtx._33 = asimpmtx.c3; dxmtx._34 = asimpmtx.d3;
-		dxmtx._41 = asimpmtx.a4; dxmtx._42 = asimpmtx.b4; dxmtx._43 = asimpmtx.c4; dxmtx._44 = asimpmtx.d4;
-		return dxmtx;
-	}
+        dxmtx._11 = asimpmtx.a1; dxmtx._12 = asimpmtx.b1; dxmtx._13 = asimpmtx.c1; dxmtx._14 = asimpmtx.d1;
+        dxmtx._21 = asimpmtx.a2; dxmtx._22 = asimpmtx.b2; dxmtx._23 = asimpmtx.c2; dxmtx._24 = asimpmtx.d2;
+        dxmtx._31 = asimpmtx.a3; dxmtx._32 = asimpmtx.b3; dxmtx._33 = asimpmtx.c3; dxmtx._34 = asimpmtx.d3;
+        dxmtx._41 = asimpmtx.a4; dxmtx._42 = asimpmtx.b4; dxmtx._43 = asimpmtx.c4; dxmtx._44 = asimpmtx.d4;
+        return dxmtx;
+    }
 
-	Matrix4x4 CaliculateBillBoardMtx(Matrix4x4 mtxView)
-	{
-		// ƒ[ƒ‹ƒhƒ}ƒgƒŠƒbƒNƒX‚Ì‰Šú‰»
-		Matrix4x4 mtxWorld = Matrix4x4::Identity;
+    Matrix4x4 CaliculateBillBoardMtx(Matrix4x4 mtxView)
+    {
+        // ãƒ¯ãƒ¼ãƒ«ãƒ‰ãƒãƒˆãƒªãƒƒã‚¯ã‚¹ã®åˆæœŸåŒ–
+        Matrix4x4 mtxWorld = Matrix4x4::Identity;
 
-		// ƒrƒ‹ƒ{[ƒh—ps—ñì¬
-		mtxWorld._11 = mtxView._11;
-		mtxWorld._12 = mtxView._21;
-		mtxWorld._13 = mtxView._31;
-		mtxWorld._21 = mtxView._12;
-		mtxWorld._22 = mtxView._22;
-		mtxWorld._23 = mtxView._32;
-		mtxWorld._31 = mtxView._13;
-		mtxWorld._32 = mtxView._23;
-		mtxWorld._33 = mtxView._33;
+        // ãƒ“ãƒ«ãƒœãƒ¼ãƒ‰ç”¨è¡Œåˆ—ä½œæˆ
+        mtxWorld._11 = mtxView._11;
+        mtxWorld._12 = mtxView._21;
+        mtxWorld._13 = mtxView._31;
+        mtxWorld._21 = mtxView._12;
+        mtxWorld._22 = mtxView._22;
+        mtxWorld._23 = mtxView._32;
+        mtxWorld._31 = mtxView._13;
+        mtxWorld._32 = mtxView._23;
+        mtxWorld._33 = mtxView._33;
 
-		return mtxWorld;
-	}
+        return mtxWorld;
+    }
 
-	// ƒ^[ƒQƒbƒg‚Ì•ûŒü‚ğŒü‚­ƒNƒI[ƒ^ƒjƒIƒ“‚ğì¬‚·‚éŠÖ”(ãŒÅ’è‚È‚µ)
-	Quaternion CreateTargetQuaternion(
-		const Vector3 start,
-		const Vector3 end)
-	{
+    // ã‚¿ãƒ¼ã‚²ãƒƒãƒˆã®æ–¹å‘ã‚’å‘ãã‚¯ã‚ªãƒ¼ã‚¿ãƒ‹ã‚ªãƒ³ã‚’ä½œæˆã™ã‚‹é–¢æ•°(ä¸Šå›ºå®šãªã—)
+    Quaternion CreateTargetQuaternion(
+        const Vector3 start,
+        const Vector3 end)
+    {
 
-		Vector3 normalizedStart = start;
-		Vector3 normalizedEnd = end;
+        Vector3 normalizedStart = start;
+        Vector3 normalizedEnd = end;
 
-		normalizedStart.Normalize();
-		normalizedEnd.Normalize();
+        normalizedStart.Normalize();
+        normalizedEnd.Normalize();
 
-		Vector3 cross = normalizedStart.Cross(normalizedEnd);
-		float dotFloat = normalizedStart.Dot(normalizedEnd);
+        Vector3 cross = normalizedStart.Cross(normalizedEnd);
+        float dotFloat = normalizedStart.Dot(normalizedEnd);
 
-		if (dotFloat < -0.999999f) {
-			// ƒxƒNƒgƒ‹‚ª‚Ù‚Ú”½‘Î•ûŒü‚Ìê‡
-			// ”CˆÓ‚Ì’¼ŒğƒxƒNƒgƒ‹‚ğ²‚Æ‚µ‚Ä180“x‰ñ“]
-			Vector3 orthogonal = normalizedStart.Cross(Vector3(1.0f, 0.0f, 0.0f));
+        if (dotFloat < -0.999999f) {
+            // ãƒ™ã‚¯ãƒˆãƒ«ãŒã»ã¼åå¯¾æ–¹å‘ã®å ´åˆ
+            // ä»»æ„ã®ç›´äº¤ãƒ™ã‚¯ãƒˆãƒ«ã‚’è»¸ã¨ã—ã¦180åº¦å›è»¢
+            Vector3 orthogonal = normalizedStart.Cross(Vector3(1.0f, 0.0f, 0.0f));
 
-			if (orthogonal.LengthSquared() < 0.1f) {
-				orthogonal = Vector3(0.0f, 1.0f, 0.0f);
-			}
-			orthogonal.Normalize();
-			return Quaternion::CreateFromAxisAngle(orthogonal, DirectX::XM_PI);
-		}
+            if (orthogonal.LengthSquared() < 0.1f) {
+                orthogonal = Vector3(0.0f, 1.0f, 0.0f);
+            }
+            orthogonal.Normalize();
+            return Quaternion::CreateFromAxisAngle(orthogonal, DirectX::XM_PI);
+        }
 
-		if (dotFloat > 0.999999f) {
-			// ƒxƒNƒgƒ‹‚ª‚Ù‚Ú“¯‚¶•ûŒü‚Ìê‡
-			// ”CˆÓ‚Ì’¼ŒğƒxƒNƒgƒ‹‚ğ²‚Æ‚µ‚Ä0“x‰ñ“]
-			Vector3 orthogonal = normalizedStart.Cross(Vector3(1.0f, 0.0f, 0.0f));
+        if (dotFloat > 0.999999f) {
+            // ãƒ™ã‚¯ãƒˆãƒ«ãŒã»ã¼åŒã˜æ–¹å‘ã®å ´åˆ
+            // ä»»æ„ã®ç›´äº¤ãƒ™ã‚¯ãƒˆãƒ«ã‚’è»¸ã¨ã—ã¦0åº¦å›è»¢
+            Vector3 orthogonal = normalizedStart.Cross(Vector3(1.0f, 0.0f, 0.0f));
 
-			if (orthogonal.LengthSquared() < 0.1f) {
-				orthogonal = Vector3(0.0f, 1.0f, 0.0f);
-			}
-			orthogonal.Normalize();
-			return Quaternion::CreateFromAxisAngle(orthogonal, 0.0f);
-		}
+            if (orthogonal.LengthSquared() < 0.1f) {
+                orthogonal = Vector3(0.0f, 1.0f, 0.0f);
+            }
+            orthogonal.Normalize();
+            return Quaternion::CreateFromAxisAngle(orthogonal, 0.0f);
+        }
 
-		float angle = acosf(dotFloat);
-		cross.Normalize();
-		return Quaternion::CreateFromAxisAngle(cross, angle);
-	}
+        float angle = acosf(dotFloat);
+        cross.Normalize();
+        return Quaternion::CreateFromAxisAngle(cross, angle);
+    }
 
-	// ƒ^[ƒQƒbƒg‚Ì•ûŒü‚ğŒü‚­ƒNƒI[ƒ^ƒjƒIƒ“‚ğì¬‚·‚éŠÖ”(ãŒÅ’è‚ ‚è)
-	Quaternion CreateLookatQuaternion(
-		const Vector3 start,
-		const Vector3 end,
-		const Vector3 up,
-		Matrix4x4& mtx)
-	{
+    // ã‚¿ãƒ¼ã‚²ãƒƒãƒˆã®æ–¹å‘ã‚’å‘ãã‚¯ã‚ªãƒ¼ã‚¿ãƒ‹ã‚ªãƒ³ã‚’ä½œæˆã™ã‚‹é–¢æ•°(ä¸Šå›ºå®šã‚ã‚Š)
+    Quaternion CreateLookatQuaternion(
+        const Vector3 start,
+        const Vector3 end,
+        const Vector3 up,
+        Matrix4x4& mtx)
+    {
 
-		Vector3 axisx{};
-		Vector3 axisy{};
-		Vector3 axisz=(end-start);
+        Vector3 axisx{};
+        Vector3 axisy{};
+        Vector3 axisz=(end-start);
 
-		// ŠOÏ‚ÅX²‚ğ‹‚ß‚é
-		axisx = up.Cross(axisz);
+        // å¤–ç©ã§Xè»¸ã‚’æ±‚ã‚ã‚‹
+        axisx = up.Cross(axisz);
 
-		// ŠOÏ‚ÅY²‚ğ‹‚ß‚é
-		axisy = axisz.Cross(axisx);
+        // å¤–ç©ã§Yè»¸ã‚’æ±‚ã‚ã‚‹
+        axisy = axisz.Cross(axisx);
 
-		// ³‹K‰»
-		axisx.Normalize();
-		axisy.Normalize();
-		axisz.Normalize();
+        // æ­£è¦åŒ–
+        axisx.Normalize();
+        axisy.Normalize();
+        axisz.Normalize();
 
-		mtx = Matrix4x4::Identity;
+        mtx = Matrix4x4::Identity;
 
-		mtx._11 = axisx.x;
-		mtx._12 = axisx.y;
-		mtx._13 = axisx.z;
+        mtx._11 = axisx.x;
+        mtx._12 = axisx.y;
+        mtx._13 = axisx.z;
 
-		mtx._21 = axisy.x;
-		mtx._22 = axisy.y;
-		mtx._23 = axisy.z;
+        mtx._21 = axisy.x;
+        mtx._22 = axisy.y;
+        mtx._23 = axisy.z;
 
-		mtx._31 = axisz.x;
-		mtx._32 = axisz.y;
-		mtx._33 = axisz.z;
+        mtx._31 = axisz.x;
+        mtx._32 = axisz.y;
+        mtx._33 = axisz.z;
 
-		return Quaternion::CreateFromRotationMatrix(mtx);
-	}
+        return Quaternion::CreateFromRotationMatrix(mtx);
+    }
 
-	Vector3 UnprojectSimpleMath(
-		const Vector3& screenPos,
-		float viewportX, float viewportY,
-		float viewportWidth, float viewportHeight,
-		float minZ, float maxZ,
-		const Matrix4x4& projection,
-		const Matrix4x4& view,
-		const Matrix4x4& world)
-	{
-		DirectX::XMVECTOR v = DirectX::XMVectorSet(screenPos.x, screenPos.y, screenPos.z, 1.0f);
+    Vector3 UnprojectSimpleMath(
+        const Vector3& screenPos,
+        float viewportX, float viewportY,
+        float viewportWidth, float viewportHeight,
+        float minZ, float maxZ,
+        const Matrix4x4& projection,
+        const Matrix4x4& view,
+        const Matrix4x4& world)
+    {
+        DirectX::XMVECTOR v = DirectX::XMVectorSet(screenPos.x, screenPos.y, screenPos.z, 1.0f);
 
-		v = DirectX::XMVector3Unproject(
-			v,
-			viewportX, viewportY,
-			viewportWidth, viewportHeight,
-			minZ, maxZ,
-			projection,
-			view,
-			world
-		);
+        v = DirectX::XMVector3Unproject(
+            v,
+            viewportX, viewportY,
+            viewportWidth, viewportHeight,
+            minZ, maxZ,
+            projection,
+            view,
+            world
+        );
 
-		Vector3 worldPos;
-		XMStoreFloat3(&worldPos, v);
-	
-		return worldPos;
-	}
-	
-	std::vector<Vector3> GenerateRandomPointInCircle(
-		float radius,						// ”¼Œa	
-		unsigned int num) {					// ”­¶‚³‚¹‚éŒÂ”
+        Vector3 worldPos;
+        XMStoreFloat3(&worldPos, v);
+    
+        return worldPos;
+    }
+    
+    std::vector<Vector3> GenerateRandomPointInCircle(
+        float radius,                       // åŠå¾„   
+        unsigned int num) {                 // ç™ºç”Ÿã•ã›ã‚‹å€‹æ•°
 
-		std::vector<Vector3> points{};
+        std::vector<Vector3> points{};
 
-		std::random_device rd;
-		std::mt19937	mt(rd());
+        std::random_device rd;
+        std::mt19937    mt(rd());
 
-		std::uniform_real_distribution<float> distazumith(0, 2 * PI);
-		std::uniform_real_distribution<float> distradius(radius * 0.1f, radius);
+        std::uniform_real_distribution<float> distazumith(0, 2 * PI);
+        std::uniform_real_distribution<float> distradius(radius * 0.1f, radius);
 
-		points.resize(num);
+        points.resize(num);
 
-		for (auto& p : points) {
-			float azumith = distazumith(mt);	// Šp“x‚ğ0‚©‚ç2ƒÎ‚Åƒ‰ƒ“ƒ_ƒ€‚É‘I‘ğ
-			float radius = distradius(mt);		// ”¼Œa‚ğƒ‰ƒ“ƒ_ƒ€‚É‘I‘ğ
+        for (auto& p : points) {
+            float azumith = distazumith(mt);    // è§’åº¦ã‚’0ã‹ã‚‰2Ï€ã§ãƒ©ãƒ³ãƒ€ãƒ ã«é¸æŠ
+            float radius = distradius(mt);      // åŠå¾„ã‚’ãƒ©ãƒ³ãƒ€ãƒ ã«é¸æŠ
 
-			p.x = radius * cosf(azumith);
-			p.z = radius * sinf(azumith);
-			p.y = 0.0f;
-		}
+            p.x = radius * cosf(azumith);
+            p.z = radius * sinf(azumith);
+            p.y = 0.0f;
+        }
 
-		return points;
-	}
+        return points;
+    }
 
-	std::vector<Vector3> GeneratePointsInsideCone(
-		float radius,					// ”¼Œa
-		float height,					// ‚‚³
-		unsigned int num				// ŒÂ”
-	)
-	{
-		std::vector<Vector3> points{};
+    std::vector<Vector3> GeneratePointsInsideCone(
+        float radius,                   // åŠå¾„
+        float height,                   // é«˜ã•
+        unsigned int num                // å€‹æ•°
+    )
+    {
+        std::vector<Vector3> points{};
 
-		std::random_device rd;
-		std::mt19937	mt(rd());
+        std::random_device rd;
+        std::mt19937    mt(rd());
 
-		std::uniform_real_distribution<float> distheight(height * 0.1f, height);
-		points = GenerateRandomPointInCircle(radius, num);
+        std::uniform_real_distribution<float> distheight(height * 0.1f, height);
+        points = GenerateRandomPointInCircle(radius, num);
 
-		// w’è‚Ì‚‚³‚ğƒZƒbƒg
-		for (auto& p : points)
-		{
-			p.y = distheight(mt);
-			// w’è‚µ‚½‚‚³‚ÌÛ‚Ì”¼Œa“à‚É—}‚¦‚é
-			// ”ä—áŒvZ
-			// height : radius = p.y : r
-			float r = radius * p.y / height;
-			p.x = p.x * r / radius;
-			p.z = p.z * r / radius;
-		}
+        // æŒ‡å®šã®é«˜ã•ã‚’ã‚»ãƒƒãƒˆ
+        for (auto& p : points)
+        {
+            p.y = distheight(mt);
+            // æŒ‡å®šã—ãŸé«˜ã•ã®éš›ã®åŠå¾„å†…ã«æŠ‘ãˆã‚‹
+            // æ¯”ä¾‹è¨ˆç®—
+            // height : radius = p.y : r
+            float r = radius * p.y / height;
+            p.x = p.x * r / radius;
+            p.z = p.z * r / radius;
+        }
 
-		return points;
-	}
+        return points;
+    }
 
-	// Windows: UTF-16(wstring) -> UTF-8(string)
-	std::string WideToUtf8(const std::wstring& ws)
-	{
-		if (ws.empty()) return {};
-		const int sizeNeeded = ::WideCharToMultiByte(
-			CP_UTF8, 0,
-			ws.data(), (int)ws.size(),
-			nullptr, 0,
-			nullptr, nullptr);
+    // Windows: UTF-16(wstring) -> UTF-8(string)
+    std::string WideToUtf8(const std::wstring& ws)
+    {
+        if (ws.empty()) return {};
+        const int sizeNeeded = ::WideCharToMultiByte(
+            CP_UTF8, 0,
+            ws.data(), (int)ws.size(),
+            nullptr, 0,
+            nullptr, nullptr);
 
-		std::string result(sizeNeeded, '\0');
-		::WideCharToMultiByte(
-			CP_UTF8, 0,
-			ws.data(), (int)ws.size(),
-			result.data(), sizeNeeded,
-			nullptr, nullptr);
-		return result;
-	}
+        std::string result(sizeNeeded, '\0');
+        ::WideCharToMultiByte(
+            CP_UTF8, 0,
+            ws.data(), (int)ws.size(),
+            result.data(), sizeNeeded,
+            nullptr, nullptr);
+        return result;
+    }
 
-	std::string PathToUtf8String(const std::filesystem::path& p)
-	{
-		// Windows‚Í‚±‚ê‚ªˆê”ÔŠmÀi“ú–{ŒêŠÜ‚ß‚ÄˆÀ’èj
-		return WideToUtf8(p.wstring());
-	}
+    std::string PathToUtf8String(const std::filesystem::path& p)
+    {
+        // Windowsã¯ã“ã‚ŒãŒä¸€ç•ªç¢ºå®Ÿï¼ˆæ—¥æœ¬èªå«ã‚ã¦å®‰å®šï¼‰
+        return WideToUtf8(p.wstring());
+    }
 }

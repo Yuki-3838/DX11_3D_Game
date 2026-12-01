@@ -11,32 +11,32 @@
 
 struct EFFECT_VS_IN
 {
-	float4 Position   : POSITION0;
-	float4 Normal     : NORMAL0;
-	float4 Diffuse    : COLOR0;
-	float2 TexCoord   : TEXCOORD0;
-	int4   BoneIndex  : BONEINDEX;
-	float4 BoneWeight : BONEWEIGHT;
+    float4 Position   : POSITION0;
+    float4 Normal     : NORMAL0;
+    float4 Diffuse    : COLOR0;
+    float2 TexCoord   : TEXCOORD0;
+    int4   BoneIndex  : BONEINDEX;
+    float4 BoneWeight : BONEWEIGHT;
 };
 
 struct EFFECT_PS_IN
 {
-	float4 Position : SV_POSITION;
-	float4 Diffuse  : COLOR0;
-	float2 TexCoord : TEXCOORD0;
-	float3 Params   : TEXCOORD1;
-	float4 Params2  : TEXCOORD2;
+    float4 Position : SV_POSITION;
+    float4 Diffuse  : COLOR0;
+    float2 TexCoord : TEXCOORD0;
+    float3 Params   : TEXCOORD1;
+    float4 Params2  : TEXCOORD2;
 };
 
 EFFECT_PS_IN main(in EFFECT_VS_IN In)
 {
-	EFFECT_PS_IN Out;
-	matrix wvp = mul(World, View);
-	wvp = mul(wvp, Projection);
-	Out.Position = mul(float4(In.Position.xyz, 1.0f), wvp);
-	Out.Diffuse = In.Diffuse;
-	Out.TexCoord = In.TexCoord;
-	Out.Params = In.Normal.xyz;
-	Out.Params2 = In.BoneWeight;
-	return Out;
+    EFFECT_PS_IN Out;
+    matrix wvp = mul(World, View);
+    wvp = mul(wvp, Projection);
+    Out.Position = mul(float4(In.Position.xyz, 1.0f), wvp);
+    Out.Diffuse = In.Diffuse;
+    Out.TexCoord = In.TexCoord;
+    Out.Params = In.Normal.xyz;
+    Out.Params2 = In.BoneWeight;
+    return Out;
 }

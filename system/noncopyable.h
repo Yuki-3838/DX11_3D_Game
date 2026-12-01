@@ -2,27 +2,27 @@
 
 /**
  * @class NonCopyable
- * @brief �R�s�[���֎~���邽�߂̃N���X�ł��B
+ * @brief コピーを禁止するためのクラスです。
  *
- * ���̃N���X�́A�h���N���X�̃R�s�[�Ƒ����h�����߂ɐ݌v����Ă��܂��B
- * �R�s�[�R���X�g���N�^�ƃR�s�[������Z�q���폜���Ă��܂��B
+ * このクラスは、派生クラスのコピーと代入を防ぐために設計されています。
+ * コピーコンストラクタとコピー代入演算子を削除しています。
  */
 class NonCopyable {
 public:
     /**
-     * @brief �f�t�H���g�R���X�g���N�^�B
+     * @brief デフォルトコンストラクタ。
      */
     NonCopyable() = default;
 
     /**
-     * @brief �R�s�[�R���X�g���N�^���폜�B
-     * @details ���̃N���X�̃I�u�W�F�N�g�̃R�s�[�͋�����Ă��Ȃ����߁A�R�s�[�R���X�g���N�^�͍폜����Ă��܂��B
+     * @brief コピーコンストラクタを削除。
+     * @details このクラスのオブジェクトのコピーは許可されていないため、コピーコンストラクタは削除されています。
      */
     NonCopyable(const NonCopyable&) = delete;
 
     /**
-     * @brief �R�s�[������Z�q���폜�B
-     * @details ���̃N���X�̃I�u�W�F�N�g�̑���͋�����Ă��Ȃ����߁A�R�s�[������Z�q�͍폜����Ă��܂��B
+     * @brief コピー代入演算子を削除。
+     * @details このクラスのオブジェクトの代入は許可されていないため、コピー代入演算子は削除されています。
      */
     NonCopyable& operator=(const NonCopyable&) = delete;
 };

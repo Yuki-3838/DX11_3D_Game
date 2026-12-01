@@ -1,9 +1,9 @@
 #include    "../system/commontypes.h"
-#include	"PlaneDrawer.h"
+#include    "PlaneDrawer.h"
 
-#include	"CMeshRenderer.h"
-#include	"CMaterial.h"
-#include	"CPlaneMesh.h"
+#include    "CMeshRenderer.h"
+#include    "CMaterial.h"
+#include    "CPlaneMesh.h"
 #include    "CShader.h"
 
 static CPlaneMesh g_mesh;
@@ -14,54 +14,54 @@ static CShader g_shader;
 
 void PlaneDrawerInit()
 {
-	g_mesh.Init(1, 1,		// •ªŠ„” 
-		1,					// •		
-		1, 					// ‚‚³
-		Color(1, 1, 1, 1),	// F
-		Vector3(0, 0, -1));	// –@ü
+    g_mesh.Init(1, 1,       // åˆ†å‰²æ•° 
+        1,                  // å¹…      
+        1,                  // é«˜ã•
+        Color(1, 1, 1, 1),  // è‰²
+        Vector3(0, 0, -1)); // æ³•ç·š
 
-	g_renderer.Init(g_mesh);
+    g_renderer.Init(g_mesh);
 
-	// ƒ}ƒeƒŠƒAƒ‹¶¬
-	MATERIAL mtrl;
+    // ãƒãƒ†ãƒªã‚¢ãƒ«ç”Ÿæˆ
+    MATERIAL mtrl;
 
-	mtrl.Ambient = Color(0, 0, 0, 0);
-	mtrl.Diffuse = Color(1, 1, 1, 1);
-	mtrl.Emission = Color(0, 0, 0, 0);
-	mtrl.Specular = Color(0, 0, 0, 0);
-	mtrl.Shiness = 0;
-	mtrl.TextureEnable = FALSE;
+    mtrl.Ambient = Color(0, 0, 0, 0);
+    mtrl.Diffuse = Color(1, 1, 1, 1);
+    mtrl.Emission = Color(0, 0, 0, 0);
+    mtrl.Specular = Color(0, 0, 0, 0);
+    mtrl.Shiness = 0;
+    mtrl.TextureEnable = FALSE;
 
-	g_material.Create(mtrl);
+    g_material.Create(mtrl);
 
-	// ƒVƒF[ƒ_[‚Ì‰Šú‰»
-	g_shader.Create(
-		"shader/unlitTextureVS.hlsl",				// ’¸“_ƒVƒF[ƒ_[
-		"shader/unlitTexturePS.hlsl");			// ƒsƒNƒZƒ‹ƒVƒF[ƒ_[
+    // ã‚·ã‚§ãƒ¼ãƒ€ãƒ¼ã®åˆæœŸåŒ–
+    g_shader.Create(
+        "shader/unlitTextureVS.hlsl",               // é ‚ç‚¹ã‚·ã‚§ãƒ¼ãƒ€ãƒ¼
+        "shader/unlitTexturePS.hlsl");          // ãƒ”ã‚¯ã‚»ãƒ«ã‚·ã‚§ãƒ¼ãƒ€ãƒ¼
 
 }
 
-// •½–Ê•`‰æ
+// å¹³é¢æç”»
 void PlaneDrawerDraw(Vector3 rot,
-	float width,float height, 
-	Color col, 
-	float posx, float posy, float posz)
+    float width,float height, 
+    Color col, 
+    float posx, float posy, float posz)
 {
 
-	Matrix4x4 rmtx = Matrix4x4::CreateFromYawPitchRoll(rot.y, rot.x, rot.z);
-	Matrix4x4 smtx = Matrix4x4::CreateScale(width, height, 1);
-	Matrix4x4 mtx = smtx * rmtx;
+    Matrix4x4 rmtx = Matrix4x4::CreateFromYawPitchRoll(rot.y, rot.x, rot.z);
+    Matrix4x4 smtx = Matrix4x4::CreateScale(width, height, 1);
+    Matrix4x4 mtx = smtx * rmtx;
 
-	mtx._41 = posx;
-	mtx._42 = posy;
-	mtx._43 = posz;
+    mtx._41 = posx;
+    mtx._42 = posy;
+    mtx._43 = posz;
 
-	Renderer::SetWorldMatrix(&mtx);
-	g_material.SetDiffuse(col);
-	g_material.Update();
+    Renderer::SetWorldMatrix(&mtx);
+    g_material.SetDiffuse(col);
+    g_material.Update();
 
-	g_shader.SetGPU();
+    g_shader.SetGPU();
 
-	g_material.SetGPU();
-	g_renderer.Draw();
+    g_material.SetGPU();
+    g_renderer.Draw();
 }

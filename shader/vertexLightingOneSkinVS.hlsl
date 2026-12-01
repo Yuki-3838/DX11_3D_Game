@@ -4,11 +4,11 @@ SKIN_PS_IN main(in VSONESKIN_IN In)
 {
     SKIN_PS_IN Out;
 
-	// �����X�L�����_�u�����h�̏���
+    // �����X�L�����_�u�����h�̏���
     float4x4 comb = (float4x4) 0;
     for (int i = 0; i < 4; i++)
     {
-		// �d�݂��v�Z���Ȃ���s�񐶐�
+        // �d�݂��v�Z���Ȃ���s�񐶐�
         comb += BoneMatrix[In.BoneIndex[i]] * In.BoneWeight[i];
     }
 
@@ -17,11 +17,11 @@ SKIN_PS_IN main(in VSONESKIN_IN In)
     Pos = mul(In.Position,comb);
     In.Position = Pos;
 
-	//
+    //
     matrix wvp;
     wvp = mul(World, View);
     wvp = mul(wvp, Projection);
-	
+    
     float4 worldNormal, normal;
     normal = float4(In.Normal.xyz, 0.0);
     worldNormal = mul(normal, World);

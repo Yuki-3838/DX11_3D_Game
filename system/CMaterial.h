@@ -1,162 +1,162 @@
 #pragma once
-#include	<Windows.h>
-#include	<d3d11.h>
-#include	<wrl/client.h>
-#include	"dx11helper.h"
-#include	"renderer.h"
-#include	"NonCopyable.h"
+#include    <Windows.h>
+#include    <d3d11.h>
+#include    <wrl/client.h>
+#include    "dx11helper.h"
+#include    "renderer.h"
+#include    "NonCopyable.h"
 
-// ƒ}ƒeƒŠƒAƒ‹
+// ãƒžãƒ†ãƒªã‚¢ãƒ«
 /*
 struct MATERIAL {
-	DirectX::XMFLOAT4 Ambient;
-	DirectX::XMFLOAT4 Diffuse;
-	DirectX::XMFLOAT4 Specular;
-	DirectX::XMFLOAT4 Emission;
-	float	Shiness;
-	BOOL	TextureEnable;
-	float	Dummy[2];
+    DirectX::XMFLOAT4 Ambient;
+    DirectX::XMFLOAT4 Diffuse;
+    DirectX::XMFLOAT4 Specular;
+    DirectX::XMFLOAT4 Emission;
+    float   Shiness;
+    BOOL    TextureEnable;
+    float   Dummy[2];
 
-	MATERIAL() :
-		Ambient(DirectX::XMFLOAT4(0, 0, 0, 0)),
-		Diffuse(DirectX::XMFLOAT4(0, 0, 0, 0)),
-		Specular(DirectX::XMFLOAT4(0, 0, 0, 0)),
-		Shiness(0),
-		Emission(DirectX::XMFLOAT4(0, 0, 0, 0)),
-		TextureEnable(FALSE)
-	{
-	}
+    MATERIAL() :
+        Ambient(DirectX::XMFLOAT4(0, 0, 0, 0)),
+        Diffuse(DirectX::XMFLOAT4(0, 0, 0, 0)),
+        Specular(DirectX::XMFLOAT4(0, 0, 0, 0)),
+        Shiness(0),
+        Emission(DirectX::XMFLOAT4(0, 0, 0, 0)),
+        TextureEnable(FALSE)
+    {
+    }
 };
 */
 
 class CMaterial : NonCopyable {
 
-	struct ConstantBufferMaterial {
-		MATERIAL	Material;
-	};
+    struct ConstantBufferMaterial {
+        MATERIAL    Material;
+    };
 
-	MATERIAL	m_Material{};
-	Microsoft::WRL::ComPtr<ID3D11Buffer> m_pConstantBufferMaterial;
+    MATERIAL    m_Material{};
+    Microsoft::WRL::ComPtr<ID3D11Buffer> m_pConstantBufferMaterial;
 
 public:
-	CMaterial() {}
-	CMaterial(MATERIAL mtrl) {
-		Create(mtrl);
-	}
-	~CMaterial() {
-		Uninit();
-	}
+    CMaterial() {}
+    CMaterial(MATERIAL mtrl) {
+        Create(mtrl);
+    }
+    ~CMaterial() {
+        Uninit();
+    }
 
-	bool Create(MATERIAL mtrl) {
+    bool Create(MATERIAL mtrl) {
 
-		ID3D11Device* dev;
-		dev = Renderer::GetDevice();
+        ID3D11Device* dev;
+        dev = Renderer::GetDevice();
 
-		// ƒRƒ“ƒXƒ^ƒ“ƒgƒoƒbƒtƒ@ì¬
-		bool sts = CreateConstantBuffer(
-			dev,								// ƒfƒoƒCƒX
-			sizeof(ConstantBufferMaterial),		// ƒTƒCƒY
-			m_pConstantBufferMaterial.GetAddressOf());		// ƒRƒ“ƒXƒ^ƒ“ƒgƒoƒbƒtƒ@‚S
-		if (!sts) {
-			MessageBox(NULL, L"CreateBuffer(constant buffer Material) error", L"Error", MB_OK);
-			return false;
-		}
+        // ã‚³ãƒ³ã‚¹ã‚¿ãƒ³ãƒˆãƒãƒƒãƒ•ã‚¡ä½œæˆ
+        bool sts = CreateConstantBuffer(
+            dev,                                // ãƒ‡ãƒã‚¤ã‚¹
+            sizeof(ConstantBufferMaterial),     // ã‚µã‚¤ã‚º
+            m_pConstantBufferMaterial.GetAddressOf());      // ã‚³ãƒ³ã‚¹ã‚¿ãƒ³ãƒˆãƒãƒƒãƒ•ã‚¡ï¼”
+        if (!sts) {
+            MessageBox(NULL, L"CreateBuffer(constant buffer Material) error", L"Error", MB_OK);
+            return false;
+        }
 
-		m_Material.Ambient = mtrl.Ambient;
-		m_Material.Diffuse = mtrl.Diffuse;
-		m_Material.Specular = mtrl.Specular;
-		m_Material.Emission = mtrl.Emission;
-		m_Material.Shiness = mtrl.Shiness;
-		m_Material.TextureEnable = mtrl.TextureEnable;
+        m_Material.Ambient = mtrl.Ambient;
+        m_Material.Diffuse = mtrl.Diffuse;
+        m_Material.Specular = mtrl.Specular;
+        m_Material.Emission = mtrl.Emission;
+        m_Material.Shiness = mtrl.Shiness;
+        m_Material.TextureEnable = mtrl.TextureEnable;
 
-		Update();
+        Update();
 
-		return true;
-	}
+        return true;
+    }
 
-	void Update() {
-		ConstantBufferMaterial		cb{};
+    void Update() {
+        ConstantBufferMaterial      cb{};
 
-		cb.Material = m_Material;
+        cb.Material = m_Material;
 
-		ID3D11DeviceContext* devcontext;
-		devcontext = Renderer::GetDeviceContext();
+        ID3D11DeviceContext* devcontext;
+        devcontext = Renderer::GetDeviceContext();
 
-		devcontext->UpdateSubresource(
-			m_pConstantBufferMaterial.Get(),
-			0,
-			nullptr,
-			&cb,
-			0, 0);
+        devcontext->UpdateSubresource(
+            m_pConstantBufferMaterial.Get(),
+            0,
+            nullptr,
+            &cb,
+            0, 0);
 
-		// ƒRƒ“ƒXƒ^ƒ“ƒgƒoƒbƒtƒ@4‚ð‚‚3ƒŒƒWƒXƒ^‚ÖƒZƒbƒgi’¸“_ƒVƒF[ƒ_[—pj
-		devcontext->VSSetConstantBuffers(3, 1, m_pConstantBufferMaterial.GetAddressOf());
+        // ã‚³ãƒ³ã‚¹ã‚¿ãƒ³ãƒˆãƒãƒƒãƒ•ã‚¡4ã‚’ï½‚3ãƒ¬ã‚¸ã‚¹ã‚¿ã¸ã‚»ãƒƒãƒˆï¼ˆé ‚ç‚¹ã‚·ã‚§ãƒ¼ãƒ€ãƒ¼ç”¨ï¼‰
+        devcontext->VSSetConstantBuffers(3, 1, m_pConstantBufferMaterial.GetAddressOf());
 
-		// ƒRƒ“ƒXƒ^ƒ“ƒgƒoƒbƒtƒ@4‚ð‚‚3ƒŒƒWƒXƒ^‚ÖƒZƒbƒg(ƒsƒNƒZƒ‹ƒVƒF[ƒ_[—p)
-		devcontext->PSSetConstantBuffers(3, 1, m_pConstantBufferMaterial.GetAddressOf());
+        // ã‚³ãƒ³ã‚¹ã‚¿ãƒ³ãƒˆãƒãƒƒãƒ•ã‚¡4ã‚’ï½‚3ãƒ¬ã‚¸ã‚¹ã‚¿ã¸ã‚»ãƒƒãƒˆ(ãƒ”ã‚¯ã‚»ãƒ«ã‚·ã‚§ãƒ¼ãƒ€ãƒ¼ç”¨)
+        devcontext->PSSetConstantBuffers(3, 1, m_pConstantBufferMaterial.GetAddressOf());
 
-	}
+    }
 
-	void SetGPU() {
+    void SetGPU() {
 
-		ID3D11DeviceContext* devcontext;
-		devcontext = Renderer::GetDeviceContext();
+        ID3D11DeviceContext* devcontext;
+        devcontext = Renderer::GetDeviceContext();
 
-		// ƒRƒ“ƒXƒ^ƒ“ƒgƒoƒbƒtƒ@4‚ð‚‚3ƒŒƒWƒXƒ^‚ÖƒZƒbƒgi’¸“_ƒVƒF[ƒ_[—pj
-		devcontext->VSSetConstantBuffers(3, 1, m_pConstantBufferMaterial.GetAddressOf());
+        // ã‚³ãƒ³ã‚¹ã‚¿ãƒ³ãƒˆãƒãƒƒãƒ•ã‚¡4ã‚’ï½‚3ãƒ¬ã‚¸ã‚¹ã‚¿ã¸ã‚»ãƒƒãƒˆï¼ˆé ‚ç‚¹ã‚·ã‚§ãƒ¼ãƒ€ãƒ¼ç”¨ï¼‰
+        devcontext->VSSetConstantBuffers(3, 1, m_pConstantBufferMaterial.GetAddressOf());
 
-		// ƒRƒ“ƒXƒ^ƒ“ƒgƒoƒbƒtƒ@4‚ð‚‚3ƒŒƒWƒXƒ^‚ÖƒZƒbƒg(ƒsƒNƒZƒ‹ƒVƒF[ƒ_[—p)
-		devcontext->PSSetConstantBuffers(3, 1, m_pConstantBufferMaterial.GetAddressOf());
-	}
+        // ã‚³ãƒ³ã‚¹ã‚¿ãƒ³ãƒˆãƒãƒƒãƒ•ã‚¡4ã‚’ï½‚3ãƒ¬ã‚¸ã‚¹ã‚¿ã¸ã‚»ãƒƒãƒˆ(ãƒ”ã‚¯ã‚»ãƒ«ã‚·ã‚§ãƒ¼ãƒ€ãƒ¼ç”¨)
+        devcontext->PSSetConstantBuffers(3, 1, m_pConstantBufferMaterial.GetAddressOf());
+    }
 
-	void SetMaterial(const MATERIAL& mtrl) {
-		ConstantBufferMaterial		cb{};
+    void SetMaterial(const MATERIAL& mtrl) {
+        ConstantBufferMaterial      cb{};
 
-		cb.Material = mtrl;
+        cb.Material = mtrl;
 
-		ID3D11DeviceContext* devcontext;
-		//		devcontext = CDirectXGraphics::GetInstance()->GetImmediateContext();
-		devcontext = Renderer::GetDeviceContext();
+        ID3D11DeviceContext* devcontext;
+        //      devcontext = CDirectXGraphics::GetInstance()->GetImmediateContext();
+        devcontext = Renderer::GetDeviceContext();
 
-		devcontext->UpdateSubresource(
-			m_pConstantBufferMaterial.Get(),
-			0,
-			nullptr,
-			&cb,
-			0, 0);
+        devcontext->UpdateSubresource(
+            m_pConstantBufferMaterial.Get(),
+            0,
+            nullptr,
+            &cb,
+            0, 0);
 
-		// ƒRƒ“ƒXƒ^ƒ“ƒgƒoƒbƒtƒ@4‚ð‚‚3ƒŒƒWƒXƒ^‚ÖƒZƒbƒgi’¸“_ƒVƒF[ƒ_[—pj
-		devcontext->VSSetConstantBuffers(3, 1, m_pConstantBufferMaterial.GetAddressOf());
+        // ã‚³ãƒ³ã‚¹ã‚¿ãƒ³ãƒˆãƒãƒƒãƒ•ã‚¡4ã‚’ï½‚3ãƒ¬ã‚¸ã‚¹ã‚¿ã¸ã‚»ãƒƒãƒˆï¼ˆé ‚ç‚¹ã‚·ã‚§ãƒ¼ãƒ€ãƒ¼ç”¨ï¼‰
+        devcontext->VSSetConstantBuffers(3, 1, m_pConstantBufferMaterial.GetAddressOf());
 
-		// ƒRƒ“ƒXƒ^ƒ“ƒgƒoƒbƒtƒ@4‚ð‚‚3ƒŒƒWƒXƒ^‚ÖƒZƒbƒg(ƒsƒNƒZƒ‹ƒVƒF[ƒ_[—p)
-		devcontext->PSSetConstantBuffers(3, 1, m_pConstantBufferMaterial.GetAddressOf());
+        // ã‚³ãƒ³ã‚¹ã‚¿ãƒ³ãƒˆãƒãƒƒãƒ•ã‚¡4ã‚’ï½‚3ãƒ¬ã‚¸ã‚¹ã‚¿ã¸ã‚»ãƒƒãƒˆ(ãƒ”ã‚¯ã‚»ãƒ«ã‚·ã‚§ãƒ¼ãƒ€ãƒ¼ç”¨)
+        devcontext->PSSetConstantBuffers(3, 1, m_pConstantBufferMaterial.GetAddressOf());
 
-	}
+    }
 
-	void Uninit() {
-	}
+    void Uninit() {
+    }
 
-	void SetDiffuse(DirectX::XMFLOAT4 diffuse) {
-		m_Material.Diffuse = diffuse;
-	}
+    void SetDiffuse(DirectX::XMFLOAT4 diffuse) {
+        m_Material.Diffuse = diffuse;
+    }
 
-	void SetAmbient(DirectX::XMFLOAT4 ambient) {
-		m_Material.Ambient = ambient;
-	}
+    void SetAmbient(DirectX::XMFLOAT4 ambient) {
+        m_Material.Ambient = ambient;
+    }
 
-	void SetSpecular(DirectX::XMFLOAT4 specular) {
-		m_Material.Specular = specular;
-	}
+    void SetSpecular(DirectX::XMFLOAT4 specular) {
+        m_Material.Specular = specular;
+    }
 
-	void SetEmission(DirectX::XMFLOAT4 emission) {
-		m_Material.Emission = emission;
-	}
+    void SetEmission(DirectX::XMFLOAT4 emission) {
+        m_Material.Emission = emission;
+    }
 
-	void SetShiness(float shiness) {
-		m_Material.Shiness = shiness;
-	}
+    void SetShiness(float shiness) {
+        m_Material.Shiness = shiness;
+    }
 
-	bool isDiffuseTextureEnable() {
-		return m_Material.TextureEnable == TRUE;
-	}
+    bool isDiffuseTextureEnable() {
+        return m_Material.TextureEnable == TRUE;
+    }
 };

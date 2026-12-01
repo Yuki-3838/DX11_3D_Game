@@ -1,9 +1,9 @@
-#include	<iostream>
+#include    <iostream>
 
-#include	"CommonTypes.h"
-#include	"CMeshRenderer.h"
-#include	"CMaterial.h"
-#include	"CLineMesh.h"
+#include    "CommonTypes.h"
+#include    "CMeshRenderer.h"
+#include    "CMaterial.h"
+#include    "CLineMesh.h"
 #include    "CShader.h"
 
 static CLineMesh g_mesh;
@@ -13,76 +13,76 @@ static CMaterial g_material;
 static CShader g_shader;
 static ComPtr<ID3D11Buffer> g_linewidthbuffer;
 
-// ê¸ÇÃëæÇ≥ê›íËópíËêîÉoÉbÉtÉ@
+// Á∑ö„ÅÆÂ§™„ÅïË®≠ÂÆöÁî®ÂÆöÊï∞„Éê„ÉÉ„Éï„Ç°
 struct LINEWIDTHCBUFFER {
-	float width[4];				
+    float width[4];             
 };
 
 void LineDrawerInit()
 {
-	g_mesh.Init(Vector3(0, 0, 0), Vector3(0, 0, 1), 1);
-	g_renderer.Init(g_mesh);
+    g_mesh.Init(Vector3(0, 0, 0), Vector3(0, 0, 1), 1);
+    g_renderer.Init(g_mesh);
 
-	MATERIAL mtrl;
-	// É}ÉeÉäÉAÉãê∂ê¨
-	mtrl.Ambient = Color(0, 0, 0, 0);
-	mtrl.Diffuse = Color(1, 1, 1, 1);
-	mtrl.Emission = Color(0, 0, 0, 0);
-	mtrl.Specular = Color(0, 0, 0, 0);
-	mtrl.Shiness = 0;
-	mtrl.TextureEnable = FALSE;
+    MATERIAL mtrl;
+    // „Éû„ÉÜ„É™„Ç¢„É´ÁîüÊàê
+    mtrl.Ambient = Color(0, 0, 0, 0);
+    mtrl.Diffuse = Color(1, 1, 1, 1);
+    mtrl.Emission = Color(0, 0, 0, 0);
+    mtrl.Specular = Color(0, 0, 0, 0);
+    mtrl.Shiness = 0;
+    mtrl.TextureEnable = FALSE;
 
-	g_material.Create(mtrl);
+    g_material.Create(mtrl);
 
-	// ÉVÉFÅ[É_Å[ÇÃèâä˙âª
-	g_shader.Create(
-		"shader/unlitTextureVS.hlsl",			// í∏ì_ÉVÉFÅ[É_Å[
-		"shader/unlitTexturePS.hlsl",			// ÉsÉNÉZÉãÉVÉFÅ[É_Å[
-		"shader/GeometryShader.hlsl"			// ÉWÉIÉÅÉgÉäÉVÉFÅ[É_
-	);
+    // „Ç∑„Çß„Éº„ÉÄ„Éº„ÅÆÂàùÊúüÂåñ
+    g_shader.Create(
+        "shader/unlitTextureVS.hlsl",           // È†ÇÁÇπ„Ç∑„Çß„Éº„ÉÄ„Éº
+        "shader/unlitTexturePS.hlsl",           // „Éî„ÇØ„Çª„É´„Ç∑„Çß„Éº„ÉÄ„Éº
+        "shader/GeometryShader.hlsl"            // „Ç∏„Ç™„É°„Éà„É™„Ç∑„Çß„Éº„ÉÄ
+    );
 
-	// íËêîÉoÉbÉtÉ@ÇçÏê¨Ç∑ÇÈÅiê¸ÇÃëæÇ≥ÇìnÇ∑ÇΩÇﬂÅjadd 20250724 by tomoki suzuki
-	bool sts = CreateConstantBuffer(
-		Renderer::GetDevice(),					// ÉfÉoÉCÉXÉIÉuÉWÉFÉNÉg
-		sizeof(LINEWIDTHCBUFFER),				// ÉRÉìÉXÉ^ÉìÉgÉoÉbÉtÉ@ÉTÉCÉY
-		g_linewidthbuffer.GetAddressOf()		// ÉRÉìÉXÉ^ÉìÉgÉoÉbÉtÉ@
-	);
+    // ÂÆöÊï∞„Éê„ÉÉ„Éï„Ç°„Çí‰ΩúÊàê„Åô„ÇãÔºàÁ∑ö„ÅÆÂ§™„Åï„ÇíÊ∏°„Åô„Åü„ÇÅÔºâadd 20250724 by tomoki suzuki
+    bool sts = CreateConstantBuffer(
+        Renderer::GetDevice(),                  // „Éá„Éê„Ç§„Çπ„Ç™„Éñ„Ç∏„Çß„ÇØ„Éà
+        sizeof(LINEWIDTHCBUFFER),               // „Ç≥„É≥„Çπ„Çø„É≥„Éà„Éê„ÉÉ„Éï„Ç°„Çµ„Ç§„Ç∫
+        g_linewidthbuffer.GetAddressOf()        // „Ç≥„É≥„Çπ„Çø„É≥„Éà„Éê„ÉÉ„Éï„Ç°
+    );
 
-	assert(sts);
+    assert(sts);
 
 }
 
 void SetLineWidth(float linewidth) 
 {
 
-	float writedata[4] = { linewidth ,linewidth ,linewidth ,linewidth };
+    float writedata[4] = { linewidth ,linewidth ,linewidth ,linewidth };
 
-	// íËêîÉoÉbÉtÉ@Ç÷èëÇ´çûÇ›
-	Renderer::GetDeviceContext()->UpdateSubresource(g_linewidthbuffer.Get(), 0, nullptr, writedata, 0, 0);
+    // ÂÆöÊï∞„Éê„ÉÉ„Éï„Ç°„Å∏Êõ∏„ÅçËæº„Åø
+    Renderer::GetDeviceContext()->UpdateSubresource(g_linewidthbuffer.Get(), 0, nullptr, writedata, 0, 0);
 
-	// ÉWÉIÉÅÉgÉäÉVÉFÅ[É_Å[Ç…ÉZÉbÉg
-	Renderer::GetDeviceContext()->GSSetConstantBuffers(6, 1, g_linewidthbuffer.GetAddressOf());
+    // „Ç∏„Ç™„É°„Éà„É™„Ç∑„Çß„Éº„ÉÄ„Éº„Å´„Çª„ÉÉ„Éà
+    Renderer::GetDeviceContext()->GSSetConstantBuffers(6, 1, g_linewidthbuffer.GetAddressOf());
 
 }
 
 void LineDrawerDraw(
-	float length,
-	Vector3 start,
-	Vector3 direction, 
-	Color col)
+    float length,
+    Vector3 start,
+    Vector3 direction, 
+    Color col)
 {
-	g_mesh.Clear();
-	g_mesh.Init(start, direction, length);
-	Matrix4x4 mtx = Matrix4x4::Identity;
+    g_mesh.Clear();
+    g_mesh.Init(start, direction, length);
+    Matrix4x4 mtx = Matrix4x4::Identity;
 
-	// í∏ì_ÉoÉbÉtÉ@ÇçXêV
-	g_renderer.Modify(g_mesh.GetVertices());
+    // È†ÇÁÇπ„Éê„ÉÉ„Éï„Ç°„ÇíÊõ¥Êñ∞
+    g_renderer.Modify(g_mesh.GetVertices());
 
-	Renderer::SetWorldMatrix(&mtx);
-	g_material.SetDiffuse(col);
-	g_material.Update();
+    Renderer::SetWorldMatrix(&mtx);
+    g_material.SetDiffuse(col);
+    g_material.Update();
 
-	g_shader.SetGPU();
-	g_material.SetGPU();
-	g_renderer.Draw(D3D11_PRIMITIVE_TOPOLOGY_LINESTRIP);
+    g_shader.SetGPU();
+    g_material.SetGPU();
+    g_renderer.Draw(D3D11_PRIMITIVE_TOPOLOGY_LINESTRIP);
 }

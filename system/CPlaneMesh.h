@@ -1,47 +1,47 @@
 #pragma once
-#include	<simplemath.h>
-#include	<random>
-#include	"CMesh.h"
+#include    <simplemath.h>
+#include    <random>
+#include    "CMesh.h"
 
 class CPlaneMesh : public CMesh {
 public:
-	struct FACE {
-		unsigned int idx[3];
-	};
+    struct FACE {
+        unsigned int idx[3];
+    };
 
-	void Init(int divx, int divy,
-		float width, float height,
-		DirectX::SimpleMath::Color color,
-		DirectX::SimpleMath::Vector3 normal,
-		bool xzflag = false,
-		bool cwflag = true);
+    void Init(int divx, int divy,
+        float width, float height,
+        DirectX::SimpleMath::Color color,
+        DirectX::SimpleMath::Vector3 normal,
+        bool xzflag = false,
+        bool cwflag = true);
 
-	void CreateVertex();
-	void CreateVertexXZ();
+    void CreateVertex();
+    void CreateVertexXZ();
 
-	void CreateIndexCW();						// Œv‰ñ‚è‚ÉƒCƒ“ƒfƒbƒNƒX‚ğ¶¬
-	void CreateIndexCCW();						// ”½Œv‰ñ‚è‚ÉƒCƒ“ƒfƒbƒNƒX‚ğ¶¬		
+    void CreateIndexCW();                       // æ™‚è¨ˆå›ã‚Šã«ã‚¤ãƒ³ãƒ‡ãƒƒã‚¯ã‚¹ã‚’ç”Ÿæˆ
+    void CreateIndexCCW();                      // åæ™‚è¨ˆå›ã‚Šã«ã‚¤ãƒ³ãƒ‡ãƒƒã‚¯ã‚¹ã‚’ç”Ÿæˆ        
 
-	// •
-	float GetWidth();
-	// ‚‚³
-	float GetHeight();
-	int GetDivX();
-	int GetDivY();
+    // å¹…
+    float GetWidth();
+    // é«˜ã•
+    float GetHeight();
+    int GetDivX();
+    int GetDivY();
 
-	// w’è‚µ‚½3ŠpŒ`”Ô†‚ÌOŠpŒ`‚ğ\¬‚·‚é’¸“_ƒCƒ“ƒfƒbƒNƒX‚ğæ“¾
-	CPlaneMesh::FACE GetTriangle(int triangleno);
+    // æŒ‡å®šã—ãŸ3è§’å½¢ç•ªå·ã®ä¸‰è§’å½¢ã‚’æ§‹æˆã™ã‚‹é ‚ç‚¹ã‚¤ãƒ³ãƒ‡ãƒƒã‚¯ã‚¹ã‚’å–å¾—
+    CPlaneMesh::FACE GetTriangle(int triangleno);
 
-	// ‰½”Ô–Ú‚ÌlŠpŒ`‚©‚ğŒ©‚Â‚¯‚é
-	int GetSquareNo(DirectX::SimpleMath::Vector3 pos);
+    // ä½•ç•ªç›®ã®å››è§’å½¢ã‹ã‚’è¦‹ã¤ã‘ã‚‹
+    int GetSquareNo(DirectX::SimpleMath::Vector3 pos);
 
 private:
-	unsigned int m_divX = 1;
-	unsigned int m_divY = 1;
+    unsigned int m_divX = 1;
+    unsigned int m_divY = 1;
 
-	float  m_height = 100.0f;
-	float  m_width = 100.0f;
+    float  m_height = 100.0f;
+    float  m_width = 100.0f;
 
-	DirectX::SimpleMath::Color m_color;
-	DirectX::SimpleMath::Vector3 m_normal;
+    DirectX::SimpleMath::Color m_color;
+    DirectX::SimpleMath::Vector3 m_normal;
 };

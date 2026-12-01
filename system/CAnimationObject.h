@@ -1,23 +1,23 @@
 #pragma once
-#include	"commontypes.h"
-#include	"BoneCombMatrix.h"
-#include	"CAnimationMeshBlender.h"
+#include    "commontypes.h"
+#include    "BoneCombMatrix.h"
+#include    "CAnimationMeshBlender.h"
 
 class CAnimationObject
 {
-	// ƒ{[ƒ“ƒRƒ“ƒrƒl[ƒVƒ‡ƒ“s—ñ—p’è”ƒoƒbƒtƒ@“à—e
-	BoneCombMatrix m_BoneCombMatrix{};							// 20240723
+    // ãƒœãƒ¼ãƒ³ã‚³ãƒ³ãƒ“ãƒãƒ¼ã‚·ãƒ§ãƒ³è¡Œåˆ—ç”¨å®šæ•°ãƒãƒƒãƒ•ã‚¡å†…å®¹
+    BoneCombMatrix m_BoneCombMatrix{};                          // 20240723
 
-	// ƒAƒjƒ[ƒVƒ‡ƒ“ƒƒbƒVƒ…
-	CAnimationMeshBlender*	m_AnimMesh = nullptr;
+    // ã‚¢ãƒ‹ãƒ¡ãƒ¼ã‚·ãƒ§ãƒ³ãƒ¡ãƒƒã‚·ãƒ¥
+    CAnimationMeshBlender*  m_AnimMesh = nullptr;
 
-	// Œ»ÝƒtƒŒ[ƒ€
-	float m_CurrentFrame = 0;
+    // ç¾åœ¨ãƒ•ãƒ¬ãƒ¼ãƒ 
+    float m_CurrentFrame = 0;
 public:
-	void Init();
-	void Update(float dt);
-	void BlendUpdate(float dt);
-	void Draw();
-	void SetAnimationMesh(CAnimationMeshBlender* animmesh) { m_AnimMesh = animmesh; }
+    void Init();
+    void Update(float dt);
+    void BlendUpdate(float dt);
+    void Draw();
+    void SetAnimationMesh(CAnimationMeshBlender* animmesh) { m_AnimMesh = animmesh; }
 };
 

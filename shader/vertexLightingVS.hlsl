@@ -4,10 +4,10 @@ PS_IN main(in VS_IN In)
 {
     PS_IN Out;
 
-	matrix wvp;
-	wvp = mul(World, View);
-	wvp = mul(wvp, Projection);
-	
+    matrix wvp;
+    wvp = mul(World, View);
+    wvp = mul(wvp, Projection);
+    
     // �@���ϊ��s����v�Z�i�g�k��������菜���j
     float3x3 normalMatrix = Inverse3x3(float3x3(World._11, World._12, World._13,
                                              World._21, World._22, World._23,
@@ -16,25 +16,25 @@ PS_IN main(in VS_IN In)
     normalMatrix = transpose(normalMatrix);
 
     // �@���x�N�g���̕��������[���h���W�n�ɕϊ�
-	float3 worldNormal, normal;
-	normal = In.Normal.xyz;
+    float3 worldNormal, normal;
+    normal = In.Normal.xyz;
     
-	worldNormal = mul(normal, normalMatrix);
-	worldNormal = normalize(worldNormal);
+    worldNormal = mul(normal, normalMatrix);
+    worldNormal = normalize(worldNormal);
 
-	float d = -dot(Light.Direction.xyz, worldNormal.xyz);
-	d = saturate(d);
+    float d = -dot(Light.Direction.xyz, worldNormal.xyz);
+    d = saturate(d);
 
-	Out.Diffuse.xyz = In.Diffuse.xyz * Material.Diffuse.xyz * d * Light.Diffuse.xyz;
-	Out.Diffuse.xyz += In.Diffuse.xyz * Material.Ambient.xyz * Light.Ambient.xyz;
-	Out.Diffuse.xyz += In.Diffuse.xyz * Material.Diffuse.xyz * 0.15f;
-	Out.Diffuse.xyz += Material.Emission.xyz;
+    Out.Diffuse.xyz = In.Diffuse.xyz * Material.Diffuse.xyz * d * Light.Diffuse.xyz;
+    Out.Diffuse.xyz += In.Diffuse.xyz * Material.Ambient.xyz * Light.Ambient.xyz;
+    Out.Diffuse.xyz += In.Diffuse.xyz * Material.Diffuse.xyz * 0.15f;
+    Out.Diffuse.xyz += Material.Emission.xyz;
     Out.Diffuse.a = In.Diffuse.a* Material.Diffuse.a;
-	
-	Out.Position = mul( In.Position, wvp );
-	Out.TexCoord = In.TexCoord;
-	// 影の判定用に、ライトから見た位置も渡す。
-	Out.ShadowCoord = CalcShadowCoord(mul(In.Position, World));
+    
+    Out.Position = mul( In.Position, wvp );
+    Out.TexCoord = In.TexCoord;
+    // 影の判定用に、ライトから見た位置も渡す。
+    Out.ShadowCoord = CalcShadowCoord(mul(In.Position, World));
 
     return Out;
 }

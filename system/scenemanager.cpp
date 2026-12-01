@@ -1,19 +1,19 @@
-#include	"scenemanager.h"
-#include	"SceneClassFactory.h"
-#include	"DebugUI.h"
+#include    "scenemanager.h"
+#include    "SceneClassFactory.h"
+#include    "DebugUI.h"
 
-// “o˜^‚³‚ê‚Ä‚¢‚éƒV[ƒ“‚ð‘S‚Ä”jŠü‚·‚é
+// ç™»éŒ²ã•ã‚Œã¦ã„ã‚‹ã‚·ãƒ¼ãƒ³ã‚’å…¨ã¦ç ´æ£„ã™ã‚‹
 void SceneManager::Dispose() 
 {
-	DebugUI::ClearDebugFunctions();
-	// “o˜^‚³‚ê‚Ä‚¢‚é‚·‚×‚ÄƒV[ƒ“‚ÌI—¹ˆ—
-	for (auto& s : m_scenes) 
-	{
-		s.second->dispose();
-	}
+    DebugUI::ClearDebugFunctions();
+    // ç™»éŒ²ã•ã‚Œã¦ã„ã‚‹ã™ã¹ã¦ã‚·ãƒ¼ãƒ³ã®çµ‚äº†å‡¦ç†
+    for (auto& s : m_scenes) 
+    {
+        s.second->dispose();
+    }
 
-	m_scenes.clear();
-	m_currentSceneName.clear();
+    m_scenes.clear();
+    m_currentSceneName.clear();
 }
 
 void SceneManager::SetCurrentScene(std::string currentscenename, bool force)

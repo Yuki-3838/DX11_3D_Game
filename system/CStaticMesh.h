@@ -1,48 +1,48 @@
 #pragma once
 
-#include	<string>
-#include	<vector>
-#include	<memory>
-#include	"CTexture.h"
-#include	"CMesh.h"
-#include	"ModelCache.h"
-#include	"renderer.h"
+#include    <string>
+#include    <vector>
+#include    <memory>
+#include    "CTexture.h"
+#include    "CMesh.h"
+#include    "ModelCache.h"
+#include    "renderer.h"
 
 class CStaticMesh : public CMesh {
 public:
-	// Uses the model cache (ModelCache.h) when it is valid; otherwise reads the file with Assimp and saves the cache.
-	void Load(std::string filename, std::string texturedirectory="", bool pretransformVertices = false);
+    // Uses the model cache (ModelCache.h) when it is valid; otherwise reads the file with Assimp and saves the cache.
+    void Load(std::string filename, std::string texturedirectory="", bool pretransformVertices = false);
 
-	const std::vector<MATERIAL>& GetMaterials() {
-		return m_materials;
-	}
+    const std::vector<MATERIAL>& GetMaterials() {
+        return m_materials;
+    }
 
-	const std::vector<SUBSET>& GetSubsets() {
-		return m_subsets;
-	}
+    const std::vector<SUBSET>& GetSubsets() {
+        return m_subsets;
+    }
 
-	const std::vector<std::string>& GetDiffuseTextureNames() {
-		return m_diffusetexturenames;
-	}
+    const std::vector<std::string>& GetDiffuseTextureNames() {
+        return m_diffusetexturenames;
+    }
 
-	std::vector<std::unique_ptr<CTexture>> GetDiffuseTextures() {
-		return std::move(m_diffusetextures);
-	}
+    std::vector<std::unique_ptr<CTexture>> GetDiffuseTextures() {
+        return std::move(m_diffusetextures);
+    }
 
 protected:
-	// Reads the file with Assimp (no cache). CAnimationMesh calls this because it also needs the Assimp work area (bones).
-	void LoadWithAssimp(const std::string& filename, const std::string& texturedirectory, bool pretransformVertices);
-	// Model cache sections (defined in ModelCache.cpp).
-	bool WriteMeshCache(ModelCache::Writer& writer) const;
-	bool ReadMeshCache(ModelCache::Reader& reader);
-	std::vector<std::pair<std::string, ModelCache::FileStamp>> TextureDependencies() const;
-	void ReleaseTexturePixels();
+    // Reads the file with Assimp (no cache). CAnimationMesh calls this because it also needs the Assimp work area (bones).
+    void LoadWithAssimp(const std::string& filename, const std::string& texturedirectory, bool pretransformVertices);
+    // Model cache sections (defined in ModelCache.cpp).
+    bool WriteMeshCache(ModelCache::Writer& writer) const;
+    bool ReadMeshCache(ModelCache::Reader& reader);
+    std::vector<std::pair<std::string, ModelCache::FileStamp>> TextureDependencies() const;
+    void ReleaseTexturePixels();
 
 private:
 
-	std::vector<MATERIAL> m_materials;					// ƒ}ƒeƒŠƒAƒ‹î•ñ
-	std::vector<std::string> m_diffusetexturenames;		// ƒfƒBƒtƒ…[ƒYƒeƒNƒXƒ`ƒƒ–¼
-	std::vector<SUBSET> m_subsets;						// ƒTƒuƒZƒbƒgî•ñ
+    std::vector<MATERIAL> m_materials;                  // ãƒãƒ†ãƒªã‚¢ãƒ«æƒ…å ±
+    std::vector<std::string> m_diffusetexturenames;     // ãƒ‡ã‚£ãƒ•ãƒ¥ãƒ¼ã‚ºãƒ†ã‚¯ã‚¹ãƒãƒ£å
+    std::vector<SUBSET> m_subsets;                      // ã‚µãƒ–ã‚»ãƒƒãƒˆæƒ…å ±
 
-	std::vector<std::unique_ptr<CTexture>>	m_diffusetextures;	// ƒfƒBƒtƒ…[ƒYƒeƒNƒXƒ`ƒƒŒQ
+    std::vector<std::unique_ptr<CTexture>>  m_diffusetextures;  // ãƒ‡ã‚£ãƒ•ãƒ¥ãƒ¼ã‚ºãƒ†ã‚¯ã‚¹ãƒãƒ£ç¾¤
 };

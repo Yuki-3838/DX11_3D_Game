@@ -1,11 +1,11 @@
 #pragma once
-#include	<DirectXMath.h>
-#include	<wrl/client.h>
-#include	<cstdint>
-#include	<numbers>
-#include	<SimpleMath.h>
+#include    <DirectXMath.h>
+#include    <wrl/client.h>
+#include    <cstdint>
+#include    <numbers>
+#include    <SimpleMath.h>
 
-// 基本型のエイリアス
+// 蝓ｺ譛ｬ蝙九�ｮ繧ｨ繧､繝ｪ繧｢繧ｹ
 using Vector4 = DirectX::SimpleMath::Vector4;
 using Vector3 = DirectX::SimpleMath::Vector3;
 using Vector2 = DirectX::SimpleMath::Vector2;

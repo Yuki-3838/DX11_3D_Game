@@ -1,26 +1,26 @@
-#include	<iostream>
+#include    <iostream>
 #include <algorithm>
-#include	"CAnimationMeshBlender.h"
+#include    "CAnimationMeshBlender.h"
 #include    "transform.h"
 
 void CAnimationMeshBlender::SetFromAnimation(
-	const aiAnimation* animatiodata,
-	bool loop, 
-	float speed) 
+    const aiAnimation* animatiodata,
+    bool loop, 
+    float speed) 
 {
-	m_fromblendstate.animatiodata = animatiodata;
-	m_fromblendstate.loop = loop;
-	m_fromblendstate.speed = std::max(speed, 0.0f);
+    m_fromblendstate.animatiodata = animatiodata;
+    m_fromblendstate.loop = loop;
+    m_fromblendstate.speed = std::max(speed, 0.0f);
 }
 
 void CAnimationMeshBlender::SetToAnimation(
-	const aiAnimation* animatiodata,
-	bool loop, 
-	float speed) 
+    const aiAnimation* animatiodata,
+    bool loop, 
+    float speed) 
 {
-	m_toblendstate.animatiodata = animatiodata;
-	m_toblendstate.loop = loop;
-	m_toblendstate.speed = std::max(speed, 0.0f);
+    m_toblendstate.animatiodata = animatiodata;
+    m_toblendstate.loop = loop;
+    m_toblendstate.speed = std::max(speed, 0.0f);
 }
 
 // ローカルポーズのブレンド

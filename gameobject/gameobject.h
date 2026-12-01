@@ -1,42 +1,42 @@
 #pragma once
 #include <cstdint>
 
-#include	"../system/commontypes.h"	
-#include	"../system/transform.h"
-#include	"../system/IScene.h"
+#include    "../system/commontypes.h"   
+#include    "../system/transform.h"
+#include    "../system/IScene.h"
 
 class gameobject {
 public:
-	gameobject() = delete;
-	// š ‚±‚±‚ÅŠî’êƒNƒ‰ƒX‚Ìƒƒ“ƒo‚ğ‰Šú‰»‚·‚é
-	explicit gameobject(IScene* currentscene)
-		: m_ownerscene(currentscene){}
+    gameobject() = delete;
+    // â˜… ã“ã“ã§åŸºåº•ã‚¯ãƒ©ã‚¹ã®ãƒ¡ãƒ³ãƒã‚’åˆæœŸåŒ–ã™ã‚‹
+    explicit gameobject(IScene* currentscene)
+        : m_ownerscene(currentscene){}
 
-	virtual ~gameobject() = default;
-	virtual void update(uint64_t delta) = 0;
-	virtual void draw(uint64_t delta) = 0;
-	virtual void init() = 0;
-	virtual void dispose() = 0;
+    virtual ~gameobject() = default;
+    virtual void update(uint64_t delta) = 0;
+    virtual void draw(uint64_t delta) = 0;
+    virtual void init() = 0;
+    virtual void dispose() = 0;
 
-	SRT getSRT() const{
-		return m_srt;
-	}
+    SRT getSRT() const{
+        return m_srt;
+    }
 
-	void	setSRT(const SRT& srt) {
-		m_srt = srt;
-	}
+    void    setSRT(const SRT& srt) {
+        m_srt = srt;
+    }
 
-	void	setPosition(const Vector3& pos) {
-		m_srt.pos = pos;
-	}
+    void    setPosition(const Vector3& pos) {
+        m_srt.pos = pos;
+    }
 
-	void Destroy() { m_destroyed = true; }
-	bool isDestroyed() const { return m_destroyed; }
+    void Destroy() { m_destroyed = true; }
+    bool isDestroyed() const { return m_destroyed; }
 
 protected:
-	bool	m_destroyed = false;
-	SRT		m_srt{};
-	// ƒI[ƒi[SCENE
-	IScene* m_ownerscene = nullptr;
+    bool    m_destroyed = false;
+    SRT     m_srt{};
+    // ã‚ªãƒ¼ãƒŠãƒ¼SCENE
+    IScene* m_ownerscene = nullptr;
 };
 

@@ -1,25 +1,25 @@
 #pragma once
 #include "commontypes.h"
 
-// ÇRÇcã…ç¿ïWån
+// ÔºìÔº§Ê•µÂ∫ßÊ®ôÁ≥ª
 class CPolor3D {
-	float m_radius;				// îºåa		
-	float m_elevation;			// ã¬äp
-	float m_azimuth;			// ï˚à äp
+    float m_radius;             // ÂçäÂæÑ       
+    float m_elevation;          // ‰ª∞Ëßí
+    float m_azimuth;            // Êñπ‰ΩçËßí
 public:
-	CPolor3D() = delete;
-	CPolor3D(float radius,
-		float elevation,
-		float azimuth) : m_radius(radius), m_elevation(elevation), m_azimuth(azimuth) {}
-	~CPolor3D() {}
+    CPolor3D() = delete;
+    CPolor3D(float radius,
+        float elevation,
+        float azimuth) : m_radius(radius), m_elevation(elevation), m_azimuth(azimuth) {}
+    ~CPolor3D() {}
 
-	Vector3 ToCartesian() const{
-		Vector3 position;
+    Vector3 ToCartesian() const{
+        Vector3 position;
 
-		position.x = m_radius * sinf(m_elevation) * cosf(m_azimuth);
-		position.y = m_radius * cosf(m_elevation);
-		position.z = m_radius * sinf(m_elevation) * sinf(m_azimuth);
+        position.x = m_radius * sinf(m_elevation) * cosf(m_azimuth);
+        position.y = m_radius * cosf(m_elevation);
+        position.z = m_radius * sinf(m_elevation) * sinf(m_azimuth);
 
-		return position;
-	}
+        return position;
+    }
 };

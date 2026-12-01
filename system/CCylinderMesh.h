@@ -1,64 +1,64 @@
 #pragma once
-#include	"CommonTypes.h"
-#include	"CMesh.h"
+#include    "CommonTypes.h"
+#include    "CMesh.h"
 
 /**
- * @brief ‰~’ŒƒƒbƒVƒ…‚ğ¶¬EŠÇ—‚·‚éƒNƒ‰ƒX
+ * @brief å††æŸ±ãƒ¡ãƒƒã‚·ãƒ¥ã‚’ç”Ÿæˆãƒ»ç®¡ç†ã™ã‚‹ã‚¯ãƒ©ã‚¹
  *
- * w’è‚³‚ê‚½•ªŠ„”A”¼ŒaA‚‚³‚ÉŠî‚Ã‚¢‚ÄA‰~’Œ‚Ì’¸“_ƒf[ƒ^‚ğ¶¬‚µ‚Ü‚·B
- * CMesh ‚ğŒp³‚µAŠî–{“I‚ÈƒƒbƒVƒ…‘€ìi’¸“_EƒCƒ“ƒfƒbƒNƒX‚Ì¶¬j‚ğ’ñ‹Ÿ‚µ‚Ü‚·B
+ * æŒ‡å®šã•ã‚ŒãŸåˆ†å‰²æ•°ã€åŠå¾„ã€é«˜ã•ã«åŸºã¥ã„ã¦ã€å††æŸ±ã®é ‚ç‚¹ãƒ‡ãƒ¼ã‚¿ã‚’ç”Ÿæˆã—ã¾ã™ã€‚
+ * CMesh ã‚’ç¶™æ‰¿ã—ã€åŸºæœ¬çš„ãªãƒ¡ãƒƒã‚·ãƒ¥æ“ä½œï¼ˆé ‚ç‚¹ãƒ»ã‚¤ãƒ³ãƒ‡ãƒƒã‚¯ã‚¹ã®ç”Ÿæˆï¼‰ã‚’æä¾›ã—ã¾ã™ã€‚
  */
 class CCylinderMesh : public CMesh {
 public:
-	/**
-	 * @brief ‰~’ŒƒƒbƒVƒ…‚Ì‰Šú‰»‚ğs‚¤
-	 *
-	 * @param divx ‰~ü•ûŒü‚Ì•ªŠ„”
-	 * @param radius ‰~’Œ‚Ì”¼Œa
-	 * @param height ‰~’Œ‚Ì‚‚³
-	 * @param color ’¸“_‚Ì•`‰æF
-	 */
-	void Init(
-		int		divx,
-		float	radius,
-		float	height,
-		Color color);
+    /**
+     * @brief å††æŸ±ãƒ¡ãƒƒã‚·ãƒ¥ã®åˆæœŸåŒ–ã‚’è¡Œã†
+     *
+     * @param divx å††å‘¨æ–¹å‘ã®åˆ†å‰²æ•°
+     * @param radius å††æŸ±ã®åŠå¾„
+     * @param height å††æŸ±ã®é«˜ã•
+     * @param color é ‚ç‚¹ã®æç”»è‰²
+     */
+    void Init(
+        int     divx,
+        float   radius,
+        float   height,
+        Color color);
 
-	/**
-	 * @brief ’¸“_ƒf[ƒ^‚ğ¶¬‚·‚é
-	 *
-	 * ‰~’Œ‚Ìã‰º‰~”Õ‚¨‚æ‚Ñ‘¤–Ê‚Ì’¸“_î•ñ‚ğ¶¬‚µ‚Ü‚·B
-	 */
-	void CreateVertex();
+    /**
+     * @brief é ‚ç‚¹ãƒ‡ãƒ¼ã‚¿ã‚’ç”Ÿæˆã™ã‚‹
+     *
+     * å††æŸ±ã®ä¸Šä¸‹å††ç›¤ãŠã‚ˆã³å´é¢ã®é ‚ç‚¹æƒ…å ±ã‚’ç”Ÿæˆã—ã¾ã™ã€‚
+     */
+    void CreateVertex();
 
 private:
-	/**
-	 * @brief ‰~ü•ûŒü‚Ì•ªŠ„”
-	 */
-	unsigned int m_division_x = 1;
+    /**
+     * @brief å††å‘¨æ–¹å‘ã®åˆ†å‰²æ•°
+     */
+    unsigned int m_division_x = 1;
 
-	/**
-	 * @brief ‚‚³•ûŒü‚Ì•ªŠ„”i–¢g—pj
-	 */
-	unsigned int m_division_y = 1;
+    /**
+     * @brief é«˜ã•æ–¹å‘ã®åˆ†å‰²æ•°ï¼ˆæœªä½¿ç”¨ï¼‰
+     */
+    unsigned int m_division_y = 1;
 
-	/**
-	 * @brief ‰~’Œ‚Ì”¼Œa
-	 */
-	float  m_radius = 100.0f;
+    /**
+     * @brief å††æŸ±ã®åŠå¾„
+     */
+    float  m_radius = 100.0f;
 
-	/**
-	 * @brief ‰~’Œ‚Ì‚‚³
-	 */
-	float  m_height = 100.0f;
+    /**
+     * @brief å††æŸ±ã®é«˜ã•
+     */
+    float  m_height = 100.0f;
 
-	/**
-	 * @brief ‰~ü’·i= ”¼Œa‚©‚ç©“®ŒvZj
-	 */
-	float  m_width;
+    /**
+     * @brief å††å‘¨é•·ï¼ˆ= åŠå¾„ã‹ã‚‰è‡ªå‹•è¨ˆç®—ï¼‰
+     */
+    float  m_width;
 
-	/**
-	 * @brief ’¸“_ƒJƒ‰[
-	 */
-	Color m_color;
+    /**
+     * @brief é ‚ç‚¹ã‚«ãƒ©ãƒ¼
+     */
+    Color m_color;
 };

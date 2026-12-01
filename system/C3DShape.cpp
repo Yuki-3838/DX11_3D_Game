@@ -75,11 +75,11 @@ void Cylinder::Draw(Matrix4x4 mtx, Color col) {
 
 void Segment::Draw(Matrix4x4 mtx, Color col)
 {
-	Vector3 start = Vector3::Transform(m_start, mtx);
+    Vector3 start = Vector3::Transform(m_start, mtx);
     Vector3 end = Vector3::Transform(m_end, mtx);
 
     Vector3 dir = end-start;
-	SetLineWidth(m_width);  
+    SetLineWidth(m_width);  
     LineDrawerDraw(m_length,start,dir,col);
 }
 

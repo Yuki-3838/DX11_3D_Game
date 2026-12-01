@@ -1,28 +1,28 @@
 #pragma once
 
-#include	<Windows.h>
-#include	<directxmath.h>
-#include	<d3d11.h>
-#include	<wrl/client.h>
-#include	"renderer.h"
-#include	"NonCopyable.h"
+#include    <Windows.h>
+#include    <directxmath.h>
+#include    <d3d11.h>
+#include    <wrl/client.h>
+#include    "renderer.h"
+#include    "NonCopyable.h"
 
 struct BoneCombMatrix : NonCopyable 
 {
-	CBBoneCombMatrix	 ConstantBufferMemory{};					// s—ñŒQ
-	Microsoft::WRL::ComPtr<ID3D11Buffer> ConstantBuffer{};			// ’è”ƒoƒbƒtƒ@
+    CBBoneCombMatrix     ConstantBufferMemory{};                    // è¡Œåˆ—ç¾¤
+    Microsoft::WRL::ComPtr<ID3D11Buffer> ConstantBuffer{};          // å®šæ•°ãƒãƒƒãƒ•ã‚¡
 
-	BoneCombMatrix() {}
-	~BoneCombMatrix() 
-	{
-	}
+    BoneCombMatrix() {}
+    ~BoneCombMatrix() 
+    {
+    }
 
-	// ’è”ƒoƒbƒtƒ@¶¬‚µ“à—e‚ðXV‚·‚é
-	bool Create();
+    // å®šæ•°ãƒãƒƒãƒ•ã‚¡ç”Ÿæˆã—å†…å®¹ã‚’æ›´æ–°ã™ã‚‹
+    bool Create();
 
-	// ’è”ƒoƒbƒtƒ@‚ðXV‚·‚é
-	void Update();
+    // å®šæ•°ãƒãƒƒãƒ•ã‚¡ã‚’æ›´æ–°ã™ã‚‹
+    void Update();
 
-	// GPU‚ÉƒZƒbƒg
-	void SetGPU();
+    // GPUã«ã‚»ãƒƒãƒˆ
+    void SetGPU();
 };

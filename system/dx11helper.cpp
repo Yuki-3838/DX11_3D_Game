@@ -1,607 +1,607 @@
-#include	<vector>
-#include	<string>
-#include	"dx11helper.h"
-#include	"ShaderBlobCache.h"
+#include    <vector>
+#include    <string>
+#include    "dx11helper.h"
+#include    "ShaderBlobCache.h"
 
 #pragma comment(lib,"d3dcompiler.lib")
 
 //--------------------------------------------------------------------------------------
-// ƒtƒ@ƒCƒ‹–¼‚ğæ“¾‚·‚é
+// ãƒ•ã‚¡ã‚¤ãƒ«åã‚’å–å¾—ã™ã‚‹
 //--------------------------------------------------------------------------------------
 std::string ExtractFileName(std::string fullpath, char split)
 {
-	unsigned int path_i = static_cast<unsigned int>(fullpath.find_last_of(split) + 1);//7
-	unsigned int ext_i = static_cast<unsigned int>(fullpath.find_last_of("."));//10
-	std::string pathname = fullpath.substr(0, path_i + 1);//0•¶š–Ú‚©‚ç‚V•¶šØ‚èo‚· "C:\\aaa\\"
-	std::string extname = fullpath.substr(ext_i, fullpath.size() - ext_i); // 10•¶š–Ú‚©‚ç‚S•¶šØ‚èo‚· ".txt"
-	std::string filename = fullpath.substr(path_i, ext_i - path_i);//
+    unsigned int path_i = static_cast<unsigned int>(fullpath.find_last_of(split) + 1);//7
+    unsigned int ext_i = static_cast<unsigned int>(fullpath.find_last_of("."));//10
+    std::string pathname = fullpath.substr(0, path_i + 1);//0æ–‡å­—ç›®ã‹ã‚‰ï¼—æ–‡å­—åˆ‡ã‚Šå‡ºã™ "C:\\aaa\\"
+    std::string extname = fullpath.substr(ext_i, fullpath.size() - ext_i); // 10æ–‡å­—ç›®ã‹ã‚‰ï¼”æ–‡å­—åˆ‡ã‚Šå‡ºã™ ".txt"
+    std::string filename = fullpath.substr(path_i, ext_i - path_i);//
 
-	return filename + extname;
+    return filename + extname;
 }
 
 //--------------------------------------------------------------------------------------
-// ƒtƒ@ƒCƒ‹‚ÌŠg’£q‚ğæ“¾‚·‚é
+// ãƒ•ã‚¡ã‚¤ãƒ«ã®æ‹¡å¼µå­ã‚’å–å¾—ã™ã‚‹
 //--------------------------------------------------------------------------------------
 std::string GetFileExt(const char* filename) {
-	std::string extname;
+    std::string extname;
 
-	std::string fullpathstr(filename);
-	size_t ext_i = fullpathstr.find_last_of(".");
-	extname = fullpathstr.substr(ext_i+1, fullpathstr.size() - ext_i);
-	return extname;
+    std::string fullpathstr(filename);
+    size_t ext_i = fullpathstr.find_last_of(".");
+    extname = fullpathstr.substr(ext_i+1, fullpathstr.size() - ext_i);
+    return extname;
 }
 
 //--------------------------------------------------------------------------------------
-// ƒRƒ“ƒpƒCƒ‹Ï‚İƒVƒF[ƒ_[ƒtƒ@ƒCƒ‹‚ğ“Ç‚İ‚Ş
+// ã‚³ãƒ³ãƒ‘ã‚¤ãƒ«æ¸ˆã¿ã‚·ã‚§ãƒ¼ãƒ€ãƒ¼ãƒ•ã‚¡ã‚¤ãƒ«ã‚’èª­ã¿è¾¼ã‚€
 //--------------------------------------------------------------------------------------
 bool readShader(const char* csoName, std::vector<unsigned char>& byteArray)
 {
-	FILE* fp;
-	int ret = fopen_s(&fp, csoName, "rb");
-	if (ret != 0) {
-		return false;
-	}
-	fseek(fp, 0, SEEK_END);
-	int size = ftell(fp);
-	byteArray.resize(size);
-	fseek(fp, 0, SEEK_SET);
+    FILE* fp;
+    int ret = fopen_s(&fp, csoName, "rb");
+    if (ret != 0) {
+        return false;
+    }
+    fseek(fp, 0, SEEK_END);
+    int size = ftell(fp);
+    byteArray.resize(size);
+    fseek(fp, 0, SEEK_SET);
 
-	fread(byteArray.data(), byteArray.size(), 1, fp);
-	fclose(fp);
+    fread(byteArray.data(), byteArray.size(), 1, fp);
+    fclose(fp);
 
-	return true;
+    return true;
 }
 
 //--------------------------------------------------------------------------------------
-// ƒVƒF[ƒ_[‚ğƒtƒ@ƒCƒ‹Šg’£q‚É‡‚í‚¹‚ÄƒRƒ“ƒpƒCƒ‹
+// ã‚·ã‚§ãƒ¼ãƒ€ãƒ¼ã‚’ãƒ•ã‚¡ã‚¤ãƒ«æ‹¡å¼µå­ã«åˆã‚ã›ã¦ã‚³ãƒ³ãƒ‘ã‚¤ãƒ«
 //--------------------------------------------------------------------------------------
 HRESULT CompileShader(const char* szFileName, LPCSTR szEntryPoint, LPCSTR szShaderModel, void** ShaderObject, size_t& ShaderObjectSize, ID3DBlob** ppBlobOut) {
 
-	HRESULT hr;
-	static std::vector<unsigned char> byteArray;
-	*ppBlobOut = nullptr;
+    HRESULT hr;
+    static std::vector<unsigned char> byteArray;
+    *ppBlobOut = nullptr;
 
-	std::string extname = GetFileExt(szFileName);
-	if (extname == "cso") {
-		bool sts = readShader(szFileName, byteArray);
-		if (!sts) {
-			FILE* fp;
-			fopen_s(&fp, "debug.txt", "a");
-			fprintf(fp, "file open error \n");
-			fclose(fp);
-			return E_FAIL;
-		}
-		*ShaderObject = byteArray.data();
-		ShaderObjectSize = byteArray.size();
-	}
-	else {
-		hr = CompileShaderFromFile(szFileName, szEntryPoint, szShaderModel, ppBlobOut);
-		if (FAILED(hr)) {
-			if (*ppBlobOut)(*ppBlobOut)->Release();
-			return E_FAIL;
-		}
-		*ShaderObject = (*ppBlobOut)->GetBufferPointer();
-		ShaderObjectSize = (*ppBlobOut)->GetBufferSize();
-	}
+    std::string extname = GetFileExt(szFileName);
+    if (extname == "cso") {
+        bool sts = readShader(szFileName, byteArray);
+        if (!sts) {
+            FILE* fp;
+            fopen_s(&fp, "debug.txt", "a");
+            fprintf(fp, "file open error \n");
+            fclose(fp);
+            return E_FAIL;
+        }
+        *ShaderObject = byteArray.data();
+        ShaderObjectSize = byteArray.size();
+    }
+    else {
+        hr = CompileShaderFromFile(szFileName, szEntryPoint, szShaderModel, ppBlobOut);
+        if (FAILED(hr)) {
+            if (*ppBlobOut)(*ppBlobOut)->Release();
+            return E_FAIL;
+        }
+        *ShaderObject = (*ppBlobOut)->GetBufferPointer();
+        ShaderObjectSize = (*ppBlobOut)->GetBufferSize();
+    }
 
-	return S_OK;
+    return S_OK;
 }
 
 //--------------------------------------------------------------------------------------
-// ƒVƒF[ƒ_[‚ğƒRƒ“ƒpƒCƒ‹
+// ã‚·ã‚§ãƒ¼ãƒ€ãƒ¼ã‚’ã‚³ãƒ³ãƒ‘ã‚¤ãƒ«
 //--------------------------------------------------------------------------------------
 HRESULT CompileShaderFromFile(const char* szFileName, LPCSTR szEntryPoint, LPCSTR szShaderModel, ID3DBlob** ppBlobOut)
 {
-	// Reuse bytecode compiled earlier in this process (see ShaderBlobCache.h).
-	const ShaderBlobCache::Key cacheKey = ShaderBlobCache::MakeKey(szFileName, szEntryPoint, szShaderModel);
-	if (ShaderBlobCache::Find(cacheKey, ppBlobOut))
-		return S_OK;
+    // Reuse bytecode compiled earlier in this process (see ShaderBlobCache.h).
+    const ShaderBlobCache::Key cacheKey = ShaderBlobCache::MakeKey(szFileName, szEntryPoint, szShaderModel);
+    if (ShaderBlobCache::Find(cacheKey, ppBlobOut))
+        return S_OK;
 
-	ID3DBlob* p1 = nullptr;
+    ID3DBlob* p1 = nullptr;
 
-	HRESULT hr = S_OK;
+    HRESULT hr = S_OK;
 
-	WCHAR	filename[512];
-	size_t 	wLen = 0;
-	int err = 0;
+    WCHAR   filename[512];
+    size_t  wLen = 0;
+    int err = 0;
 
-	// char -> wchar‚É•ÏŠ·
-	setlocale(LC_ALL, "japanese");
-	err = mbstowcs_s(&wLen, filename, 512, szFileName, _TRUNCATE);
+    // char -> wcharã«å¤‰æ›
+    setlocale(LC_ALL, "japanese");
+    err = mbstowcs_s(&wLen, filename, 512, szFileName, _TRUNCATE);
 
-	DWORD dwShaderFlags = D3DCOMPILE_ENABLE_STRICTNESS;
+    DWORD dwShaderFlags = D3DCOMPILE_ENABLE_STRICTNESS;
 #if defined( DEBUG ) || defined( _DEBUG )
-	// Set the D3DCOMPILE_DEBUG flag to embed debug information in the shaders.
-	// Setting this flag improves the shader debugging experience, but still allows 
-	// the shaders to be optimized and to run exactly the way they will run in 
-	// the release configuration of this program.
-	dwShaderFlags |= D3DCOMPILE_DEBUG;
+    // Set the D3DCOMPILE_DEBUG flag to embed debug information in the shaders.
+    // Setting this flag improves the shader debugging experience, but still allows 
+    // the shaders to be optimized and to run exactly the way they will run in 
+    // the release configuration of this program.
+    dwShaderFlags |= D3DCOMPILE_DEBUG;
 #endif
 
-	ID3DBlob* pErrorBlob = nullptr;
-	hr = D3DCompileFromFile(
-		filename,							// filename LPCWST pFileName
-		nullptr,							// D3D_SHADER_MACRO *pDefines
-		D3D_COMPILE_STANDARD_FILE_INCLUDE,	// ID3DInclude *pInclude
-		szEntryPoint,						// LPCSTR pEntrypoint
-		szShaderModel,						// LPCSTR pTarget
-		dwShaderFlags,						// UINT Flags1
-		0,									// UINT Flags2
-		ppBlobOut,							// ID3DBlob** ppCode
-		&pErrorBlob);						// ID3DBlob** ppErrorMsg 
-	if (FAILED(hr))
-	{
-		if (pErrorBlob != nullptr){
-			MessageBox(NULL,
-				(wchar_t*)pErrorBlob->GetBufferPointer(), L"Error", MB_OK);
-		}
-		if (pErrorBlob) pErrorBlob->Release();
-		return hr;
-	}
-	if (pErrorBlob) pErrorBlob->Release();
-	ShaderBlobCache::Store(cacheKey, *ppBlobOut);
+    ID3DBlob* pErrorBlob = nullptr;
+    hr = D3DCompileFromFile(
+        filename,                           // filename LPCWST pFileName
+        nullptr,                            // D3D_SHADER_MACRO *pDefines
+        D3D_COMPILE_STANDARD_FILE_INCLUDE,  // ID3DInclude *pInclude
+        szEntryPoint,                       // LPCSTR pEntrypoint
+        szShaderModel,                      // LPCSTR pTarget
+        dwShaderFlags,                      // UINT Flags1
+        0,                                  // UINT Flags2
+        ppBlobOut,                          // ID3DBlob** ppCode
+        &pErrorBlob);                       // ID3DBlob** ppErrorMsg 
+    if (FAILED(hr))
+    {
+        if (pErrorBlob != nullptr){
+            MessageBox(NULL,
+                (wchar_t*)pErrorBlob->GetBufferPointer(), L"Error", MB_OK);
+        }
+        if (pErrorBlob) pErrorBlob->Release();
+        return hr;
+    }
+    if (pErrorBlob) pErrorBlob->Release();
+    ShaderBlobCache::Store(cacheKey, *ppBlobOut);
 
-	return S_OK;
+    return S_OK;
 }
 
 //--------------------------------------------------------------------------------------
-// ’¸“_ƒVƒF[ƒ_[ƒIƒuƒWƒFƒNƒg‚ğ¶¬‚·‚é
+// é ‚ç‚¹ã‚·ã‚§ãƒ¼ãƒ€ãƒ¼ã‚ªãƒ–ã‚¸ã‚§ã‚¯ãƒˆã‚’ç”Ÿæˆã™ã‚‹
 //--------------------------------------------------------------------------------------
 bool CreateVertexShader(
-	ID3D11Device* device,
-	const char* szFileName,
-	LPCSTR szEntryPoint,
-	LPCSTR szShaderModel,
-	D3D11_INPUT_ELEMENT_DESC* layout,
-	unsigned int numElements,
-	ID3D11VertexShader** ppVertexShader,
-	ID3D11InputLayout**  ppVertexLayout) {
+    ID3D11Device* device,
+    const char* szFileName,
+    LPCSTR szEntryPoint,
+    LPCSTR szShaderModel,
+    D3D11_INPUT_ELEMENT_DESC* layout,
+    unsigned int numElements,
+    ID3D11VertexShader** ppVertexShader,
+    ID3D11InputLayout**  ppVertexLayout) {
 
-	HRESULT hr;
+    HRESULT hr;
 
-	ID3DBlob* pBlob = nullptr;
+    ID3DBlob* pBlob = nullptr;
 
-	void* ShaderObject;
-	size_t	ShaderObjectSize;
+    void* ShaderObject;
+    size_t  ShaderObjectSize;
 
-	// ƒtƒ@ƒCƒ‹‚ÌŠg’£q‚É‡‚í‚¹‚ÄƒRƒ“ƒpƒCƒ‹
-	hr = CompileShader(szFileName, szEntryPoint, szShaderModel, &ShaderObject, ShaderObjectSize, &pBlob);
-	if (FAILED(hr))
-	{
-		if (pBlob)pBlob->Release();
-		return false;
-	}
+    // ãƒ•ã‚¡ã‚¤ãƒ«ã®æ‹¡å¼µå­ã«åˆã‚ã›ã¦ã‚³ãƒ³ãƒ‘ã‚¤ãƒ«
+    hr = CompileShader(szFileName, szEntryPoint, szShaderModel, &ShaderObject, ShaderObjectSize, &pBlob);
+    if (FAILED(hr))
+    {
+        if (pBlob)pBlob->Release();
+        return false;
+    }
 
-	// ’¸“_ƒVƒF[ƒ_[‚ğ¶¬
-	hr = device->CreateVertexShader(ShaderObject, ShaderObjectSize, nullptr, ppVertexShader);
-	if (FAILED(hr))
-	{
-		if (pBlob)pBlob->Release();
-		return false;
-	}
+    // é ‚ç‚¹ã‚·ã‚§ãƒ¼ãƒ€ãƒ¼ã‚’ç”Ÿæˆ
+    hr = device->CreateVertexShader(ShaderObject, ShaderObjectSize, nullptr, ppVertexShader);
+    if (FAILED(hr))
+    {
+        if (pBlob)pBlob->Release();
+        return false;
+    }
 
-	// ’¸“_ƒf[ƒ^’è‹`¶¬
-	hr = device->CreateInputLayout(
-		layout,
-		numElements,
-		ShaderObject,
-		ShaderObjectSize,
-		ppVertexLayout);
-	if (FAILED(hr)) {
-		MessageBox(nullptr, L"CreateInputLayout error", L"error", MB_OK);
-		pBlob->Release();
-		return false;
-	}
+    // é ‚ç‚¹ãƒ‡ãƒ¼ã‚¿å®šç¾©ç”Ÿæˆ
+    hr = device->CreateInputLayout(
+        layout,
+        numElements,
+        ShaderObject,
+        ShaderObjectSize,
+        ppVertexLayout);
+    if (FAILED(hr)) {
+        MessageBox(nullptr, L"CreateInputLayout error", L"error", MB_OK);
+        pBlob->Release();
+        return false;
+    }
 
-	return true;
+    return true;
 }
 
 //--------------------------------------------------------------------------------------
-// ƒsƒNƒZƒ‹ƒVƒF[ƒ_[ƒIƒuƒWƒFƒNƒg‚ğ¶¬‚·‚é
+// ãƒ”ã‚¯ã‚»ãƒ«ã‚·ã‚§ãƒ¼ãƒ€ãƒ¼ã‚ªãƒ–ã‚¸ã‚§ã‚¯ãƒˆã‚’ç”Ÿæˆã™ã‚‹
 //--------------------------------------------------------------------------------------
 bool CreatePixelShader(ID3D11Device* device,
-	const char* szFileName,
-	LPCSTR szEntryPoint,
-	LPCSTR szShaderModel,
-	ID3D11PixelShader** ppPixelShader) {
+    const char* szFileName,
+    LPCSTR szEntryPoint,
+    LPCSTR szShaderModel,
+    ID3D11PixelShader** ppPixelShader) {
 
-	HRESULT hr;
+    HRESULT hr;
 
-	ID3DBlob* pBlob = nullptr;
+    ID3DBlob* pBlob = nullptr;
 
-	void* ShaderObject;
-	size_t	ShaderObjectSize;
+    void* ShaderObject;
+    size_t  ShaderObjectSize;
 
-	// ƒtƒ@ƒCƒ‹‚ÌŠg’£q‚É‡‚í‚¹‚ÄƒRƒ“ƒpƒCƒ‹
-	hr = CompileShader(szFileName, szEntryPoint, szShaderModel, &ShaderObject, ShaderObjectSize, &pBlob);
-	if (FAILED(hr))
-	{
-		return false;
-	}
+    // ãƒ•ã‚¡ã‚¤ãƒ«ã®æ‹¡å¼µå­ã«åˆã‚ã›ã¦ã‚³ãƒ³ãƒ‘ã‚¤ãƒ«
+    hr = CompileShader(szFileName, szEntryPoint, szShaderModel, &ShaderObject, ShaderObjectSize, &pBlob);
+    if (FAILED(hr))
+    {
+        return false;
+    }
 
-	// ƒsƒNƒZƒ‹ƒVƒF[ƒ_[‚ğ¶¬
-	hr = device->CreatePixelShader(ShaderObject, ShaderObjectSize, nullptr, ppPixelShader);
-	if (FAILED(hr))
-	{
-		if (pBlob)pBlob->Release();
-		return false;
-	}
+    // ãƒ”ã‚¯ã‚»ãƒ«ã‚·ã‚§ãƒ¼ãƒ€ãƒ¼ã‚’ç”Ÿæˆ
+    hr = device->CreatePixelShader(ShaderObject, ShaderObjectSize, nullptr, ppPixelShader);
+    if (FAILED(hr))
+    {
+        if (pBlob)pBlob->Release();
+        return false;
+    }
 
-	return true;
+    return true;
 }
 
 //--------------------------------------------------------------------------------------
-// ƒWƒIƒƒgƒŠƒVƒF[ƒ_[ƒIƒuƒWƒFƒNƒg‚ğ¶¬‚·‚é
+// ã‚¸ã‚ªãƒ¡ãƒˆãƒªã‚·ã‚§ãƒ¼ãƒ€ãƒ¼ã‚ªãƒ–ã‚¸ã‚§ã‚¯ãƒˆã‚’ç”Ÿæˆã™ã‚‹
 //--------------------------------------------------------------------------------------
 bool CreateGeometryShader(ID3D11Device* device,
-	const char* szFileName,
-	LPCSTR szEntryPoint,
-	LPCSTR szShaderModel,
-	ID3D11GeometryShader** ppGeometryShader) {
+    const char* szFileName,
+    LPCSTR szEntryPoint,
+    LPCSTR szShaderModel,
+    ID3D11GeometryShader** ppGeometryShader) {
 
-	HRESULT hr;
+    HRESULT hr;
 
-	ID3DBlob* pBlob = nullptr;
+    ID3DBlob* pBlob = nullptr;
 
-	void* ShaderObject;
-	size_t	ShaderObjectSize;
+    void* ShaderObject;
+    size_t  ShaderObjectSize;
 
-	// ƒtƒ@ƒCƒ‹‚ÌŠg’£q‚É‡‚í‚¹‚ÄƒRƒ“ƒpƒCƒ‹
-	hr = CompileShader(szFileName, szEntryPoint, szShaderModel, &ShaderObject, ShaderObjectSize, &pBlob);
-	if (FAILED(hr))
-	{
-		return false;
-	}
+    // ãƒ•ã‚¡ã‚¤ãƒ«ã®æ‹¡å¼µå­ã«åˆã‚ã›ã¦ã‚³ãƒ³ãƒ‘ã‚¤ãƒ«
+    hr = CompileShader(szFileName, szEntryPoint, szShaderModel, &ShaderObject, ShaderObjectSize, &pBlob);
+    if (FAILED(hr))
+    {
+        return false;
+    }
 
-	// ƒWƒIƒƒgƒŠƒVƒF[ƒ_[‚ğ¶¬
-	hr = device->CreateGeometryShader(ShaderObject, ShaderObjectSize, nullptr, ppGeometryShader);
-	if (FAILED(hr))
-	{
-		if (pBlob)pBlob->Release();
-		return false;
-	}
+    // ã‚¸ã‚ªãƒ¡ãƒˆãƒªã‚·ã‚§ãƒ¼ãƒ€ãƒ¼ã‚’ç”Ÿæˆ
+    hr = device->CreateGeometryShader(ShaderObject, ShaderObjectSize, nullptr, ppGeometryShader);
+    if (FAILED(hr))
+    {
+        if (pBlob)pBlob->Release();
+        return false;
+    }
 
-	return true;
+    return true;
 }
 
 /*----------------------------
-ƒRƒ“ƒXƒ^ƒ“ƒgƒoƒbƒtƒ@‚ğì¬
+ã‚³ãƒ³ã‚¹ã‚¿ãƒ³ãƒˆãƒãƒƒãƒ•ã‚¡ã‚’ä½œæˆ
 ------------------------------*/
 bool CreateConstantBuffer(
-	ID3D11Device* device,					// ƒfƒoƒCƒXƒIƒuƒWƒFƒNƒg
-	unsigned int bytesize,					// ƒRƒ“ƒXƒ^ƒ“ƒgƒoƒbƒtƒ@ƒTƒCƒY
-	ID3D11Buffer** pConstantBuffer			// ƒRƒ“ƒXƒ^ƒ“ƒgƒoƒbƒtƒ@
-	){
+    ID3D11Device* device,                   // ãƒ‡ãƒã‚¤ã‚¹ã‚ªãƒ–ã‚¸ã‚§ã‚¯ãƒˆ
+    unsigned int bytesize,                  // ã‚³ãƒ³ã‚¹ã‚¿ãƒ³ãƒˆãƒãƒƒãƒ•ã‚¡ã‚µã‚¤ã‚º
+    ID3D11Buffer** pConstantBuffer          // ã‚³ãƒ³ã‚¹ã‚¿ãƒ³ãƒˆãƒãƒƒãƒ•ã‚¡
+    ){
 
-	// ƒRƒ“ƒXƒ^ƒ“ƒgƒoƒbƒtƒ@¶¬
-	D3D11_BUFFER_DESC bd;
+    // ã‚³ãƒ³ã‚¹ã‚¿ãƒ³ãƒˆãƒãƒƒãƒ•ã‚¡ç”Ÿæˆ
+    D3D11_BUFFER_DESC bd;
 
-	ZeroMemory(&bd, sizeof(bd));
-	bd.Usage = D3D11_USAGE_DEFAULT;								// ƒoƒbƒtƒ@g—p•û–@
-	bd.ByteWidth = bytesize;									// ƒoƒbƒtƒ@‚Ì‘å‚«
-	bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;					// ƒRƒ“ƒXƒ^ƒ“ƒgƒoƒbƒtƒ@
-	bd.CPUAccessFlags = 0;										// CPUƒAƒNƒZƒX•s—v
+    ZeroMemory(&bd, sizeof(bd));
+    bd.Usage = D3D11_USAGE_DEFAULT;                             // ãƒãƒƒãƒ•ã‚¡ä½¿ç”¨æ–¹æ³•
+    bd.ByteWidth = bytesize;                                    // ãƒãƒƒãƒ•ã‚¡ã®å¤§ã
+    bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;                  // ã‚³ãƒ³ã‚¹ã‚¿ãƒ³ãƒˆãƒãƒƒãƒ•ã‚¡
+    bd.CPUAccessFlags = 0;                                      // CPUã‚¢ã‚¯ã‚»ã‚¹ä¸è¦
 
-	HRESULT hr = device->CreateBuffer(&bd, nullptr, pConstantBuffer);
-	if (FAILED(hr)){
-		MessageBox(nullptr, L"CreateBuffer(constant buffer) error", L"Error", MB_OK);
-		return false;
-	}
+    HRESULT hr = device->CreateBuffer(&bd, nullptr, pConstantBuffer);
+    if (FAILED(hr)){
+        MessageBox(nullptr, L"CreateBuffer(constant buffer) error", L"Error", MB_OK);
+        return false;
+    }
 
-	return true;
+    return true;
 }
 
 /*----------------------------
-ƒRƒ“ƒXƒ^ƒ“ƒgƒoƒbƒtƒ@‚ğì¬(MAP‚Å‘‚«Š·‚¦‰Â”\)
+ã‚³ãƒ³ã‚¹ã‚¿ãƒ³ãƒˆãƒãƒƒãƒ•ã‚¡ã‚’ä½œæˆ(MAPã§æ›¸ãæ›ãˆå¯èƒ½)
 ------------------------------*/
 bool CreateConstantBufferWrite(
-	ID3D11Device* device,					// ƒfƒoƒCƒXƒIƒuƒWƒFƒNƒg
-	unsigned int bytesize,					// ƒRƒ“ƒXƒ^ƒ“ƒgƒoƒbƒtƒ@ƒTƒCƒY
-	ID3D11Buffer** pConstantBuffer			// ƒRƒ“ƒXƒ^ƒ“ƒgƒoƒbƒtƒ@
+    ID3D11Device* device,                   // ãƒ‡ãƒã‚¤ã‚¹ã‚ªãƒ–ã‚¸ã‚§ã‚¯ãƒˆ
+    unsigned int bytesize,                  // ã‚³ãƒ³ã‚¹ã‚¿ãƒ³ãƒˆãƒãƒƒãƒ•ã‚¡ã‚µã‚¤ã‚º
+    ID3D11Buffer** pConstantBuffer          // ã‚³ãƒ³ã‚¹ã‚¿ãƒ³ãƒˆãƒãƒƒãƒ•ã‚¡
 ) {
 
-	// ƒRƒ“ƒXƒ^ƒ“ƒgƒoƒbƒtƒ@¶¬
-	D3D11_BUFFER_DESC bd;
+    // ã‚³ãƒ³ã‚¹ã‚¿ãƒ³ãƒˆãƒãƒƒãƒ•ã‚¡ç”Ÿæˆ
+    D3D11_BUFFER_DESC bd;
 
-	ZeroMemory(&bd, sizeof(bd));
-	bd.Usage = D3D11_USAGE_DYNAMIC;							// ƒoƒbƒtƒ@g—p•û–@
-	bd.ByteWidth = bytesize;									// ƒoƒbƒtƒ@‚Ì‘å‚«
-	bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;					// ƒRƒ“ƒXƒ^ƒ“ƒgƒoƒbƒtƒ@
-	bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;					// CPUƒAƒNƒZƒX‰Â”\
+    ZeroMemory(&bd, sizeof(bd));
+    bd.Usage = D3D11_USAGE_DYNAMIC;                         // ãƒãƒƒãƒ•ã‚¡ä½¿ç”¨æ–¹æ³•
+    bd.ByteWidth = bytesize;                                    // ãƒãƒƒãƒ•ã‚¡ã®å¤§ã
+    bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;                  // ã‚³ãƒ³ã‚¹ã‚¿ãƒ³ãƒˆãƒãƒƒãƒ•ã‚¡
+    bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;                 // CPUã‚¢ã‚¯ã‚»ã‚¹å¯èƒ½
 
-	HRESULT hr = device->CreateBuffer(&bd, nullptr, pConstantBuffer);
-	if (FAILED(hr)) {
-		MessageBox(nullptr, L"CreateBuffer(constant buffer) error", L"Error", MB_OK);
-		return false;
-	}
+    HRESULT hr = device->CreateBuffer(&bd, nullptr, pConstantBuffer);
+    if (FAILED(hr)) {
+        MessageBox(nullptr, L"CreateBuffer(constant buffer) error", L"Error", MB_OK);
+        return false;
+    }
 
-	return true;
+    return true;
 }
 
 /*------------------------
-ƒCƒ“ƒfƒbƒNƒXƒoƒbƒtƒ@‚ğì¬
+ã‚¤ãƒ³ãƒ‡ãƒƒã‚¯ã‚¹ãƒãƒƒãƒ•ã‚¡ã‚’ä½œæˆ
 --------------------------*/
 bool CreateIndexBuffer(
-	ID3D11Device* device,						// ƒfƒoƒCƒXƒIƒuƒWƒFƒNƒg
-	unsigned int indexnum,						// ƒCƒ“ƒfƒbƒNƒX”
-	void* indexdata,							// ƒCƒ“ƒfƒbƒNƒXƒf[ƒ^Ši”[ƒƒ‚ƒŠæ“ªƒAƒhƒŒƒX
-	ID3D11Buffer** pIndexBuffer){				// ƒCƒ“ƒfƒbƒNƒXƒoƒbƒtƒ@
+    ID3D11Device* device,                       // ãƒ‡ãƒã‚¤ã‚¹ã‚ªãƒ–ã‚¸ã‚§ã‚¯ãƒˆ
+    unsigned int indexnum,                      // ã‚¤ãƒ³ãƒ‡ãƒƒã‚¯ã‚¹æ•°
+    void* indexdata,                            // ã‚¤ãƒ³ãƒ‡ãƒƒã‚¯ã‚¹ãƒ‡ãƒ¼ã‚¿æ ¼ç´ãƒ¡ãƒ¢ãƒªå…ˆé ­ã‚¢ãƒ‰ãƒ¬ã‚¹
+    ID3D11Buffer** pIndexBuffer){               // ã‚¤ãƒ³ãƒ‡ãƒƒã‚¯ã‚¹ãƒãƒƒãƒ•ã‚¡
 
-	// ƒCƒ“ƒfƒbƒNƒXƒoƒbƒtƒ@¶¬
-	D3D11_BUFFER_DESC bd;
-	D3D11_SUBRESOURCE_DATA InitData;
+    // ã‚¤ãƒ³ãƒ‡ãƒƒã‚¯ã‚¹ãƒãƒƒãƒ•ã‚¡ç”Ÿæˆ
+    D3D11_BUFFER_DESC bd;
+    D3D11_SUBRESOURCE_DATA InitData;
 
-	ZeroMemory(&bd, sizeof(bd));
-	bd.Usage = D3D11_USAGE_DEFAULT;								// ƒoƒbƒtƒ@g—p•û
-	bd.ByteWidth = sizeof(unsigned int) * indexnum;				// ƒoƒbƒtƒ@‚Ì‘å‚«
-	bd.BindFlags = D3D11_BIND_INDEX_BUFFER;						// ƒCƒ“ƒfƒbƒNƒXƒoƒbƒtƒ@
-	bd.CPUAccessFlags = 0;										// CPUƒAƒNƒZƒX•s—v
+    ZeroMemory(&bd, sizeof(bd));
+    bd.Usage = D3D11_USAGE_DEFAULT;                             // ãƒãƒƒãƒ•ã‚¡ä½¿ç”¨æ–¹
+    bd.ByteWidth = sizeof(unsigned int) * indexnum;             // ãƒãƒƒãƒ•ã‚¡ã®å¤§ã
+    bd.BindFlags = D3D11_BIND_INDEX_BUFFER;                     // ã‚¤ãƒ³ãƒ‡ãƒƒã‚¯ã‚¹ãƒãƒƒãƒ•ã‚¡
+    bd.CPUAccessFlags = 0;                                      // CPUã‚¢ã‚¯ã‚»ã‚¹ä¸è¦
 
-	ZeroMemory(&InitData, sizeof(InitData));
-	InitData.pSysMem = indexdata;
+    ZeroMemory(&InitData, sizeof(InitData));
+    InitData.pSysMem = indexdata;
 
-	HRESULT hr = device->CreateBuffer(&bd, &InitData, pIndexBuffer);
-	if (FAILED(hr)){
-		MessageBox(nullptr, L"CreateBuffer(index buffer) error", L"Error", MB_OK);
-		return false;
-	}
+    HRESULT hr = device->CreateBuffer(&bd, &InitData, pIndexBuffer);
+    if (FAILED(hr)){
+        MessageBox(nullptr, L"CreateBuffer(index buffer) error", L"Error", MB_OK);
+        return false;
+    }
 
-	return true;
+    return true;
 }
 
 /*------------------------
-’¸“_ƒoƒbƒtƒ@‚ğì¬
+é ‚ç‚¹ãƒãƒƒãƒ•ã‚¡ã‚’ä½œæˆ
 --------------------------*/
 bool CreateVertexBuffer(
-	ID3D11Device* device,
-	unsigned int stride,				// ‚P’¸“_“–‚½‚èƒoƒCƒg”
-	unsigned int vertexnum,				// ’¸“_”
-	void* vertexdata,					// ’¸“_ƒf[ƒ^Ši”[ƒƒ‚ƒŠæ“ªƒAƒhƒŒƒX
-	ID3D11Buffer** pVertexBuffer		// ’¸“_ƒoƒbƒtƒ@
-	){
+    ID3D11Device* device,
+    unsigned int stride,                // ï¼‘é ‚ç‚¹å½“ãŸã‚Šãƒã‚¤ãƒˆæ•°
+    unsigned int vertexnum,             // é ‚ç‚¹æ•°
+    void* vertexdata,                   // é ‚ç‚¹ãƒ‡ãƒ¼ã‚¿æ ¼ç´ãƒ¡ãƒ¢ãƒªå…ˆé ­ã‚¢ãƒ‰ãƒ¬ã‚¹
+    ID3D11Buffer** pVertexBuffer        // é ‚ç‚¹ãƒãƒƒãƒ•ã‚¡
+    ){
 
-	HRESULT hr;
+    HRESULT hr;
 
-	// ’¸“_ƒoƒbƒtƒ@¶¬
-	D3D11_BUFFER_DESC bd;
-	ZeroMemory(&bd, sizeof(bd));
-	bd.Usage = D3D11_USAGE_DEFAULT;				// ƒoƒbƒtƒ@g—p•û–@
-	bd.ByteWidth = stride * vertexnum;			// ƒoƒbƒtƒ@‚Ì‘å‚«‚³
-	bd.BindFlags = D3D11_BIND_VERTEX_BUFFER;	// ’¸“_ƒoƒbƒtƒ@
-	bd.CPUAccessFlags = 0;						// CPUƒAƒNƒZƒX•s—v
+    // é ‚ç‚¹ãƒãƒƒãƒ•ã‚¡ç”Ÿæˆ
+    D3D11_BUFFER_DESC bd;
+    ZeroMemory(&bd, sizeof(bd));
+    bd.Usage = D3D11_USAGE_DEFAULT;             // ãƒãƒƒãƒ•ã‚¡ä½¿ç”¨æ–¹æ³•
+    bd.ByteWidth = stride * vertexnum;          // ãƒãƒƒãƒ•ã‚¡ã®å¤§ãã•
+    bd.BindFlags = D3D11_BIND_VERTEX_BUFFER;    // é ‚ç‚¹ãƒãƒƒãƒ•ã‚¡
+    bd.CPUAccessFlags = 0;                      // CPUã‚¢ã‚¯ã‚»ã‚¹ä¸è¦
 
-	D3D11_SUBRESOURCE_DATA InitData;
-	ZeroMemory(&InitData, sizeof(InitData));
-	InitData.pSysMem = vertexdata;				// ƒoƒbƒtƒ@‚Ì‰Šú’l
+    D3D11_SUBRESOURCE_DATA InitData;
+    ZeroMemory(&InitData, sizeof(InitData));
+    InitData.pSysMem = vertexdata;              // ãƒãƒƒãƒ•ã‚¡ã®åˆæœŸå€¤
 
-	hr = device->CreateBuffer(&bd, &InitData, pVertexBuffer);		// ƒoƒbƒtƒ@¶¬
-	if (FAILED(hr)){
-		MessageBox(nullptr, L"CreateBuffer(vertex buffer) error", L"Error", MB_OK);
-		return false;
-	}
+    hr = device->CreateBuffer(&bd, &InitData, pVertexBuffer);       // ãƒãƒƒãƒ•ã‚¡ç”Ÿæˆ
+    if (FAILED(hr)){
+        MessageBox(nullptr, L"CreateBuffer(vertex buffer) error", L"Error", MB_OK);
+        return false;
+    }
 
-	return true;
+    return true;
 }
 
 /*------------------------
-’¸“_ƒoƒbƒtƒ@‚ğì¬(‚b‚o‚t‘‚«‚İ‰Â”\)
+é ‚ç‚¹ãƒãƒƒãƒ•ã‚¡ã‚’ä½œæˆ(ï¼£ï¼°ï¼µæ›¸ãè¾¼ã¿å¯èƒ½)
 --------------------------*/
 bool CreateVertexBufferWrite(
-	ID3D11Device* device,
-	unsigned int stride,				// ‚P’¸“_“–‚½‚èƒoƒCƒg”
-	unsigned int vertexnum,				// ’¸“_”
-	void* vertexdata,					// ’¸“_ƒf[ƒ^Ši”[ƒƒ‚ƒŠæ“ªƒAƒhƒŒƒX
-	ID3D11Buffer** pVertexBuffer		// ’¸“_ƒoƒbƒtƒ@
+    ID3D11Device* device,
+    unsigned int stride,                // ï¼‘é ‚ç‚¹å½“ãŸã‚Šãƒã‚¤ãƒˆæ•°
+    unsigned int vertexnum,             // é ‚ç‚¹æ•°
+    void* vertexdata,                   // é ‚ç‚¹ãƒ‡ãƒ¼ã‚¿æ ¼ç´ãƒ¡ãƒ¢ãƒªå…ˆé ­ã‚¢ãƒ‰ãƒ¬ã‚¹
+    ID3D11Buffer** pVertexBuffer        // é ‚ç‚¹ãƒãƒƒãƒ•ã‚¡
 ) {
 
-	HRESULT hr;
+    HRESULT hr;
 
-	// ’¸“_ƒoƒbƒtƒ@¶¬
-	D3D11_BUFFER_DESC bd;
-	ZeroMemory(&bd, sizeof(bd));
-	bd.Usage = D3D11_USAGE_DYNAMIC;							// ƒoƒbƒtƒ@g—p•û–@
-	bd.ByteWidth = stride * vertexnum;						// ƒoƒbƒtƒ@‚Ì‘å‚«‚³
-	bd.BindFlags = D3D11_BIND_VERTEX_BUFFER;				// ’¸“_ƒoƒbƒtƒ@
-	bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;				// CPUƒAƒNƒZƒX‰Â”\
+    // é ‚ç‚¹ãƒãƒƒãƒ•ã‚¡ç”Ÿæˆ
+    D3D11_BUFFER_DESC bd;
+    ZeroMemory(&bd, sizeof(bd));
+    bd.Usage = D3D11_USAGE_DYNAMIC;                         // ãƒãƒƒãƒ•ã‚¡ä½¿ç”¨æ–¹æ³•
+    bd.ByteWidth = stride * vertexnum;                      // ãƒãƒƒãƒ•ã‚¡ã®å¤§ãã•
+    bd.BindFlags = D3D11_BIND_VERTEX_BUFFER;                // é ‚ç‚¹ãƒãƒƒãƒ•ã‚¡
+    bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;             // CPUã‚¢ã‚¯ã‚»ã‚¹å¯èƒ½
 
-	D3D11_SUBRESOURCE_DATA InitData;
-	ZeroMemory(&InitData, sizeof(InitData));
-	InitData.pSysMem = vertexdata;							// ƒoƒbƒtƒ@‚Ì‰Šú’l
+    D3D11_SUBRESOURCE_DATA InitData;
+    ZeroMemory(&InitData, sizeof(InitData));
+    InitData.pSysMem = vertexdata;                          // ãƒãƒƒãƒ•ã‚¡ã®åˆæœŸå€¤
 
-	hr = device->CreateBuffer(&bd, &InitData, pVertexBuffer);		// ƒoƒbƒtƒ@¶¬
-	if (FAILED(hr)) {
-		MessageBox(nullptr, L"CreateBuffer(vertex buffer) error", L"Error", MB_OK);
-		return false;
-	}
+    hr = device->CreateBuffer(&bd, &InitData, pVertexBuffer);       // ãƒãƒƒãƒ•ã‚¡ç”Ÿæˆ
+    if (FAILED(hr)) {
+        MessageBox(nullptr, L"CreateBuffer(vertex buffer) error", L"Error", MB_OK);
+        return false;
+    }
 
-	return true;
+    return true;
 }
 
 /*------------------------
-’¸“_ƒoƒbƒtƒ@(UAV)‚ğì¬
+é ‚ç‚¹ãƒãƒƒãƒ•ã‚¡(UAV)ã‚’ä½œæˆ
 --------------------------*/
 bool CreateVertexBufferUAV(
-	ID3D11Device* device,
-	unsigned int stride,				// ‚P’¸“_“–‚½‚èƒoƒCƒg”
-	unsigned int vertexnum,				// ’¸“_”
-	void* vertexdata,					// ’¸“_ƒf[ƒ^Ši”[ƒƒ‚ƒŠæ“ªƒAƒhƒŒƒX
-	ID3D11Buffer** pVertexBuffer		// ’¸“_ƒoƒbƒtƒ@
-	){
+    ID3D11Device* device,
+    unsigned int stride,                // ï¼‘é ‚ç‚¹å½“ãŸã‚Šãƒã‚¤ãƒˆæ•°
+    unsigned int vertexnum,             // é ‚ç‚¹æ•°
+    void* vertexdata,                   // é ‚ç‚¹ãƒ‡ãƒ¼ã‚¿æ ¼ç´ãƒ¡ãƒ¢ãƒªå…ˆé ­ã‚¢ãƒ‰ãƒ¬ã‚¹
+    ID3D11Buffer** pVertexBuffer        // é ‚ç‚¹ãƒãƒƒãƒ•ã‚¡
+    ){
 
-	HRESULT hr;
+    HRESULT hr;
 
-	D3D11_BUFFER_DESC bd;
-	ZeroMemory(&bd, sizeof(bd));
-	bd.ByteWidth = stride * vertexnum;						// ƒoƒbƒtƒ@‚Ì‘å‚«‚³
-	bd.Usage = D3D11_USAGE_DEFAULT;
-	bd.BindFlags =
-		D3D11_BIND_VERTEX_BUFFER |
-		D3D11_BIND_SHADER_RESOURCE |
-		D3D11_BIND_UNORDERED_ACCESS;
-	bd.CPUAccessFlags = 0;
-	bd.MiscFlags = D3D11_RESOURCE_MISC_BUFFER_ALLOW_RAW_VIEWS;
+    D3D11_BUFFER_DESC bd;
+    ZeroMemory(&bd, sizeof(bd));
+    bd.ByteWidth = stride * vertexnum;                      // ãƒãƒƒãƒ•ã‚¡ã®å¤§ãã•
+    bd.Usage = D3D11_USAGE_DEFAULT;
+    bd.BindFlags =
+        D3D11_BIND_VERTEX_BUFFER |
+        D3D11_BIND_SHADER_RESOURCE |
+        D3D11_BIND_UNORDERED_ACCESS;
+    bd.CPUAccessFlags = 0;
+    bd.MiscFlags = D3D11_RESOURCE_MISC_BUFFER_ALLOW_RAW_VIEWS;
 
-	D3D11_SUBRESOURCE_DATA InitData;
-	ZeroMemory(&InitData, sizeof(InitData));
-	InitData.pSysMem = vertexdata;							// ƒoƒbƒtƒ@‚Ì‰Šú’l
+    D3D11_SUBRESOURCE_DATA InitData;
+    ZeroMemory(&InitData, sizeof(InitData));
+    InitData.pSysMem = vertexdata;                          // ãƒãƒƒãƒ•ã‚¡ã®åˆæœŸå€¤
 
-	hr = device->CreateBuffer(&bd, &InitData, pVertexBuffer);		// ƒoƒbƒtƒ@¶¬
-	if (FAILED(hr)){
-		MessageBox(nullptr, L"LCreateBuffer(vertex buffer) error", L"Error", MB_OK);
-		return false;
-	}
+    hr = device->CreateBuffer(&bd, &InitData, pVertexBuffer);       // ãƒãƒƒãƒ•ã‚¡ç”Ÿæˆ
+    if (FAILED(hr)){
+        MessageBox(nullptr, L"LCreateBuffer(vertex buffer) error", L"Error", MB_OK);
+        return false;
+    }
 
-	return true;
+    return true;
 }
 
 /*------------------------
- Structuredƒoƒbƒtƒ@‚ğì¬
+ Structuredãƒãƒƒãƒ•ã‚¡ã‚’ä½œæˆ
 --------------------------*/
 bool CreateStructuredBuffer(
-	ID3D11Device* device,
-	unsigned int stride,				// ƒXƒgƒ‰ƒCƒhƒoƒCƒg”
-	unsigned int num,					// ŒÂ”
-	void* data,							// ƒf[ƒ^Ši”[ƒƒ‚ƒŠæ“ªƒAƒhƒŒƒX
-	ID3D11Buffer** pStructuredBuffer	// RWStructuredBuffer
-	){
+    ID3D11Device* device,
+    unsigned int stride,                // ã‚¹ãƒˆãƒ©ã‚¤ãƒ‰ãƒã‚¤ãƒˆæ•°
+    unsigned int num,                   // å€‹æ•°
+    void* data,                         // ãƒ‡ãƒ¼ã‚¿æ ¼ç´ãƒ¡ãƒ¢ãƒªå…ˆé ­ã‚¢ãƒ‰ãƒ¬ã‚¹
+    ID3D11Buffer** pStructuredBuffer    // RWStructuredBuffer
+    ){
 
-	HRESULT hr;
+    HRESULT hr;
 
-	// Structuredƒoƒbƒtƒ@¶¬
-	D3D11_BUFFER_DESC bd;
-	ZeroMemory(&bd, sizeof(bd));
+    // Structuredãƒãƒƒãƒ•ã‚¡ç”Ÿæˆ
+    D3D11_BUFFER_DESC bd;
+    ZeroMemory(&bd, sizeof(bd));
 
-	bd.BindFlags = D3D11_BIND_UNORDERED_ACCESS | D3D11_BIND_SHADER_RESOURCE;		// UAƒoƒbƒtƒ@
-	bd.ByteWidth = stride * num;													// ƒoƒbƒtƒ@‚Ì‘å‚«‚³
-	bd.MiscFlags = D3D11_RESOURCE_MISC_BUFFER_STRUCTURED;							// RWStructuredBuffer
-	bd.StructureByteStride = stride;												// \‘¢‰»ƒoƒbƒtƒ@ƒTƒCƒY
-	bd.CPUAccessFlags = 0;															// CPUƒAƒNƒZƒX•s—v
+    bd.BindFlags = D3D11_BIND_UNORDERED_ACCESS | D3D11_BIND_SHADER_RESOURCE;        // UAãƒãƒƒãƒ•ã‚¡
+    bd.ByteWidth = stride * num;                                                    // ãƒãƒƒãƒ•ã‚¡ã®å¤§ãã•
+    bd.MiscFlags = D3D11_RESOURCE_MISC_BUFFER_STRUCTURED;                           // RWStructuredBuffer
+    bd.StructureByteStride = stride;                                                // æ§‹é€ åŒ–ãƒãƒƒãƒ•ã‚¡ã‚µã‚¤ã‚º
+    bd.CPUAccessFlags = 0;                                                          // CPUã‚¢ã‚¯ã‚»ã‚¹ä¸è¦
 
-	if (data != nullptr){
-		D3D11_SUBRESOURCE_DATA InitData;
-		ZeroMemory(&InitData, sizeof(InitData));
+    if (data != nullptr){
+        D3D11_SUBRESOURCE_DATA InitData;
+        ZeroMemory(&InitData, sizeof(InitData));
 
-		InitData.pSysMem = data;							// ƒoƒbƒtƒ@‚Ì‰Šú’l
+        InitData.pSysMem = data;                            // ãƒãƒƒãƒ•ã‚¡ã®åˆæœŸå€¤
 
-		hr = device->CreateBuffer(&bd, &InitData, pStructuredBuffer);		// ƒoƒbƒtƒ@¶¬
-	}
-	else{
-		hr = device->CreateBuffer(&bd, nullptr, pStructuredBuffer);		// ƒoƒbƒtƒ@¶¬
-	}
-	if (FAILED(hr)){
-		MessageBox(nullptr, L"CreateBuffer(StructuredBuffer) error", L"Error", MB_OK);
-		return false;
-	}
+        hr = device->CreateBuffer(&bd, &InitData, pStructuredBuffer);       // ãƒãƒƒãƒ•ã‚¡ç”Ÿæˆ
+    }
+    else{
+        hr = device->CreateBuffer(&bd, nullptr, pStructuredBuffer);     // ãƒãƒƒãƒ•ã‚¡ç”Ÿæˆ
+    }
+    if (FAILED(hr)){
+        MessageBox(nullptr, L"CreateBuffer(StructuredBuffer) error", L"Error", MB_OK);
+        return false;
+    }
 
-	return true;
+    return true;
 }
 
 /*---------------------------------
-STAGINGƒoƒbƒtƒ@‚ğì¬‚µƒRƒs[‚·‚é
+STAGINGãƒãƒƒãƒ•ã‚¡ã‚’ä½œæˆã—ã‚³ãƒ”ãƒ¼ã™ã‚‹
 ----------------------------------*/
 ID3D11Buffer* CreateAndCopyToBuffer(
-	ID3D11Device* device,
-	ID3D11DeviceContext* devicecontext,
-	ID3D11Buffer* pBuffer	// RWStructuredBuffer
-	){
+    ID3D11Device* device,
+    ID3D11DeviceContext* devicecontext,
+    ID3D11Buffer* pBuffer   // RWStructuredBuffer
+    ){
 
-	HRESULT hr;
-	ID3D11Buffer* CloneBuffer = nullptr;
+    HRESULT hr;
+    ID3D11Buffer* CloneBuffer = nullptr;
 
-	// Structuredƒoƒbƒtƒ@¶¬
-	D3D11_BUFFER_DESC bd;
-	ZeroMemory(&bd, sizeof(bd));
+    // Structuredãƒãƒƒãƒ•ã‚¡ç”Ÿæˆ
+    D3D11_BUFFER_DESC bd;
+    ZeroMemory(&bd, sizeof(bd));
 
-	pBuffer->GetDesc(&bd);
+    pBuffer->GetDesc(&bd);
 
-	bd.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
-	bd.Usage = D3D11_USAGE_STAGING;
-	bd.BindFlags = 0;
-	bd.MiscFlags = 0;
+    bd.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+    bd.Usage = D3D11_USAGE_STAGING;
+    bd.BindFlags = 0;
+    bd.MiscFlags = 0;
 
-	hr = device->CreateBuffer(&bd, nullptr, &CloneBuffer);
-	if (SUCCEEDED(hr)){
-		devicecontext->CopyResource(CloneBuffer, pBuffer);
-	}
+    hr = device->CreateBuffer(&bd, nullptr, &CloneBuffer);
+    if (SUCCEEDED(hr)){
+        devicecontext->CopyResource(CloneBuffer, pBuffer);
+    }
 
-	return CloneBuffer;
+    return CloneBuffer;
 }
 /*------------------------
-ShaderResourceView‚ğì¬
+ShaderResourceViewã‚’ä½œæˆ
 --------------------------*/
 bool CreateShaderResourceView(
-	ID3D11Device* device,
-	ID3D11Buffer* pBuffer,	// Buffer
-	ID3D11ShaderResourceView** ppSRV){
+    ID3D11Device* device,
+    ID3D11Buffer* pBuffer,  // Buffer
+    ID3D11ShaderResourceView** ppSRV){
 
-	D3D11_BUFFER_DESC bd;
-	ZeroMemory(&bd, sizeof(bd));
-	pBuffer->GetDesc(&bd);
+    D3D11_BUFFER_DESC bd;
+    ZeroMemory(&bd, sizeof(bd));
+    pBuffer->GetDesc(&bd);
 
-	D3D11_SHADER_RESOURCE_VIEW_DESC  srvDesc;
-	ZeroMemory(&srvDesc, sizeof(srvDesc));
-	srvDesc.ViewDimension = D3D11_SRV_DIMENSION_BUFFEREX;
-	srvDesc.BufferEx.FirstElement = 0;
+    D3D11_SHADER_RESOURCE_VIEW_DESC  srvDesc;
+    ZeroMemory(&srvDesc, sizeof(srvDesc));
+    srvDesc.ViewDimension = D3D11_SRV_DIMENSION_BUFFEREX;
+    srvDesc.BufferEx.FirstElement = 0;
 
-	if (bd.MiscFlags & D3D11_RESOURCE_MISC_BUFFER_ALLOW_RAW_VIEWS){
-		srvDesc.Format = DXGI_FORMAT_R32_TYPELESS;
-		srvDesc.BufferEx.Flags = D3D11_BUFFEREX_SRV_FLAG_RAW;
-		srvDesc.BufferEx.NumElements = bd.ByteWidth / 4;
-	}
-	else if (bd.MiscFlags & D3D11_RESOURCE_MISC_BUFFER_STRUCTURED){
-		srvDesc.Format = DXGI_FORMAT_UNKNOWN;
-		srvDesc.BufferEx.NumElements = bd.ByteWidth / bd.StructureByteStride;
-	}
-	else{
-		return false;
-	}
+    if (bd.MiscFlags & D3D11_RESOURCE_MISC_BUFFER_ALLOW_RAW_VIEWS){
+        srvDesc.Format = DXGI_FORMAT_R32_TYPELESS;
+        srvDesc.BufferEx.Flags = D3D11_BUFFEREX_SRV_FLAG_RAW;
+        srvDesc.BufferEx.NumElements = bd.ByteWidth / 4;
+    }
+    else if (bd.MiscFlags & D3D11_RESOURCE_MISC_BUFFER_STRUCTURED){
+        srvDesc.Format = DXGI_FORMAT_UNKNOWN;
+        srvDesc.BufferEx.NumElements = bd.ByteWidth / bd.StructureByteStride;
+    }
+    else{
+        return false;
+    }
 
-	HRESULT hr;
-	hr = device->CreateShaderResourceView(pBuffer, &srvDesc, ppSRV);
-	if (FAILED(hr)){
-		MessageBox(nullptr, L"CreateShaderResourceView error", L"Error", MB_OK);
-		return false;
-	}
+    HRESULT hr;
+    hr = device->CreateShaderResourceView(pBuffer, &srvDesc, ppSRV);
+    if (FAILED(hr)){
+        MessageBox(nullptr, L"CreateShaderResourceView error", L"Error", MB_OK);
+        return false;
+    }
 
-	return true;
+    return true;
 }
 
 /*------------------------
-UnOrderedAccessView‚ğì¬
+UnOrderedAccessViewã‚’ä½œæˆ
 --------------------------*/
 bool CreateUnOrderAccessView(
-	ID3D11Device* device,
-	ID3D11Buffer* pBuffer,	// Buffer
-	ID3D11UnorderedAccessView** ppUAV){
+    ID3D11Device* device,
+    ID3D11Buffer* pBuffer,  // Buffer
+    ID3D11UnorderedAccessView** ppUAV){
 
-	D3D11_BUFFER_DESC bd;
-	ZeroMemory(&bd, sizeof(bd));
-	pBuffer->GetDesc(&bd);
+    D3D11_BUFFER_DESC bd;
+    ZeroMemory(&bd, sizeof(bd));
+    pBuffer->GetDesc(&bd);
 
-	D3D11_UNORDERED_ACCESS_VIEW_DESC  uavDesc;
-	ZeroMemory(&uavDesc, sizeof(uavDesc));
-	uavDesc.ViewDimension = D3D11_UAV_DIMENSION_BUFFER;
-	uavDesc.Buffer.FirstElement = 0;
+    D3D11_UNORDERED_ACCESS_VIEW_DESC  uavDesc;
+    ZeroMemory(&uavDesc, sizeof(uavDesc));
+    uavDesc.ViewDimension = D3D11_UAV_DIMENSION_BUFFER;
+    uavDesc.Buffer.FirstElement = 0;
 
-	if (bd.MiscFlags & D3D11_RESOURCE_MISC_BUFFER_ALLOW_RAW_VIEWS){
-		uavDesc.Format = DXGI_FORMAT_R32_TYPELESS;
-		uavDesc.Buffer.Flags = D3D11_BUFFER_UAV_FLAG_RAW;
-		uavDesc.Buffer.NumElements = bd.ByteWidth / 4;
-	}
-	else if (bd.MiscFlags & D3D11_RESOURCE_MISC_BUFFER_STRUCTURED){
-		uavDesc.Format = DXGI_FORMAT_UNKNOWN;
-		uavDesc.Buffer.NumElements = bd.ByteWidth / bd.StructureByteStride;
-	}
-	else{
-		return false;
-	}
+    if (bd.MiscFlags & D3D11_RESOURCE_MISC_BUFFER_ALLOW_RAW_VIEWS){
+        uavDesc.Format = DXGI_FORMAT_R32_TYPELESS;
+        uavDesc.Buffer.Flags = D3D11_BUFFER_UAV_FLAG_RAW;
+        uavDesc.Buffer.NumElements = bd.ByteWidth / 4;
+    }
+    else if (bd.MiscFlags & D3D11_RESOURCE_MISC_BUFFER_STRUCTURED){
+        uavDesc.Format = DXGI_FORMAT_UNKNOWN;
+        uavDesc.Buffer.NumElements = bd.ByteWidth / bd.StructureByteStride;
+    }
+    else{
+        return false;
+    }
 
-	HRESULT hr;
-	hr = device->CreateUnorderedAccessView(pBuffer, &uavDesc, ppUAV);
-	if (FAILED(hr)){
-		MessageBox(nullptr, L"CreateUnorderedAccessView error", L"Error", MB_OK);
-		return false;
-	}
+    HRESULT hr;
+    hr = device->CreateUnorderedAccessView(pBuffer, &uavDesc, ppUAV);
+    if (FAILED(hr)){
+        MessageBox(nullptr, L"CreateUnorderedAccessView error", L"Error", MB_OK);
+        return false;
+    }
 
-	return true;
+    return true;
 }

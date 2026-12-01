@@ -1,32 +1,32 @@
 #pragma once
 
-#include	<cstdint>
-#include	"gameobject.h"
-#include	"../system/commontypes.h"	
-#include	"../system/IScene.h"
-#include	"../system/CIndexBuffer.h"
-#include	"../system/CVertexBuffer.h"
-#include	"../system/CShader.h"
-#include	"../system/CMaterial.h"
-#include	"../system/CTexture.h"
+#include    <cstdint>
+#include    "gameobject.h"
+#include    "../system/commontypes.h"   
+#include    "../system/IScene.h"
+#include    "../system/CIndexBuffer.h"
+#include    "../system/CVertexBuffer.h"
+#include    "../system/CShader.h"
+#include    "../system/CMaterial.h"
+#include    "../system/CTexture.h"
 
 class field : public gameobject {
 public:
-	// IScene‚Ìƒ|ƒCƒ“ƒ^‚ğó‚¯æ‚éƒRƒ“ƒXƒgƒ‰ƒNƒ^‚ğ’Ç‰Á
-	field(IScene* scene) :gameobject(scene) {}
+    // ISceneã®ãƒã‚¤ãƒ³ã‚¿ã‚’å—ã‘å–ã‚‹ã‚³ãƒ³ã‚¹ãƒˆãƒ©ã‚¯ã‚¿ã‚’è¿½åŠ 
+    field(IScene* scene) :gameobject(scene) {}
 
-	void update(uint64_t delta) override;
-	void draw(uint64_t delta) override;
-	void init() override;
-	void dispose() override;
+    void update(uint64_t delta) override;
+    void draw(uint64_t delta) override;
+    void init() override;
+    void dispose() override;
 
 private:
-	// •`‰æ‚Ìˆ×‚Ìî•ñiƒƒbƒVƒ…‚ÉŠÖ‚í‚éî•ñj
-	CIndexBuffer				m_IndexBuffer;				// ƒCƒ“ƒfƒbƒNƒXƒoƒbƒtƒ@
-	CVertexBuffer<VERTEX_3D>	m_VertexBuffer;				// ’¸“_ƒoƒbƒtƒ@
+    // æç”»ã®ç‚ºã®æƒ…å ±ï¼ˆãƒ¡ãƒƒã‚·ãƒ¥ã«é–¢ã‚ã‚‹æƒ…å ±ï¼‰
+    CIndexBuffer                m_IndexBuffer;              // ã‚¤ãƒ³ãƒ‡ãƒƒã‚¯ã‚¹ãƒãƒƒãƒ•ã‚¡
+    CVertexBuffer<VERTEX_3D>    m_VertexBuffer;             // é ‚ç‚¹ãƒãƒƒãƒ•ã‚¡
 
-	// •`‰æ‚Ìˆ×‚Ìî•ñiŒ©‚½–Ú‚ÉŠÖ‚í‚é•”•ªj
-	CShader						m_Shader;					// ƒVƒF[ƒ_[
-	CMaterial					m_Material;					// ƒ}ƒeƒŠƒAƒ‹
-	CTexture					m_Texture;					// ƒeƒNƒXƒ`ƒƒ
+    // æç”»ã®ç‚ºã®æƒ…å ±ï¼ˆè¦‹ãŸç›®ã«é–¢ã‚ã‚‹éƒ¨åˆ†ï¼‰
+    CShader                     m_Shader;                   // ã‚·ã‚§ãƒ¼ãƒ€ãƒ¼
+    CMaterial                   m_Material;                 // ãƒãƒ†ãƒªã‚¢ãƒ«
+    CTexture                    m_Texture;                  // ãƒ†ã‚¯ã‚¹ãƒãƒ£
 };

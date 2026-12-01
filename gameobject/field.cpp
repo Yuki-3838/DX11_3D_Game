@@ -1,67 +1,67 @@
-#include	<cstdint>
-#include	<vector>
-#include	<cassert>
-#include	"field.h"	
-#include	"../system/commontypes.h"
+#include    <cstdint>
+#include    <vector>
+#include    <cassert>
+#include    "field.h"   
+#include    "../system/commontypes.h"
 
 void field::init() {
 
-	m_srt.pos = Vector3(0, 0, 0);
-	m_srt.scale = Vector3(1.0f, 1.0f, 1.0f);
-	m_srt.rot = Vector3(0, 0, 0);
+    m_srt.pos = Vector3(0, 0, 0);
+    m_srt.scale = Vector3(1.0f, 1.0f, 1.0f);
+    m_srt.rot = Vector3(0, 0, 0);
 
-	// ’¸“_ƒf[ƒ^
-	std::vector<VERTEX_3D>	vertices;
+    // é ‚ç‚¹ãƒ‡ãƒ¼ã‚¿
+    std::vector<VERTEX_3D>  vertices;
 
-	vertices.resize(4);
+    vertices.resize(4);
 
-	vertices[0].Position = Vector3(-1000, -0.3f, 1000);
-	vertices[1].Position = Vector3(1000, -0.3f, 1000);
-	vertices[2].Position = Vector3(-1000, -0.3f, -1000);
-	vertices[3].Position = Vector3(1000, -0.3f, -1000);
+    vertices[0].Position = Vector3(-1000, -0.3f, 1000);
+    vertices[1].Position = Vector3(1000, -0.3f, 1000);
+    vertices[2].Position = Vector3(-1000, -0.3f, -1000);
+    vertices[3].Position = Vector3(1000, -0.3f, -1000);
 
-	vertices[0].Diffuse = Color(1, 1, 1, 1);
-	vertices[1].Diffuse = Color(1, 1, 1, 1);
-	vertices[2].Diffuse = Color(1, 1, 1, 1);
-	vertices[3].Diffuse = Color(1, 1, 1, 1);
+    vertices[0].Diffuse = Color(1, 1, 1, 1);
+    vertices[1].Diffuse = Color(1, 1, 1, 1);
+    vertices[2].Diffuse = Color(1, 1, 1, 1);
+    vertices[3].Diffuse = Color(1, 1, 1, 1);
 
-	vertices[0].TexCoord = Vector2(0, 0);
-	vertices[1].TexCoord = Vector2(10, 0);
-	vertices[2].TexCoord = Vector2(0, 10);
-	vertices[3].TexCoord = Vector2(10, 10);
+    vertices[0].TexCoord = Vector2(0, 0);
+    vertices[1].TexCoord = Vector2(10, 0);
+    vertices[2].TexCoord = Vector2(0, 10);
+    vertices[3].TexCoord = Vector2(10, 10);
 
-	// ’¸“_ƒoƒbƒtƒ@¶¬
-	m_VertexBuffer.Create(vertices);
+    // é ‚ç‚¹ãƒãƒƒãƒ•ã‚¡ç”Ÿæˆ
+    m_VertexBuffer.Create(vertices);
 
-	// ƒCƒ“ƒfƒbƒNƒXƒoƒbƒtƒ@¶¬
-	std::vector<unsigned int> indices;
-	indices.resize(4);
+    // ã‚¤ãƒ³ãƒ‡ãƒƒã‚¯ã‚¹ãƒãƒƒãƒ•ã‚¡ç”Ÿæˆ
+    std::vector<unsigned int> indices;
+    indices.resize(4);
 
-	indices[0] = 0;
-	indices[1] = 1;
-	indices[2] = 2;
-	indices[3] = 3;
+    indices[0] = 0;
+    indices[1] = 1;
+    indices[2] = 2;
+    indices[3] = 3;
 
-	// ƒCƒ“ƒfƒbƒNƒXƒoƒbƒtƒ@¶¬
-	m_IndexBuffer.Create(indices);
+    // ã‚¤ãƒ³ãƒ‡ãƒƒã‚¯ã‚¹ãƒãƒƒãƒ•ã‚¡ç”Ÿæˆ
+    m_IndexBuffer.Create(indices);
 
-	// ƒVƒF[ƒ_ƒIƒuƒWƒFƒNƒg¶¬
-	m_Shader.Create("shader/unlitTextureVS.hlsl", "shader/unlitTexturePS.hlsl");
+    // ã‚·ã‚§ãƒ¼ãƒ€ã‚ªãƒ–ã‚¸ã‚§ã‚¯ãƒˆç”Ÿæˆ
+    m_Shader.Create("shader/unlitTextureVS.hlsl", "shader/unlitTexturePS.hlsl");
 
-	// ƒ}ƒeƒŠƒAƒ‹¶¬
-	MATERIAL	mtrl;
-	mtrl.Ambient = Color(0, 0, 0, 0);
-	mtrl.Diffuse = Color(1, 1, 1, 1);
-	mtrl.Emission = Color(0, 0, 0, 0);
-	mtrl.Specular = Color(0, 0, 0, 0);
-	mtrl.Shiness = 0;
-	mtrl.TextureEnable = TRUE;
+    // ãƒãƒ†ãƒªã‚¢ãƒ«ç”Ÿæˆ
+    MATERIAL    mtrl;
+    mtrl.Ambient = Color(0, 0, 0, 0);
+    mtrl.Diffuse = Color(1, 1, 1, 1);
+    mtrl.Emission = Color(0, 0, 0, 0);
+    mtrl.Specular = Color(0, 0, 0, 0);
+    mtrl.Shiness = 0;
+    mtrl.TextureEnable = TRUE;
 
-	m_Material.Create(mtrl);
+    m_Material.Create(mtrl);
 
-	// ƒeƒNƒXƒ`ƒƒƒ[ƒh
-	bool sts = m_Texture.Load("assets/texture/Grass01.jpg");
-	assert(sts == true);
+    // ãƒ†ã‚¯ã‚¹ãƒãƒ£ãƒ­ãƒ¼ãƒ‰
+    bool sts = m_Texture.Load("assets/texture/Grass01.jpg");
+    assert(sts == true);
 }
 
 void field::update(uint64_t dt) {
@@ -70,23 +70,23 @@ void field::update(uint64_t dt) {
 
 void field::draw(uint64_t dt) {
 
-	Matrix4x4 mtx = m_srt.GetMatrix();
-	Renderer::SetWorldMatrix(&mtx);
+    Matrix4x4 mtx = m_srt.GetMatrix();
+    Renderer::SetWorldMatrix(&mtx);
 
-	// ƒgƒ|ƒƒW[‚ğƒZƒbƒgi‹ŒƒvƒŠƒ~ƒeƒBƒuƒ^ƒCƒvj
-	Renderer::GetDeviceContext()->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
+    // ãƒˆãƒãƒ­ã‚¸ãƒ¼ã‚’ã‚»ãƒƒãƒˆï¼ˆæ—§ãƒ—ãƒªãƒŸãƒ†ã‚£ãƒ–ã‚¿ã‚¤ãƒ—ï¼‰
+    Renderer::GetDeviceContext()->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
 
-	m_Shader.SetGPU();
-	m_VertexBuffer.SetGPU();
-	m_IndexBuffer.SetGPU();
+    m_Shader.SetGPU();
+    m_VertexBuffer.SetGPU();
+    m_IndexBuffer.SetGPU();
 
-	m_Material.SetGPU();
-	m_Texture.SetGPU();
+    m_Material.SetGPU();
+    m_Texture.SetGPU();
 
-	Renderer::GetDeviceContext()->DrawIndexed(
-		4,							// •`‰æ‚·‚éƒCƒ“ƒfƒbƒNƒX”ilŠpŒ`‚È‚ñ‚Å‚Sj
-		0,							// Å‰‚ÌƒCƒ“ƒfƒbƒNƒXƒoƒbƒtƒ@‚ÌˆÊ’u
-		0);
+    Renderer::GetDeviceContext()->DrawIndexed(
+        4,                          // æç”»ã™ã‚‹ã‚¤ãƒ³ãƒ‡ãƒƒã‚¯ã‚¹æ•°ï¼ˆå››è§’å½¢ãªã‚“ã§ï¼”ï¼‰
+        0,                          // æœ€åˆã®ã‚¤ãƒ³ãƒ‡ãƒƒã‚¯ã‚¹ãƒãƒƒãƒ•ã‚¡ã®ä½ç½®
+        0);
 }
 
 void field::dispose() {

@@ -741,7 +741,7 @@ void Renderer::SetWorldViewProjection2D()
  */
 void Renderer::SetWorldMatrix(Matrix4x4* WorldMatrix)
 {
-	m_currentWorldMatrix = *WorldMatrix;
+    m_currentWorldMatrix = *WorldMatrix;
     Matrix4x4 mat = WorldMatrix->Transpose();
     m_DeviceContext->UpdateSubresource(m_WorldBuffer.Get(), 0, nullptr, &mat, 0, 0);
 }

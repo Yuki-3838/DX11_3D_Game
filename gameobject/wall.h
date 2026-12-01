@@ -1,53 +1,53 @@
 #pragma once
 
-#include	<cstdint>
-#include	"gameobject.h"
-#include	"../system/commontypes.h"	
-#include	"../system/IScene.h"
-#include	"../system/CPlane.h"
+#include    <cstdint>
+#include    "gameobject.h"
+#include    "../system/commontypes.h"   
+#include    "../system/IScene.h"
+#include    "../system/CPlane.h"
 
 class wall : public gameobject {
 public:
-	// IScene‚Ìƒ|ƒCƒ“ƒ^‚ğó‚¯æ‚éƒRƒ“ƒXƒgƒ‰ƒNƒ^‚ğ’Ç‰Á
-	wall(IScene* scene) :gameobject(scene) {}
+    // ISceneã®ãƒã‚¤ãƒ³ã‚¿ã‚’å—ã‘å–ã‚‹ã‚³ãƒ³ã‚¹ãƒˆãƒ©ã‚¯ã‚¿ã‚’è¿½åŠ 
+    wall(IScene* scene) :gameobject(scene) {}
 
-	void update(uint64_t delta) override;
-	void draw(uint64_t delta) override;
-	void init() override;
-	void dispose() override;
+    void update(uint64_t delta) override;
+    void draw(uint64_t delta) override;
+    void init() override;
+    void dispose() override;
 
-	void setwidth(float w) {
-		m_width = w;
-	}
-	void setheight(float h) {
-		m_height = h;
-	}
+    void setwidth(float w) {
+        m_width = w;
+    }
+    void setheight(float h) {
+        m_height = h;
+    }
 
-	void setangleY(float angle) {
-		m_rotangley = angle;
-		m_srt.rot.y = angle;
-	}
+    void setangleY(float angle) {
+        m_rotangley = angle;
+        m_srt.rot.y = angle;
+    }
 
-	float getwidth() const{
-		return m_width;
-	}
+    float getwidth() const{
+        return m_width;
+    }
 
-	float getheight() const {
-		return m_height;
-	}
+    float getheight() const {
+        return m_height;
+    }
 
-	CPlane getEquation() const{
-		return m_planeEquation;
-	}
+    CPlane getEquation() const{
+        return m_planeEquation;
+    }
 
-	void calcEqation();
+    void calcEqation();
 
-	void drawred(uint64_t dt);
+    void drawred(uint64_t dt);
 
 private:
-	float	m_height{100};				// ‚‚³
-	float	m_width{500};				// •
-	float   m_rotangley{ 0 };			// YŠp“x
+    float   m_height{100};              // é«˜ã•
+    float   m_width{500};               // å¹…
+    float   m_rotangley{ 0 };           // Yè§’åº¦
 
-	CPlane  m_planeEquation{};			// •½–Ê‚Ì•û’ö®
+    CPlane  m_planeEquation{};          // å¹³é¢ã®æ–¹ç¨‹å¼
 };

@@ -1,39 +1,39 @@
 cbuffer WorldBuffer : register(b0)
 {
-	matrix World;
+    matrix World;
 }
 cbuffer ViewBuffer : register(b1)
 {
-	matrix View;
+    matrix View;
 }
 cbuffer ProjectionBuffer : register(b2)
 {
-	matrix Projection;
+    matrix Projection;
 }
 
 struct MATERIAL
 {
-	float4 Ambient;
-	float4 Diffuse;
-	float4 Specular;
-	float4 Emission;
-	float Shininess;
-	bool TextureEnable;
-	float2 Dummy;
+    float4 Ambient;
+    float4 Diffuse;
+    float4 Specular;
+    float4 Emission;
+    float Shininess;
+    bool TextureEnable;
+    float2 Dummy;
 };
 
 cbuffer MaterialBuffer : register(b3)
 {
-	MATERIAL Material;
+    MATERIAL Material;
 }
 
 struct LIGHT
 {
-	bool Enable;					// �g�p���邩�ۂ�
-	bool3 Dummy;					// PADDING
-	float4 Direction;				// ����
-	float4 Diffuse;					// �g�U���˗p�̌��̋���
-	float4 Ambient;					// �����p�̌��̋���
+    bool Enable;                    // �g�p���邩�ۂ�
+    bool3 Dummy;                    // PADDING
+    float4 Direction;               // ����
+    float4 Diffuse;                 // �g�U���˗p�̌��̋���
+    float4 Ambient;                 // �����p�̌��̋���
 };
 
 cbuffer LightBuffer : register(b4)
@@ -81,31 +81,31 @@ SamplerComparisonState g_ShadowSampler : register(s1);
 
 struct VS_IN
 {
-	float4 Position		: POSITION0;
-	float4 Normal		: NORMAL0;
-	float4 Diffuse		: COLOR0;
-	float2 TexCoord		: TEXCOORD0;
+    float4 Position     : POSITION0;
+    float4 Normal       : NORMAL0;
+    float4 Diffuse      : COLOR0;
+    float2 TexCoord     : TEXCOORD0;
 };
 
 struct VSONESKIN_IN
 {
-    float4 Position		: POSITION0;
-    float4 Normal		: NORMAL0;
-    float4 Diffuse		: COLOR0;
-    float2 TexCoord		: TEXCOORD0;
-    int4   BoneIndex	: BONEINDEX;
-    float4 BoneWeight	: BONEWEIGHT;
+    float4 Position     : POSITION0;
+    float4 Normal       : NORMAL0;
+    float4 Diffuse      : COLOR0;
+    float2 TexCoord     : TEXCOORD0;
+    int4   BoneIndex    : BONEINDEX;
+    float4 BoneWeight   : BONEWEIGHT;
 };
 
 struct PS_IN
 {
-	float4 Position		: SV_POSITION;
-	float4 Diffuse		: COLOR0;
-	float2 TexCoord		: TEXCOORD0;
-	// ライト空間での位置。頂点シェーダーで求めてピクセルシェーダーへ渡す。
-	// 頂点単位で影を計算すると、大きな三角形(床など)で影が崩れるため、
-	// 判定はピクセル単位で行う。
-	float4 ShadowCoord	: TEXCOORD1;
+    float4 Position     : SV_POSITION;
+    float4 Diffuse      : COLOR0;
+    float2 TexCoord     : TEXCOORD0;
+    // ライト空間での位置。頂点シェーダーで求めてピクセルシェーダーへ渡す。
+    // 頂点単位で影を計算すると、大きな三角形(床など)で影が崩れるため、
+    // 判定はピクセル単位で行う。
+    float4 ShadowCoord  : TEXCOORD1;
 };
 
 // キャラクター(スキンメッシュ)用。光の当たり方を2つに分けて渡す。
@@ -114,11 +114,11 @@ struct PS_IN
 // 光の裏側の面は ShadowLoss が0で、シャドウマップを見ない(CalcCharacterLight を参照)。
 struct SKIN_PS_IN
 {
-    float4 Position		: SV_POSITION;
-    float4 Diffuse		: COLOR0;
-    float4 ShadowLoss	: COLOR1;
-    float2 TexCoord		: TEXCOORD0;
-    float4 ShadowCoord	: TEXCOORD1;
+    float4 Position     : SV_POSITION;
+    float4 Diffuse      : COLOR0;
+    float4 ShadowLoss   : COLOR1;
+    float2 TexCoord     : TEXCOORD0;
+    float4 ShadowCoord  : TEXCOORD1;
 };
 
 /**

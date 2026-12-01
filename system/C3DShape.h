@@ -11,7 +11,7 @@
  */
 class C3DShape {
 protected:
-	static bool m_first;                // <-- 初期化フラグ
+    static bool m_first;                // <-- 初期化フラグ
 public:
     /**
      * @brief コンストラクタ
@@ -72,12 +72,12 @@ public:
      * @brief 半径を設定
     * @param r 半径
     */
-	void SetRadius(float r) {
-		m_radius = r;
-	}
+    void SetRadius(float r) {
+        m_radius = r;
+    }
 
     void SetSize(float radius, float height=0 ,float depth=0) override {
-		m_radius = radius;
+        m_radius = radius;
     }
 
     std::string getName() const override {
@@ -128,9 +128,9 @@ public:
 
     void SetSize(float width, float height, float depth) override {
         m_width = width;
-		m_height = height;
-		m_depth = depth;
-	}
+        m_height = height;
+        m_depth = depth;
+    }
 
     std::string getName() const override {
         return "Box";
@@ -156,9 +156,9 @@ public:
         m_radius = radius;
     }
 
-	float GetRadius() const {
-		return m_radius;
-	}
+    float GetRadius() const {
+        return m_radius;
+    }
 
     float GetHeight() const {
         return m_height;
@@ -183,7 +183,7 @@ public:
     Segment(Vector3 s,Vector3 e):m_start(s),m_end(e),m_direction(e-s),m_length((e-s).Length()){}
 
     void SetWidth(float w) {
-		m_width = w;
+        m_width = w;
     }
 
     void Draw(SRT srt, Color col) override;

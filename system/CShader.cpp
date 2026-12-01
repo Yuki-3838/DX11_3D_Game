@@ -1,87 +1,87 @@
-#include	"CShader.h"
-#include	"dx11helper.h"
-#include	"renderer.h"
+#include    "CShader.h"
+#include    "dx11helper.h"
+#include    "renderer.h"
 
 void CShader::Create(std::string vs, std::string ps, std::string gs)
 {
 
-	// ’¸“_ƒf[ƒ^‚Ì’è‹`
-//	D3D11_INPUT_ELEMENT_DESC layout[] =
-//	{
-//		{ "POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT,		0,	D3D11_APPEND_ALIGNED_ELEMENT,	D3D11_INPUT_PER_VERTEX_DATA, 0 },
-//		{ "NORMAL",   0, DXGI_FORMAT_R32G32B32_FLOAT,		0,	D3D11_APPEND_ALIGNED_ELEMENT,	D3D11_INPUT_PER_VERTEX_DATA, 0 },
-//		{ "COLOR",    0, DXGI_FORMAT_R32G32B32A32_FLOAT,	0,	D3D11_APPEND_ALIGNED_ELEMENT,	D3D11_INPUT_PER_VERTEX_DATA, 0 },
-//		{ "TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT,			0,	D3D11_APPEND_ALIGNED_ELEMENT,   D3D11_INPUT_PER_VERTEX_DATA, 0 }
-//	};
+    // é ‚ç‚¹ãƒ‡ãƒ¼ã‚¿ã®å®šç¾©
+//  D3D11_INPUT_ELEMENT_DESC layout[] =
+//  {
+//      { "POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT,       0,  D3D11_APPEND_ALIGNED_ELEMENT,   D3D11_INPUT_PER_VERTEX_DATA, 0 },
+//      { "NORMAL",   0, DXGI_FORMAT_R32G32B32_FLOAT,       0,  D3D11_APPEND_ALIGNED_ELEMENT,   D3D11_INPUT_PER_VERTEX_DATA, 0 },
+//      { "COLOR",    0, DXGI_FORMAT_R32G32B32A32_FLOAT,    0,  D3D11_APPEND_ALIGNED_ELEMENT,   D3D11_INPUT_PER_VERTEX_DATA, 0 },
+//      { "TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT,          0,  D3D11_APPEND_ALIGNED_ELEMENT,   D3D11_INPUT_PER_VERTEX_DATA, 0 }
+//  };
 
-	// ƒƒ“ƒXƒLƒ“‘Î‰ž@20231227’Ç‰Á
-	D3D11_INPUT_ELEMENT_DESC layout[] =
-	{
-		{ "POSITION",	0, DXGI_FORMAT_R32G32B32_FLOAT,		0, D3D11_APPEND_ALIGNED_ELEMENT, D3D11_INPUT_PER_VERTEX_DATA, 0 },
-		{ "NORMAL",		0, DXGI_FORMAT_R32G32B32_FLOAT,		0, D3D11_APPEND_ALIGNED_ELEMENT, D3D11_INPUT_PER_VERTEX_DATA, 0 },
-		{ "COLOR",		0, DXGI_FORMAT_R32G32B32A32_FLOAT,	0, D3D11_APPEND_ALIGNED_ELEMENT, D3D11_INPUT_PER_VERTEX_DATA, 0 },
-		{ "TEXCOORD",	0, DXGI_FORMAT_R32G32_FLOAT,		0, D3D11_APPEND_ALIGNED_ELEMENT, D3D11_INPUT_PER_VERTEX_DATA, 0 },
-		{ "BONEINDEX",	0, DXGI_FORMAT_R32G32B32A32_SINT,	0, D3D11_APPEND_ALIGNED_ELEMENT, D3D11_INPUT_PER_VERTEX_DATA, 0 },
-		{ "BONEWEIGHT",	0, DXGI_FORMAT_R32G32B32A32_FLOAT,	0, D3D11_APPEND_ALIGNED_ELEMENT, D3D11_INPUT_PER_VERTEX_DATA, 0 }
-	};
+    // ãƒ¯ãƒ³ã‚¹ã‚­ãƒ³å¯¾å¿œã€€20231227è¿½åŠ 
+    D3D11_INPUT_ELEMENT_DESC layout[] =
+    {
+        { "POSITION",   0, DXGI_FORMAT_R32G32B32_FLOAT,     0, D3D11_APPEND_ALIGNED_ELEMENT, D3D11_INPUT_PER_VERTEX_DATA, 0 },
+        { "NORMAL",     0, DXGI_FORMAT_R32G32B32_FLOAT,     0, D3D11_APPEND_ALIGNED_ELEMENT, D3D11_INPUT_PER_VERTEX_DATA, 0 },
+        { "COLOR",      0, DXGI_FORMAT_R32G32B32A32_FLOAT,  0, D3D11_APPEND_ALIGNED_ELEMENT, D3D11_INPUT_PER_VERTEX_DATA, 0 },
+        { "TEXCOORD",   0, DXGI_FORMAT_R32G32_FLOAT,        0, D3D11_APPEND_ALIGNED_ELEMENT, D3D11_INPUT_PER_VERTEX_DATA, 0 },
+        { "BONEINDEX",  0, DXGI_FORMAT_R32G32B32A32_SINT,   0, D3D11_APPEND_ALIGNED_ELEMENT, D3D11_INPUT_PER_VERTEX_DATA, 0 },
+        { "BONEWEIGHT", 0, DXGI_FORMAT_R32G32B32A32_FLOAT,  0, D3D11_APPEND_ALIGNED_ELEMENT, D3D11_INPUT_PER_VERTEX_DATA, 0 }
+    };
 
-	unsigned int numElements = ARRAYSIZE(layout);
+    unsigned int numElements = ARRAYSIZE(layout);
 
-	ID3D11Device* device;
-	device = Renderer::GetDevice();
+    ID3D11Device* device;
+    device = Renderer::GetDevice();
 
-	// ’¸“_ƒVƒF[ƒ_[ƒIƒuƒWƒFƒNƒg‚ð¶¬A“¯Žž‚É’¸“_ƒŒƒCƒAƒEƒg‚à¶¬
-	bool sts = CreateVertexShader(device,
-			vs.c_str(),
-			"main",
-			"vs_5_0",
-			layout,
-			numElements,
-			&m_pVertexShader,
-			&m_pVertexLayout);
-	if (!sts) {
-		MessageBox(nullptr, L"CreateVertexShader error", L"error", MB_OK);
-		return;
-	}
+    // é ‚ç‚¹ã‚·ã‚§ãƒ¼ãƒ€ãƒ¼ã‚ªãƒ–ã‚¸ã‚§ã‚¯ãƒˆã‚’ç”Ÿæˆã€åŒæ™‚ã«é ‚ç‚¹ãƒ¬ã‚¤ã‚¢ã‚¦ãƒˆã‚‚ç”Ÿæˆ
+    bool sts = CreateVertexShader(device,
+            vs.c_str(),
+            "main",
+            "vs_5_0",
+            layout,
+            numElements,
+            &m_pVertexShader,
+            &m_pVertexLayout);
+    if (!sts) {
+        MessageBox(nullptr, L"CreateVertexShader error", L"error", MB_OK);
+        return;
+    }
 
-	// ƒsƒNƒZƒ‹ƒVƒF[ƒ_[‚ð¶¬
-	sts = CreatePixelShader(			// ƒsƒNƒZƒ‹ƒVƒF[ƒ_[ƒIƒuƒWƒFƒNƒg‚ð¶¬
-		device,							// ƒfƒoƒCƒXƒIƒuƒWƒFƒNƒg
-		ps.c_str(),
-		"main",
-		"ps_5_0",
-		&m_pPixelShader);
-	if (!sts) {
-		MessageBox(nullptr, L"CreatePixelShader error", L"error", MB_OK);
-		return;
-	}
+    // ãƒ”ã‚¯ã‚»ãƒ«ã‚·ã‚§ãƒ¼ãƒ€ãƒ¼ã‚’ç”Ÿæˆ
+    sts = CreatePixelShader(            // ãƒ”ã‚¯ã‚»ãƒ«ã‚·ã‚§ãƒ¼ãƒ€ãƒ¼ã‚ªãƒ–ã‚¸ã‚§ã‚¯ãƒˆã‚’ç”Ÿæˆ
+        device,                         // ãƒ‡ãƒã‚¤ã‚¹ã‚ªãƒ–ã‚¸ã‚§ã‚¯ãƒˆ
+        ps.c_str(),
+        "main",
+        "ps_5_0",
+        &m_pPixelShader);
+    if (!sts) {
+        MessageBox(nullptr, L"CreatePixelShader error", L"error", MB_OK);
+        return;
+    }
 
-	if (gs != "") {
-		// ƒsƒNƒZƒ‹ƒVƒF[ƒ_[‚ð¶¬
-		sts = CreateGeometryShader(			// ƒsƒNƒZƒ‹ƒVƒF[ƒ_[ƒIƒuƒWƒFƒNƒg‚ð¶¬
-			device,							// ƒfƒoƒCƒXƒIƒuƒWƒFƒNƒg
-			gs.c_str(),
-			"main",
-			"gs_5_0",
-			&m_pGeometryShader);
-		if (!sts) {
-			MessageBox(nullptr, L"CreateGeometryShader error", L"error", MB_OK);
-			return;
-		}
-	}
+    if (gs != "") {
+        // ãƒ”ã‚¯ã‚»ãƒ«ã‚·ã‚§ãƒ¼ãƒ€ãƒ¼ã‚’ç”Ÿæˆ
+        sts = CreateGeometryShader(         // ãƒ”ã‚¯ã‚»ãƒ«ã‚·ã‚§ãƒ¼ãƒ€ãƒ¼ã‚ªãƒ–ã‚¸ã‚§ã‚¯ãƒˆã‚’ç”Ÿæˆ
+            device,                         // ãƒ‡ãƒã‚¤ã‚¹ã‚ªãƒ–ã‚¸ã‚§ã‚¯ãƒˆ
+            gs.c_str(),
+            "main",
+            "gs_5_0",
+            &m_pGeometryShader);
+        if (!sts) {
+            MessageBox(nullptr, L"CreateGeometryShader error", L"error", MB_OK);
+            return;
+        }
+    }
 
-	return;
+    return;
 }
 
 void CShader::SetGPU() {
 
-	ID3D11DeviceContext* devicecontext;
+    ID3D11DeviceContext* devicecontext;
 
-	devicecontext = Renderer::GetDeviceContext();
+    devicecontext = Renderer::GetDeviceContext();
 
-	devicecontext->VSSetShader(m_pVertexShader.Get(), nullptr, 0);		// ’¸“_ƒVƒF[ƒ_[‚ðƒZƒbƒg
-	devicecontext->PSSetShader(m_pPixelShader.Get(), nullptr, 0);		// ƒsƒNƒZƒ‹ƒVƒF[ƒ_[‚ðƒZƒbƒg
-	devicecontext->GSSetShader(m_pGeometryShader.Get(), nullptr, 0);	// ƒWƒIƒƒgƒŠƒVƒF[ƒ_[‚ðƒZƒbƒg
-	devicecontext->IASetInputLayout(m_pVertexLayout.Get());				// ’¸“_ƒŒƒCƒAƒEƒgƒZƒbƒg
+    devicecontext->VSSetShader(m_pVertexShader.Get(), nullptr, 0);      // é ‚ç‚¹ã‚·ã‚§ãƒ¼ãƒ€ãƒ¼ã‚’ã‚»ãƒƒãƒˆ
+    devicecontext->PSSetShader(m_pPixelShader.Get(), nullptr, 0);       // ãƒ”ã‚¯ã‚»ãƒ«ã‚·ã‚§ãƒ¼ãƒ€ãƒ¼ã‚’ã‚»ãƒƒãƒˆ
+    devicecontext->GSSetShader(m_pGeometryShader.Get(), nullptr, 0);    // ã‚¸ã‚ªãƒ¡ãƒˆãƒªã‚·ã‚§ãƒ¼ãƒ€ãƒ¼ã‚’ã‚»ãƒƒãƒˆ
+    devicecontext->IASetInputLayout(m_pVertexLayout.Get());             // é ‚ç‚¹ãƒ¬ã‚¤ã‚¢ã‚¦ãƒˆã‚»ãƒƒãƒˆ
 }
 

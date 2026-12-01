@@ -4,4 +4,4 @@
 // 保存ファイル(cache/model)の無い初回のローディングが長くなっていた。
 // 中身は外部のライブラリなので、ここで止めて調べることはまず無い。
 #define STB_IMAGE_IMPLEMENTATION
-#include	"stb_image.h"
+#include    "stb_image.h"

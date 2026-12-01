@@ -1,53 +1,53 @@
 #pragma once
 #include    "CommonTypes.h"
-#include	<string>
-#include	<filesystem>
-#include	<assimp/scene.h>
-#include	<directxmath.h>
+#include    <string>
+#include    <filesystem>
+#include    <assimp/scene.h>
+#include    <directxmath.h>
 
 namespace utility
 {
-	namespace fs = std::filesystem;
+    namespace fs = std::filesystem;
 
-	std::string wide_to_multi_winapi(std::wstring const& src);
-	std::wstring utf8_to_wide_winapi(std::string const& src);
-	std::string utf8_to_multi_winapi(std::string const& src);
+    std::string wide_to_multi_winapi(std::wstring const& src);
+    std::wstring utf8_to_wide_winapi(std::string const& src);
+    std::string utf8_to_multi_winapi(std::string const& src);
 
-	Matrix4x4 aiMtxToDxMtx(aiMatrix4x4 asimpmtx);
+    Matrix4x4 aiMtxToDxMtx(aiMatrix4x4 asimpmtx);
 
-	Matrix4x4 CaliculateBillBoardMtx(Matrix4x4 mtxView);
+    Matrix4x4 CaliculateBillBoardMtx(Matrix4x4 mtxView);
 
-	// ƒ^[ƒQƒbƒg‚Ì•ûŒü‚ğŒü‚­ƒNƒI[ƒ^ƒjƒIƒ“‚ğì¬‚·‚éŠÖ”(ãŒÅ’è‚È‚µ)
-	Quaternion CreateTargetQuaternion(
-		const Vector3 start,
-		const Vector3 end);
+    // ã‚¿ãƒ¼ã‚²ãƒƒãƒˆã®æ–¹å‘ã‚’å‘ãã‚¯ã‚ªãƒ¼ã‚¿ãƒ‹ã‚ªãƒ³ã‚’ä½œæˆã™ã‚‹é–¢æ•°(ä¸Šå›ºå®šãªã—)
+    Quaternion CreateTargetQuaternion(
+        const Vector3 start,
+        const Vector3 end);
 
-	// ƒ^[ƒQƒbƒg‚Ì•ûŒü‚ğŒü‚­ƒNƒI[ƒ^ƒjƒIƒ“‚ğì¬‚·‚éŠÖ”(ãŒÅ’è‚ ‚è)
-	Quaternion CreateLookatQuaternion(
-		Vector3 start,
-		Vector3 end,
-		Vector3 up,
-		Matrix4x4& mtx);
+    // ã‚¿ãƒ¼ã‚²ãƒƒãƒˆã®æ–¹å‘ã‚’å‘ãã‚¯ã‚ªãƒ¼ã‚¿ãƒ‹ã‚ªãƒ³ã‚’ä½œæˆã™ã‚‹é–¢æ•°(ä¸Šå›ºå®šã‚ã‚Š)
+    Quaternion CreateLookatQuaternion(
+        Vector3 start,
+        Vector3 end,
+        Vector3 up,
+        Matrix4x4& mtx);
 
-	Vector3 UnprojectSimpleMath(
-		const Vector3& screenPos,
-		float viewportX, float viewportY,
-		float viewportWidth, float viewportHeight,
-		float minZ, float maxZ,
-		const Matrix4x4& projection,
-		const Matrix4x4& view,
-		const Matrix4x4& world);
+    Vector3 UnprojectSimpleMath(
+        const Vector3& screenPos,
+        float viewportX, float viewportY,
+        float viewportWidth, float viewportHeight,
+        float minZ, float maxZ,
+        const Matrix4x4& projection,
+        const Matrix4x4& view,
+        const Matrix4x4& world);
 
-	std::vector<Vector3> GeneratePointsInsideCone(
-		float radius,					// ”¼Œa
-		float height,					// ‚‚³
-		unsigned int num				// ŒÂ”
-	);
+    std::vector<Vector3> GeneratePointsInsideCone(
+        float radius,                   // åŠå¾„
+        float height,                   // é«˜ã•
+        unsigned int num                // å€‹æ•°
+    );
 
-	std::vector<Vector3> GenerateRandomPointInCircle(
-		float radius,						// ”¼Œa	
-		unsigned int num);					// ”­¶‚³‚¹‚éŒÂ”
+    std::vector<Vector3> GenerateRandomPointInCircle(
+        float radius,                       // åŠå¾„   
+        unsigned int num);                  // ç™ºç”Ÿã•ã›ã‚‹å€‹æ•°
 
-	std::string WideToUtf8(const std::wstring& ws);
-	std::string PathToUtf8String(const fs::path& p);
+    std::string WideToUtf8(const std::wstring& ws);
+    std::string PathToUtf8String(const fs::path& p);
 }

@@ -37,11 +37,9 @@
     <ClInclude Include="..\gameobject\gameobject.h" />
     <ClInclude Include="..\gameobject\player.h" />
     <ClInclude Include="..\gameobject\wall.h" />
-    <ClInclude Include="..\scene\CarScene.h" />
     <ClInclude Include="..\scene\GameScene.h" />
     <ClInclude Include="..\scene\ResultScene.h" />
     <ClInclude Include="..\scene\TitleScene.h" />
-    <ClInclude Include="..\scene\WallScene.h" />
     <ClInclude Include="..\system\AimOrientation.h" />
     <ClInclude Include="..\system\AssimpPerse.h" />
     <ClInclude Include="..\system\BoneCombMatrix.h" />
@@ -82,7 +80,6 @@
     <ClInclude Include="..\system\DebugUI.h" />
     <ClInclude Include="..\system\DirectWrite.h" />
     <ClInclude Include="..\system\dx11helper.h" />
-    <ClInclude Include="..\system\fpscontrol.h" />
     <ClInclude Include="..\system\Inputmanager.h" />
     <ClInclude Include="..\system\IScene.h" />
     <ClInclude Include="..\system\GameFlow.h" />
@@ -128,19 +125,14 @@
     <ClCompile Include="..\system\imgui\imgui_tables.cpp" />
     <ClCompile Include="..\system\imgui\imgui_widgets.cpp" />
     <ClCompile Include="..\Application.cpp" />
-    <ClCompile Include="..\main.cpp">
-      <ExcludedFromBuild>true</ExcludedFromBuild>
-    </ClCompile>
     <ClCompile Include="..\game.cpp" />
     <ClCompile Include="..\gameobject\enemy.cpp" />
     <ClCompile Include="..\gameobject\field.cpp" />
     <ClCompile Include="..\gameobject\player.cpp" />
     <ClCompile Include="..\gameobject\wall.cpp" />
-    <ClCompile Include="..\scene\CarScene.cpp" />
     <ClCompile Include="..\scene\GameScene.cpp" />
     <ClCompile Include="..\scene\ResultScene.cpp" />
     <ClCompile Include="..\scene\TitleScene.cpp" />
-    <ClCompile Include="..\scene\WallScene.cpp" />
     <ClCompile Include="..\system\AssimpPerse.cpp" />
     <ClCompile Include="..\system\BoneCombMatrix.cpp" />
     <ClCompile Include="..\system\BoxDrawer.cpp" />

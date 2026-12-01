@@ -1,18 +1,18 @@
-#include	<cstdint>
-#include	<algorithm>
+#include    <cstdint>
+#include    <algorithm>
 #include    <string>
-#include	<fstream>
-#include	<cwchar>
-#include	<windows.h>
-#include	<shellapi.h>
+#include    <fstream>
+#include    <cwchar>
+#include    <windows.h>
+#include    <shellapi.h>
 #pragma comment(lib, "shell32.lib")
-#include	"system/renderer.h"
+#include    "system/renderer.h"
 #include    "system/DebugUI.h"
 #include    "system/CDirectInput.h"
-#include	"system/scenemanager.h"
-#include	"fpscontrol.h"
-#include	"system/Inputmanager.h"
-#include	"system/GameInput.h"
+#include    "system/scenemanager.h"
+#include    "fpscontrol.h"
+#include    "system/Inputmanager.h"
+#include    "system/GameInput.h"
 #include    "system/GameFlow.h"
 #include    "system/SoundManager.h"
 #include    "system/StartupLog.h"
@@ -24,23 +24,23 @@ namespace
 // ファイルが無ければ提出用と同じ挙動になるので、提出前に消す必要はない。
 std::string LoadSetting(const std::string& key)
 {
-	std::ifstream input("dev_settings.ini");
-	std::string line;
-	const std::string prefix = key + "=";
-	while (std::getline(input, line))
-	{
-		if (line.rfind(prefix, 0) != 0)
-			continue;
-		std::string value = line.substr(prefix.size());
-		while (!value.empty() &&
-			(value.back() == '\r' || value.back() == '\n' ||
-			 value.back() == ' ' || value.back() == '\t'))
-		{
-			value.pop_back();
-		}
-		return value;
-	}
-	return {};
+    std::ifstream input("dev_settings.ini");
+    std::string line;
+    const std::string prefix = key + "=";
+    while (std::getline(input, line))
+    {
+        if (line.rfind(prefix, 0) != 0)
+            continue;
+        std::string value = line.substr(prefix.size());
+        while (!value.empty() &&
+            (value.back() == '\r' || value.back() == '\n' ||
+             value.back() == ' ' || value.back() == '\t'))
+        {
+            value.pop_back();
+        }
+        return value;
+    }
+    return {};
 }
 
 // コマンドライン引数に指定の文字列があるか。
@@ -48,28 +48,28 @@ std::string LoadSetting(const std::string& key)
 // __argv はこの環境では null のまま(読むとアクセス違反)なので、Windowsから直接受け取る。
 bool HasArg(const wchar_t* name)
 {
-	int argc = 0;
-	LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
-	if (argv == nullptr)
-		return false;
-	bool found = false;
-	for (int i = 1; i < argc && !found; ++i)
-	{
-		found = (std::wcscmp(argv[i], name) == 0);
-	}
-	LocalFree(argv);
-	return found;
+    int argc = 0;
+    LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+    if (argv == nullptr)
+        return false;
+    bool found = false;
+    for (int i = 1; i < argc && !found; ++i)
+    {
+        found = (std::wcscmp(argv[i], name) == 0);
+    }
+    LocalFree(argv);
+    return found;
 }
 
 // いまの進行の形をウィンドウのタイトルに出す。
 // 画面へ文字を描く仕組みを増やさずに、どちらで動いているか一目で分かるようにする。
 void UpdateWindowTitle()
 {
-	SetWindowText(
-		Application::GetWindow(),
-		GameFlow::useGameLoop
-			? TEXT("就職作品")
-			: TEXT("就職作品 ［本編だけ］ F5でゲームループへ"));
+    SetWindowText(
+        Application::GetWindow(),
+        GameFlow::useGameLoop
+            ? TEXT("就職作品")
+            : TEXT("就職作品 ［本編だけ］ F5でゲームループへ"));
 }
 
 // 「進行の形」と「デバッグ表示」は別々に決める。
@@ -82,11 +82,11 @@ void UpdateWindowTitle()
 //   --timeline          : ゲーム本編だけで始め、攻撃のタイムラインエディターを開いておく。
 bool ResolveUseGameLoop()
 {
-	if (HasArg(L"--game") || HasArg(L"--timeline"))
-		return false;
-	if (HasArg(L"--loop"))
-		return true;
-	return LoadSetting("gameloop") != "0";
+    if (HasArg(L"--game") || HasArg(L"--timeline"))
+        return false;
+    if (HasArg(L"--loop"))
+        return true;
+    return LoadSetting("gameloop") != "0";
 }
 
 // 起動時からデバッグ表示を出すか。
@@ -94,76 +94,76 @@ bool ResolveUseGameLoop()
 //   --nodebug / devmode=0 : 出さない
 bool ResolveDebugVisible()
 {
-	if (HasArg(L"--nodebug"))
-		return false;
-	if (HasArg(L"--debug"))
-		return true;
-	return LoadSetting("devmode") == "1";
+    if (HasArg(L"--nodebug"))
+        return false;
+    if (HasArg(L"--debug"))
+        return true;
+    return LoadSetting("devmode") == "1";
 }
 
 // フレームの上限(既定120)。
 uint64_t ResolveFpsLimit()
 {
-	const std::string value = LoadSetting("fps_limit");
-	if (value.empty())
-		return 120;
-	try
-	{
-		return static_cast<uint64_t>((std::max)(0, std::stoi(value)));
-	}
-	catch (...)
-	{
-		return 120;
-	}
+    const std::string value = LoadSetting("fps_limit");
+    if (value.empty())
+        return 120;
+    try
+    {
+        return static_cast<uint64_t>((std::max)(0, std::stoi(value)));
+    }
+    catch (...)
+    {
+        return 120;
+    }
 }
 }
 
 void gameinit()
 {
-	// レンダラの初期化
-	LogStartup("gameinit start");
-	Renderer::Init();
-	LogStartup("Renderer::Init done");
+    // レンダラの初期化
+    LogStartup("gameinit start");
+    Renderer::Init();
+    LogStartup("Renderer::Init done");
 
-	// DirectInputの初期化
-	CDirectInput::GetInstance().Init(Application::GetHInstance(), 
-		Application::GetWindow(),
-		Application::GetWidth(),
-		Application::GetHeight());
+    // DirectInputの初期化
+    CDirectInput::GetInstance().Init(Application::GetHInstance(), 
+        Application::GetWindow(),
+        Application::GetWidth(),
+        Application::GetHeight());
 
-	// デバッグUIの初期化
-	DebugUI::Init(Renderer::GetDevice(), Renderer::GetDeviceContext());
-	// 処理時間の計測。perf_log=ファイル名 で1秒ごとのまとめとカクついたフレームの内訳を書く。
-	{
-		const std::string hitch = LoadSetting("perf_hitch_ms");
-		const std::string exitSeconds = LoadSetting("perf_exit_seconds");
-		FrameProfiler::Get().Init(Renderer::GetDevice(), Renderer::GetDeviceContext(),
-			LoadSetting("perf_log"), hitch.empty() ? 25.0f : std::stof(hitch),
-			exitSeconds.empty() ? 0.0f : std::stof(exitSeconds));
-	}
-	SoundManager::Init();
-	LogStartup("DebugUI/Sound init done");
+    // デバッグUIの初期化
+    DebugUI::Init(Renderer::GetDevice(), Renderer::GetDeviceContext());
+    // 処理時間の計測。perf_log=ファイル名 で1秒ごとのまとめとカクついたフレームの内訳を書く。
+    {
+        const std::string hitch = LoadSetting("perf_hitch_ms");
+        const std::string exitSeconds = LoadSetting("perf_exit_seconds");
+        FrameProfiler::Get().Init(Renderer::GetDevice(), Renderer::GetDeviceContext(),
+            LoadSetting("perf_log"), hitch.empty() ? 25.0f : std::stof(hitch),
+            exitSeconds.empty() ? 0.0f : std::stof(exitSeconds));
+    }
+    SoundManager::Init();
+    LogStartup("DebugUI/Sound init done");
 
-	// シーンマネージャの初期化
-	SceneManager::Init();
+    // シーンマネージャの初期化
+    SceneManager::Init();
 
-	//　シーン選択
-	// 通常の起動はタイトルシーンから開始する。
-	// F1はデバッグ用にゲームシーンへ直接移るショートカットとして残す。
-	GameFlow::useGameLoop = ResolveUseGameLoop();
-	GameFlow::openAttackTimelineOnStart = HasArg(L"--timeline");
-	GameFlow::autoStart = LoadSetting("auto_start") == "1";
-	// 最初のシーンの init がこの値を見るので、シーンを作るより先に決めておく。
-	const bool debugVisible = ResolveDebugVisible();
-	DebugUI::SetGameplayDefaultVisible(debugVisible);
-	// ゲームループを使うならタイトルから。本編だけなら直接ゲームへ。
-	SceneManager::SetCurrentScene(GameFlow::useGameLoop ? "TitleScene" : "GameScene");
-	LogStartup("first scene init done");
-	UpdateWindowTitle();
-	if (debugVisible)
-	{
-		DebugUI::SetVisible(true);
-	}
+    //　シーン選択
+    // 通常の起動はタイトルシーンから開始する。
+    // F1はデバッグ用にゲームシーンへ直接移るショートカットとして残す。
+    GameFlow::useGameLoop = ResolveUseGameLoop();
+    GameFlow::openAttackTimelineOnStart = HasArg(L"--timeline");
+    GameFlow::autoStart = LoadSetting("auto_start") == "1";
+    // 最初のシーンの init がこの値を見るので、シーンを作るより先に決めておく。
+    const bool debugVisible = ResolveDebugVisible();
+    DebugUI::SetGameplayDefaultVisible(debugVisible);
+    // ゲームループを使うならタイトルから。本編だけなら直接ゲームへ。
+    SceneManager::SetCurrentScene(GameFlow::useGameLoop ? "TitleScene" : "GameScene");
+    LogStartup("first scene init done");
+    UpdateWindowTitle();
+    if (debugVisible)
+    {
+        DebugUI::SetVisible(true);
+    }
 
 }
 
@@ -175,19 +175,12 @@ void gameupdate(uint64_t deltatime)
     GameInput::Get().Update();
     SoundManager::Update();
 
-    // F1：ゲームシーン、F2：車モデルシーン、F4：デバッグ表示切り替え
+    // F1：ゲームシーン、F4：デバッグ表示切り替え
     // F5：ゲームループ(タイトル→ゲーム→リザルト)と本編だけの切り替え
     //     デバッグ表示とは独立している(デバッグ表示は F4)
-    // F3のゲーム内モーションエディター(MotionEditorScene)は2026-09-15にユーザー判断で外し、
-    // 2026-09-24にシーンごと削除した。外部ツール(tools/MotionEditor.Wpf)と役割が重複しているため。
-    // 戻したい場合はgitの履歴から取り出すこと。
     if (input.IsKeyTriggered(DIK_F1))
     {
         SceneManager::SetCurrentScene("GameScene");
-    }
-    else if (input.IsKeyTriggered(DIK_F2))
-    {
-        SceneManager::SetCurrentScene("CarScene");
     }
     else if (input.IsKeyTriggered(DIK_F4))
     {
@@ -219,83 +212,83 @@ void gameupdate(uint64_t deltatime)
 
 void gamedraw(uint64_t deltatime) 
 {
-	// レンダリング前処理
-	Renderer::Begin();
-	{
-		PROFILE_CPU("ImGui開始");
-		DebugUI::BeginFrame();
-	}
+    // レンダリング前処理
+    Renderer::Begin();
+    {
+        PROFILE_CPU("ImGui開始");
+        DebugUI::BeginFrame();
+    }
 
-	// シーンマネージャの描画
-	{
-		PROFILE_SCOPE("描画");
-		SceneManager::Draw(deltatime);
-	}
-	static bool firstFrameLogged = false;
-	if (!firstFrameLogged)
-	{
-		firstFrameLogged = true;
-		LogStartup("first frame drawn");
-	}
+    // シーンマネージャの描画
+    {
+        PROFILE_SCOPE("描画");
+        SceneManager::Draw(deltatime);
+    }
+    static bool firstFrameLogged = false;
+    if (!firstFrameLogged)
+    {
+        firstFrameLogged = true;
+        LogStartup("first frame drawn");
+    }
 
-	// デバッグUIの描画
-	{
-		PROFILE_SCOPE("ImGui描画");
-		DebugUI::Render();
-	}
+    // デバッグUIの描画
+    {
+        PROFILE_SCOPE("ImGui描画");
+        DebugUI::Render();
+    }
 
-	// レンダリング後処理
-	FrameProfiler::Get().EndGpuFrame();
-	{
-		PROFILE_CPU("Present待ち");
-		Renderer::End();
-		FrameProfiler::Get().OnPresented(Renderer::GetSwapChain());
-	}
+    // レンダリング後処理
+    FrameProfiler::Get().EndGpuFrame();
+    {
+        PROFILE_CPU("Present待ち");
+        Renderer::End();
+        FrameProfiler::Get().OnPresented(Renderer::GetSwapChain());
+    }
 }
 
 void gamedispose() 
 {
-	// デバッグUIの終了処理
-	DebugUI::DisposeUI();
+    // デバッグUIの終了処理
+    DebugUI::DisposeUI();
 
-	// シーンマネージャの終了処理
-	SceneManager::Dispose();
-	SoundManager::Shutdown();
+    // シーンマネージャの終了処理
+    SceneManager::Dispose();
+    SoundManager::Shutdown();
 
-	// レンダラの終了処理
-	FrameProfiler::Get().Shutdown();
-	Renderer::Dispose();
+    // レンダラの終了処理
+    FrameProfiler::Get().Shutdown();
+    Renderer::Dispose();
 
 }
 
 void gameloop()
 {
-	uint64_t delta_time = 0;
+    uint64_t delta_time = 0;
 
-	// フレームの上限。以前は65(垂直同期で60に揃っていた)。
-	// dev_settings.ini の fps_limit で変えられる(0で上限なし)。垂直同期を使う(vsync=1)なら画面の更新に揃う。
-	static FPS fpsrate(ResolveFpsLimit());
+    // フレームの上限。以前は65(垂直同期で60に揃っていた)。
+    // dev_settings.ini の fps_limit で変えられる(0で上限なし)。垂直同期を使う(vsync=1)なら画面の更新に揃う。
+    static FPS fpsrate(ResolveFpsLimit());
 
-	// 表示待ちの絵が溜まらないよう、次の絵を描いてよくなるまで待つ(フリップ方式のとき)。
-	// 入力を読むのはこの後なので、操作してから画面に出るまでが短くなる。
-	Renderer::WaitForNextFrame();
+    // 表示待ちの絵が溜まらないよう、次の絵を描いてよくなるまで待つ(フリップ方式のとき)。
+    // 入力を読むのはこの後なので、操作してから画面に出るまでが短くなる。
+    Renderer::WaitForNextFrame();
 
-	// 前回実行されてからの経過時間を計算する
-	delta_time = fpsrate.BeginFrame();
-	FrameProfiler::Get().BeginFrame();
+    // 前回実行されてからの経過時間を計算する
+    delta_time = fpsrate.BeginFrame();
+    FrameProfiler::Get().BeginFrame();
 
-	// 更新処理、描画処理を呼び出す
-	{
-		PROFILE_CPU("更新");
-		gameupdate(delta_time);
-	}
-	gamedraw(delta_time);
+    // 更新処理、描画処理を呼び出す
+    {
+        PROFILE_CPU("更新");
+        gameupdate(delta_time);
+    }
+    gamedraw(delta_time);
 
-	// 規定時間までWAIT
-	{
-		PROFILE_CPU("FPS上限の待ち");
-		fpsrate.EndFrame();
-	}
-	FrameProfiler::Get().EndFrame();
+    // 規定時間までWAIT
+    {
+        PROFILE_CPU("FPS上限の待ち");
+        fpsrate.EndFrame();
+    }
+    FrameProfiler::Get().EndFrame();
 
 }

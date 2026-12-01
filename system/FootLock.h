@@ -32,50 +32,50 @@ namespace FootLock
 
 struct Settings
 {
-	// このワールド速度(単位/秒)を下回り、かつ地面の近くにあるとロックする。
-	// 歩き20・ダッシュ45に対し、接地中のつま先はほぼ止まる。踏み出し中は40以上出る。
-	float lockSpeed = 8.0f;
-	// ロック中に、モーション側のつま先がこの速さを超えたら離れたと見なす。
-	float unlockSpeed = 16.0f;
-	// ロック位置からこれだけ離れたら、無理に引っ張らずに解除する。
-	// 脚の長さ(股からつま先まで約11)を超える目標は届かず、届かないまま固定し続けると
-	// 脚が伸びきったまま結局滑る。届く範囲で解除する。
-	float unlockDistance = 2.0f;
-	// 接地と見なす高さ(足元からの高さ)。
-	float groundContactHeight = 4.0f;
-	// 解除したときに、ずれを戻すのにかける時間(秒)。
-	float releaseBlendSeconds = 0.15f;
-	// 固定を掛けるときに、効かせきるまでの時間(秒)。
-	// 0にすると、固定が掛かった瞬間に足が目標へ飛ぶ(実測で1フレームに0.15モデル単位動いた)。
-	float engageBlendSeconds = 0.12f;
-	// 地面の高さ(ワールドY)。
-	float groundY = -0.3f;
+    // このワールド速度(単位/秒)を下回り、かつ地面の近くにあるとロックする。
+    // 歩き20・ダッシュ45に対し、接地中のつま先はほぼ止まる。踏み出し中は40以上出る。
+    float lockSpeed = 8.0f;
+    // ロック中に、モーション側のつま先がこの速さを超えたら離れたと見なす。
+    float unlockSpeed = 16.0f;
+    // ロック位置からこれだけ離れたら、無理に引っ張らずに解除する。
+    // 脚の長さ(股からつま先まで約11)を超える目標は届かず、届かないまま固定し続けると
+    // 脚が伸びきったまま結局滑る。届く範囲で解除する。
+    float unlockDistance = 2.0f;
+    // 接地と見なす高さ(足元からの高さ)。
+    float groundContactHeight = 4.0f;
+    // 解除したときに、ずれを戻すのにかける時間(秒)。
+    float releaseBlendSeconds = 0.15f;
+    // 固定を掛けるときに、効かせきるまでの時間(秒)。
+    // 0にすると、固定が掛かった瞬間に足が目標へ飛ぶ(実測で1フレームに0.15モデル単位動いた)。
+    float engageBlendSeconds = 0.12f;
+    // 地面の高さ(ワールドY)。
+    float groundY = -0.3f;
 };
 
 /** 片足分の状態。 */
 struct FootState
 {
-	bool locked = false;
-	Vector3 lockedPosition{ 0.0f, 0.0f, 0.0f };
-	// 解除したときのずれ。releaseBlendSecondsかけて0へ戻す。
-	Vector3 releaseOffset{ 0.0f, 0.0f, 0.0f };
-	float releaseTime = 0.0f;
-	Vector3 previousAnimatedPosition{ 0.0f, 0.0f, 0.0f };
-	bool hasPreviousPosition = false;
-	// 固定を掛けてからの時間。0からengageBlendSecondsまでかけて効かせる。
-	float engageTime = 0.0f;
-	// 直近の速さ(デバッグ表示用)。
-	float speed = 0.0f;
+    bool locked = false;
+    Vector3 lockedPosition{ 0.0f, 0.0f, 0.0f };
+    // 解除したときのずれ。releaseBlendSecondsかけて0へ戻す。
+    Vector3 releaseOffset{ 0.0f, 0.0f, 0.0f };
+    float releaseTime = 0.0f;
+    Vector3 previousAnimatedPosition{ 0.0f, 0.0f, 0.0f };
+    bool hasPreviousPosition = false;
+    // 固定を掛けてからの時間。0からengageBlendSecondsまでかけて効かせる。
+    float engageTime = 0.0f;
+    // 直近の速さ(デバッグ表示用)。
+    float speed = 0.0f;
 
-	void Reset()
-	{
-		locked = false;
-		releaseOffset = Vector3(0.0f, 0.0f, 0.0f);
-		releaseTime = 0.0f;
-		engageTime = 0.0f;
-		hasPreviousPosition = false;
-		speed = 0.0f;
-	}
+    void Reset()
+    {
+        locked = false;
+        releaseOffset = Vector3(0.0f, 0.0f, 0.0f);
+        releaseTime = 0.0f;
+        engageTime = 0.0f;
+        hasPreviousPosition = false;
+        speed = 0.0f;
+    }
 };
 
 /**
@@ -87,147 +87,147 @@ struct FootState
  * @return IKで合わせにいくワールド位置。
  */
 inline Vector3 Update(
-	FootState& state,
-	const Vector3& animatedWorldToe,
-	float deltaSeconds,
-	const Settings& settings)
+    FootState& state,
+    const Vector3& animatedWorldToe,
+    float deltaSeconds,
+    const Settings& settings)
 {
-	if (!state.hasPreviousPosition || deltaSeconds <= 0.0001f)
-	{
-		state.previousAnimatedPosition = animatedWorldToe;
-		state.hasPreviousPosition = true;
-		state.speed = 0.0f;
-		return animatedWorldToe;
-	}
+    if (!state.hasPreviousPosition || deltaSeconds <= 0.0001f)
+    {
+        state.previousAnimatedPosition = animatedWorldToe;
+        state.hasPreviousPosition = true;
+        state.speed = 0.0f;
+        return animatedWorldToe;
+    }
 
-	// **水平の動きだけ**を見る。高さは接地の計算(体の一番低い点を地面に合わせる)が持っている。
-	//
-	// 以前は高さも固定していた。そのため、足が宙にある間に速さが下がると
-	// **その高さのまま固定され、立ち止まっても足が浮いたまま**になっていた
-	// (歩きをやめた後、1.8単位浮いたまま固まるのを実測)。
-	// 足の滑りを消すのに必要なのは水平方向だけなので、高さはモーションに任せる。
-	const Vector3 horizontalMove(
-		animatedWorldToe.x - state.previousAnimatedPosition.x,
-		0.0f,
-		animatedWorldToe.z - state.previousAnimatedPosition.z);
-	state.speed = horizontalMove.Length() / deltaSeconds;
-	state.previousAnimatedPosition = animatedWorldToe;
+    // **水平の動きだけ**を見る。高さは接地の計算(体の一番低い点を地面に合わせる)が持っている。
+    //
+    // 以前は高さも固定していた。そのため、足が宙にある間に速さが下がると
+    // **その高さのまま固定され、立ち止まっても足が浮いたまま**になっていた
+    // (歩きをやめた後、1.8単位浮いたまま固まるのを実測)。
+    // 足の滑りを消すのに必要なのは水平方向だけなので、高さはモーションに任せる。
+    const Vector3 horizontalMove(
+        animatedWorldToe.x - state.previousAnimatedPosition.x,
+        0.0f,
+        animatedWorldToe.z - state.previousAnimatedPosition.z);
+    state.speed = horizontalMove.Length() / deltaSeconds;
+    state.previousAnimatedPosition = animatedWorldToe;
 
-	// 目標は「水平は固定した位置・高さはモーションのまま」。
-	const auto targetFrom = [&animatedWorldToe](const Vector3& locked)
-	{
-		return Vector3(locked.x, animatedWorldToe.y, locked.z);
-	};
+    // 目標は「水平は固定した位置・高さはモーションのまま」。
+    const auto targetFrom = [&animatedWorldToe](const Vector3& locked)
+    {
+        return Vector3(locked.x, animatedWorldToe.y, locked.z);
+    };
 
-	if (state.locked)
-	{
-		const Vector3 offset(
-			animatedWorldToe.x - state.lockedPosition.x,
-			0.0f,
-			animatedWorldToe.z - state.lockedPosition.z);
-		const float distance = offset.Length();
-		if (state.speed > settings.unlockSpeed || distance > settings.unlockDistance)
-		{
-			// 解除。今のずれを覚えておき、少しずつ0へ戻す(急に戻すと足が跳ねる)。
-			state.locked = false;
-			state.releaseOffset = targetFrom(state.lockedPosition) - animatedWorldToe;
-			state.releaseTime = 0.0f;
-		}
-		else
-		{
-			// 掛かりはじめは、モーションどおりの位置から固定位置へ少しずつ寄せる。
-			// いきなり固定位置へ飛ばすと、毎歩そこで足が跳ねて見える。
-			state.engageTime += deltaSeconds;
-			const float linear = std::clamp(
-				state.engageTime / std::max(settings.engageBlendSeconds, 0.001f), 0.0f, 1.0f);
-			const float weight = linear * linear * (3.0f - 2.0f * linear);
-			const Vector3 target = targetFrom(state.lockedPosition);
-			return animatedWorldToe + (target - animatedWorldToe) * weight;
-		}
-	}
-	else if (state.speed < settings.lockSpeed &&
-		animatedWorldToe.y <= settings.groundY + settings.groundContactHeight)
-	{
-		state.locked = true;
-		state.lockedPosition = animatedWorldToe;
-		state.releaseOffset = Vector3(0.0f, 0.0f, 0.0f);
-		state.engageTime = 0.0f;
-		return animatedWorldToe;
-	}
+    if (state.locked)
+    {
+        const Vector3 offset(
+            animatedWorldToe.x - state.lockedPosition.x,
+            0.0f,
+            animatedWorldToe.z - state.lockedPosition.z);
+        const float distance = offset.Length();
+        if (state.speed > settings.unlockSpeed || distance > settings.unlockDistance)
+        {
+            // 解除。今のずれを覚えておき、少しずつ0へ戻す(急に戻すと足が跳ねる)。
+            state.locked = false;
+            state.releaseOffset = targetFrom(state.lockedPosition) - animatedWorldToe;
+            state.releaseTime = 0.0f;
+        }
+        else
+        {
+            // 掛かりはじめは、モーションどおりの位置から固定位置へ少しずつ寄せる。
+            // いきなり固定位置へ飛ばすと、毎歩そこで足が跳ねて見える。
+            state.engageTime += deltaSeconds;
+            const float linear = std::clamp(
+                state.engageTime / std::max(settings.engageBlendSeconds, 0.001f), 0.0f, 1.0f);
+            const float weight = linear * linear * (3.0f - 2.0f * linear);
+            const Vector3 target = targetFrom(state.lockedPosition);
+            return animatedWorldToe + (target - animatedWorldToe) * weight;
+        }
+    }
+    else if (state.speed < settings.lockSpeed &&
+        animatedWorldToe.y <= settings.groundY + settings.groundContactHeight)
+    {
+        state.locked = true;
+        state.lockedPosition = animatedWorldToe;
+        state.releaseOffset = Vector3(0.0f, 0.0f, 0.0f);
+        state.engageTime = 0.0f;
+        return animatedWorldToe;
+    }
 
-	// 解除直後のずれを、なめらかに0へ戻す。
-	if (state.releaseOffset.LengthSquared() > 0.0001f)
-	{
-		state.releaseTime += deltaSeconds;
-		const float linear = std::clamp(
-			state.releaseTime / std::max(settings.releaseBlendSeconds, 0.001f), 0.0f, 1.0f);
-		// smoothstepで戻す(速度が急に変わらないように)。
-		const float weight = 1.0f - linear * linear * (3.0f - 2.0f * linear);
-		if (linear >= 1.0f)
-			state.releaseOffset = Vector3(0.0f, 0.0f, 0.0f);
-		return animatedWorldToe + state.releaseOffset * weight;
-	}
-	return animatedWorldToe;
+    // 解除直後のずれを、なめらかに0へ戻す。
+    if (state.releaseOffset.LengthSquared() > 0.0001f)
+    {
+        state.releaseTime += deltaSeconds;
+        const float linear = std::clamp(
+            state.releaseTime / std::max(settings.releaseBlendSeconds, 0.001f), 0.0f, 1.0f);
+        // smoothstepで戻す(速度が急に変わらないように)。
+        const float weight = 1.0f - linear * linear * (3.0f - 2.0f * linear);
+        if (linear >= 1.0f)
+            state.releaseOffset = Vector3(0.0f, 0.0f, 0.0f);
+        return animatedWorldToe + state.releaseOffset * weight;
+    }
+    return animatedWorldToe;
 }
 
 /** 足1本分の骨の名前(Mixamoの命名を想定しつつ、部分一致で探す)。 */
 struct LegBoneNames
 {
-	std::string upperLeg;
-	std::string lowerLeg;
-	std::string foot;
-	std::string toe;
+    std::string upperLeg;
+    std::string lowerLeg;
+    std::string foot;
+    std::string toe;
 
-	bool IsValid() const
-	{
-		return !upperLeg.empty() && !lowerLeg.empty() && !foot.empty() && !toe.empty();
-	}
+    bool IsValid() const
+    {
+        return !upperLeg.empty() && !lowerLeg.empty() && !foot.empty() && !toe.empty();
+    }
 };
 
 /** 骨の名前から左右の脚を探す。見つからなければ空のまま返す。 */
 inline void FindLegBones(
-	const std::vector<std::string>& boneNames,
-	LegBoneNames& left,
-	LegBoneNames& right)
+    const std::vector<std::string>& boneNames,
+    LegBoneNames& left,
+    LegBoneNames& right)
 {
-	const auto normalize = [](std::string value) {
-		std::string result;
-		result.reserve(value.size());
-		for (const char c : value)
-		{
-			if (c == '_' || c == '-' || c == ' ' || c == ':')
-				continue;
-			result.push_back(c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c);
-		}
-		return result;
-	};
-	for (const std::string& name : boneNames)
-	{
-		const std::string key = normalize(name);
-		const bool isLeft = key.find("left") != std::string::npos || key.find(".l") != std::string::npos;
-		const bool isRight = key.find("right") != std::string::npos || key.find(".r") != std::string::npos;
-		if (!isLeft && !isRight)
-			continue;
-		LegBoneNames& leg = isLeft ? left : right;
-		if (key.find("upleg") != std::string::npos || key.find("upperleg") != std::string::npos ||
-			key.find("thigh") != std::string::npos)
-		{
-			if (leg.upperLeg.empty()) leg.upperLeg = name;
-		}
-		else if (key.find("toebase") != std::string::npos || key.find("toe") != std::string::npos)
-		{
-			if (leg.toe.empty()) leg.toe = name;
-		}
-		else if (key.find("foot") != std::string::npos || key.find("ankle") != std::string::npos)
-		{
-			if (leg.foot.empty()) leg.foot = name;
-		}
-		else if (key.find("leg") != std::string::npos || key.find("calf") != std::string::npos ||
-			key.find("shin") != std::string::npos || key.find("knee") != std::string::npos)
-		{
-			if (leg.lowerLeg.empty()) leg.lowerLeg = name;
-		}
-	}
+    const auto normalize = [](std::string value) {
+        std::string result;
+        result.reserve(value.size());
+        for (const char c : value)
+        {
+            if (c == '_' || c == '-' || c == ' ' || c == ':')
+                continue;
+            result.push_back(c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c);
+        }
+        return result;
+    };
+    for (const std::string& name : boneNames)
+    {
+        const std::string key = normalize(name);
+        const bool isLeft = key.find("left") != std::string::npos || key.find(".l") != std::string::npos;
+        const bool isRight = key.find("right") != std::string::npos || key.find(".r") != std::string::npos;
+        if (!isLeft && !isRight)
+            continue;
+        LegBoneNames& leg = isLeft ? left : right;
+        if (key.find("upleg") != std::string::npos || key.find("upperleg") != std::string::npos ||
+            key.find("thigh") != std::string::npos)
+        {
+            if (leg.upperLeg.empty()) leg.upperLeg = name;
+        }
+        else if (key.find("toebase") != std::string::npos || key.find("toe") != std::string::npos)
+        {
+            if (leg.toe.empty()) leg.toe = name;
+        }
+        else if (key.find("foot") != std::string::npos || key.find("ankle") != std::string::npos)
+        {
+            if (leg.foot.empty()) leg.foot = name;
+        }
+        else if (key.find("leg") != std::string::npos || key.find("calf") != std::string::npos ||
+            key.find("shin") != std::string::npos || key.find("knee") != std::string::npos)
+        {
+            if (leg.lowerLeg.empty()) leg.lowerLeg = name;
+        }
+    }
 }
 
 } // namespace FootLock

@@ -1,13 +1,13 @@
 #pragma once
 #include <cstdint>
 
-// シーンインタフェース
+// 繧ｷ繝ｼ繝ｳ繧､繝ｳ繧ｿ繝輔ぉ繝ｼ繧ｹ
 class IScene {
 public:
-	IScene() = default;
-	virtual ~IScene() = default;
-	virtual void update(uint64_t delta) = 0;
-	virtual void draw(uint64_t delta) = 0;
-	virtual void init() = 0;
-	virtual void dispose() = 0;
+    IScene() = default;
+    virtual ~IScene() = default;
+    virtual void update(uint64_t delta) = 0;
+    virtual void draw(uint64_t delta) = 0;
+    virtual void init() = 0;
+    virtual void dispose() = 0;
 };
