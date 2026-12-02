@@ -1122,18 +1122,18 @@ void GameScene::UpdateEnemyIntro(float deltaSeconds)
         m_enemyIntroTime = battleStartTime;
     }
     m_flightWhiteFade = std::max(0.0f, m_flightWhiteFade - deltaSeconds);
-    // 着地の瞬間。巨体が落ちてきた重さを、土煙と地面を走る衝撃の輪で見せる。
+    // 着地の瞬間。巨体が落ちてきた重さを、土煙と地面を走る衝撃の輪で見せる
     if (previousIntroTime < fallDuration && m_enemyIntroTime >= fallDuration)
     {
         Vector3 ground = m_enemyIntroLandingPosition;
         ground.y = ARENA_FLOOR_TOP_Y;
         m_enemyMotionFx.SpawnGroundRing(ground, 110.0f * reach, 0.60f, 0.55f);
-        // 濃くしすぎると体の下半分が隠れる(撮影で確認)ので、輪で重さを見せ、土煙は薄めにする。
+        // 濃くしすぎると体の下半分が隠れる(撮影で確認)ので、輪で重さを見せ、土煙は薄めにする
         m_enemyMotionFx.SpawnDust(ground, Vector3(0.0f, 0.0f, 0.0f), 26, 90.0f * reach, 14.0f * reach, 1.4f, 0.30f);
-        // 大型の敵は着地の重さを揺れでも見せる。
+        // 大型の敵は着地の重さを揺れでも見せる
         if (flyingDescent)
             m_camera.TriggerShake(3.5f, 0.55f);
-        // 足の高さの記録は着地してから取り直す(落ちている間の高さを接地とみなさないように)。
+        // 足の高さの記録は着地してから取り直す(落ちている間の高さを接地とみなさないように)
         for (EnemyFootTracker& foot : m_enemyFeet)
             foot = EnemyFootTracker{};
     }
@@ -1148,7 +1148,7 @@ void GameScene::UpdateEnemyIntro(float deltaSeconds)
             return t * t * (3.0f - 2.0f * t);
         };
         const float remaining = 1.0f - progress;
-        // 前へは早めに進み切り(前半で着地点の上へ来る)、高さはゆっくり下ろす(後半は羽ばたいて浮きながら降りる)。
+        // 前へは早めに進み切り(前半で着地点の上へ来る)、高さはゆっくり下ろす(後半は羽ばたいて浮きながら降りる)
         const float forwardLeft = remaining * remaining * remaining;
         const float heightLeft = std::pow(remaining, 1.7f);
         enemySrt.pos = m_enemyIntroLandingPosition + Vector3(
@@ -1164,7 +1164,7 @@ void GameScene::UpdateEnemyIntro(float deltaSeconds)
         else
             enemySrt.rot.x = FLARE_PITCH * (1.0f - smooth((progress - FLARE_AT) / (1.0f - FLARE_AT)));
         m_enemyFallWingOpen = 1.0f;
-        // 地面が近づくと、羽ばたきの風で足元の土が舞う。
+        // 地面が近づくと、羽ばたきの風で足元の土が舞う
         const float heightAboveGround = m_enemyProfile->introFallHeight * heightLeft;
         constexpr float DOWNWASH_INTERVAL = 0.09f;
         if (heightAboveGround < 110.0f &&
@@ -1180,18 +1180,18 @@ void GameScene::UpdateEnemyIntro(float deltaSeconds)
     else if (m_enemyIntroTime < fallDuration)
     {
         const float progress = std::clamp(m_enemyIntroTime / fallDuration, 0.0f, 1.0f);
-        // 短いイーズアウトで着地を見せ、瞬間移動に見えないようにする。
-        // 初期高度を大きくして落下演出として分かりやすくする。
+        // 短いイーズアウトで着地を見せ、瞬間移動に見えないようにする
+        // 初期高度を大きくして落下演出として分かりやすくする
         const float remaining = 1.0f - progress;
         enemySrt.pos = m_enemyIntroLandingPosition +
             Vector3(0.0f, 150.0f * remaining * remaining * remaining, 0.0f);
-        // 翼を広げて降りてきて、地面が近づいたら一度大きく煽ってたたむ。
-        // 待機の立ち姿のまま落ちると、上から落とされただけの物に見える。
+        // 翼を広げて降りてきて、地面が近づいたら一度大きく煽ってたたむ
+        // 待機の立ち姿のまま落ちると、上から落とされただけの物に見える
         constexpr float FOLD_START = 0.72f;
         const float fold = std::clamp((progress - FOLD_START) / (1.0f - FOLD_START), 0.0f, 1.0f);
         m_enemyFallWingOpen = 1.0f - fold * fold * (3.0f - 2.0f * fold);
         m_flightFlapPhase += deltaSeconds * 2.0f * PI * 2.2f;
-        // 頭から突っ込んできた流れで、前傾から起き上がりながら降りる。
+        // 頭から突っ込んできた流れで、前傾から起き上がりながら降りる
         enemySrt.rot.x = -0.55f * remaining * remaining;
     }
     else
@@ -1205,29 +1205,29 @@ void GameScene::UpdateEnemyIntro(float deltaSeconds)
     m_enemies.front()->setVel(Vector3(0.0f, 0.0f, 0.0f));
 
     // 降下中は通常のプレイヤー追従カメラから切り替え、
-    // ドラゴンを少し近い斜め前方の構図に収める。
+    // ドラゴンを少し近い斜め前方の構図に収める
     // ゲーム原点ではなくモデルの高さを基準にして、空中から着地まで
-    // カメラが安定してドラゴンを映すようにする。
+    // カメラが安定してドラゴンを映すようにする
     const SRT dragonRenderSrt = m_enemies.front()->getRenderSRT();
     const float dragonHeight = std::max(
         (m_localEnemyMeshBounds.max.y - m_localEnemyMeshBounds.min.y) *
         dragonRenderSrt.scale.y,
         40.0f);
-    // ゲーム上の原点ではなく、描画後のモデル境界の中心を注視する。
+    // ゲーム上の原点ではなく、描画後のモデル境界の中心を注視する
     // ドラゴンのモデルは回転補正と原点のずれがあるため、SRT位置だけを見ると
-    // 画面内で上下にずれてしまう。
+    // 画面内で上下にずれてしまう
     const Vector3 localDragonCenter =
         (m_localEnemyMeshBounds.min + m_localEnemyMeshBounds.max) * 0.5f;
     Vector3 dragonFocus = Vector3::Transform(
         localDragonCenter, dragonRenderSrt.GetMatrix());
     Vector3 cinematicCameraPosition = dragonFocus +
         Vector3(0.0f, std::max(30.0f, dragonHeight * 0.42f),
-            // 画面いっぱいにせず、ドラゴン全体が読める距離を保つ。
+            // 画面いっぱいにせず、ドラゴン全体が読める距離を保つ
             std::clamp(dragonHeight * 1.45f, 120.0f, 180.0f));
     if (flyingDescent)
     {
-        // 大型の敵は、胴を低い位置から見上げて大きさを見せる(上から見下ろすと小さく見える)。
-        // 見る点はモデルの境界の中心(長い尾の分だけ後ろへずれる)ではなく胴の骨。
+        // 大型の敵は、胴を低い位置から見上げて大きさを見せる(上から見下ろすと小さく見える)
+        // 見る点はモデルの境界の中心(長い尾の分だけ後ろへずれる)ではなく胴の骨
         Vector3 body{};
         if (GetEnemyBoneWorld(EnemyBone::Body, body))
             dragonFocus = body + Vector3(0.0f, 6.0f * reach, 0.0f);
@@ -1239,7 +1239,7 @@ void GameScene::UpdateEnemyIntro(float deltaSeconds)
     if (!m_enemyRoarPlayed && m_enemyIntroTime >= fallDuration + roarDelay)
     {
         SoundManager::PlayEnemyRoar();
-        // 衝撃波は、声が大きい間(音の0.15〜2.3秒)だけ出す。
+        // 衝撃波は、声が大きい間(音の0.15〜2.3秒)だけ出す
         StartEnemyRoarEffect(Combat::PoseTuning::INTRO_ROAR_HOLD_END - 0.1f);
         m_enemyRoarPlayed = true;
     }
@@ -1255,15 +1255,15 @@ void GameScene::UpdateEnemyIntro(float deltaSeconds)
         m_enemyFallWingOpen = 0.0f;
         m_enemies.front()->setIntroRoarTime(-1.0f);
         SoundManager::PlayGameBgm();
-        // 戦闘開始時のWalk先頭へ、直前に表示したIdle姿勢からつなぐ。
-        // 位置は補間せず、回転だけを短時間ブレンドする。
+        // 戦闘開始時のWalk先頭へ、直前に表示したIdle姿勢からつなぐ
+        // 位置は補間せず、回転だけを短時間ブレンドする
         m_enemyIntroBattleBlendActive = true;
         m_enemyIntroBattleBlendTime = 0.0f;
         m_enemyIntroBlendFromFrame = m_enemyLastSampledFrame;
         m_enemyIntroBlendFromFraction = m_enemyLastSampledFraction;
-        // カットシーン中のIdle姿勢を戦闘開始後のWalkへ持ち越さない。
+        // カットシーン中のIdle姿勢を戦闘開始後のWalkへ持ち越さない
         // ここで先頭へ戻すことで、遷移直後に後ろ足だけ前フレームの姿勢へ
-        // 残るスナップを防ぐ。
+        // 残るスナップを防ぐ
         m_enemyAnimationFrame = 0;
         m_enemyAnimationTick = 0.0f;
         m_enemyIntroActive = false;
@@ -1274,13 +1274,13 @@ void GameScene::UpdateEnemyIntro(float deltaSeconds)
         m_camera.BeginBattleTransition(
             m_player->getSRT().pos,
             m_player->getSRT().rot.y);
-        // 調整用: dev_settings.ini の auto_lockon=1 で戦闘開始と同時にロックオンする。
-        // ロックオン中の移動(横歩き・後ろ歩き)やカメラを、毎回Tabを押さずに確かめるため。
+        // 調整用: dev_settings.ini の auto_lockon=1 で戦闘開始と同時にロックオンする
+        // ロックオン中の移動(横歩き・後ろ歩き)やカメラを、毎回Tabを押さずに確かめるため
         if (GetDevSetting("auto_lockon", "0") == "1")
             m_lockOnTarget = true;
-        // 調整・撮影用: player_start_z で戦闘開始時のプレイヤーの位置を奥(+Z、壁の方)へずらす。
-        // 突進が壁にぶつかる様子を撮るには、プレイヤーの後ろに壁が来ている必要があるため。
-        // player_start_x は横の壁の方へずらす(壁際でロックオンしたときのカメラを確かめるため)。
+        // 調整・撮影用: player_start_z で戦闘開始時のプレイヤーの位置を奥(+Z、壁の方)へずらす
+        // 突進が壁にぶつかる様子を撮るには、プレイヤーの後ろに壁が来ている必要があるため
+        // player_start_x は横の壁の方へずらす(壁際でロックオンしたときのカメラを確かめるため)
         const std::string playerStartZ = GetDevSetting("player_start_z", "");
         const std::string playerStartX = GetDevSetting("player_start_x", "");
         if ((!playerStartZ.empty() || !playerStartX.empty()) && m_player)
@@ -1292,7 +1292,7 @@ void GameScene::UpdateEnemyIntro(float deltaSeconds)
                 playerStartZ.empty() ? 0.0f : std::stof(playerStartZ));
             m_player->setSRT(start);
         }
-        // 調整・撮影用: enemy_start_x / enemy_start_z で敵の位置を決める(壁際で攻撃させたときの動きを確かめるため)。
+        // 調整・撮影用: enemy_start_x / enemy_start_z で敵の位置を決める(壁際で攻撃させたときの動きを確かめるため)
         const std::string enemyStartZ = GetDevSetting("enemy_start_z", "");
         const std::string enemyStartX = GetDevSetting("enemy_start_x", "");
         if ((!enemyStartZ.empty() || !enemyStartX.empty()) && !m_enemies.empty() && m_enemies.front())
@@ -1302,10 +1302,10 @@ void GameScene::UpdateEnemyIntro(float deltaSeconds)
             start.pos.z = enemyStartZ.empty() ? start.pos.z : std::stof(enemyStartZ);
             m_enemies.front()->setSRT(start);
         }
-        // 調整用: enemy_passive=1 で敵を攻撃させない(プレイヤーの攻撃モーションを落ち着いて見るため)。
+        // 調整用: enemy_passive=1 で敵を攻撃させない(プレイヤーの攻撃モーションを落ち着いて見るため)
         m_enemies.front()->setPassive(GetDevSetting("enemy_passive", "0") == "1");
-        // 調整・撮影用: rage_at_start=1 で戦闘開始と同時に怒らせる。
-        // 実際に怒らせるには260ダメージ分殴る必要があり、咆哮や怒り中の動きを見るのに時間がかかるため。
+        // 調整・撮影用: rage_at_start=1 で戦闘開始と同時に怒らせる
+        // 実際に怒らせるには260ダメージ分殴る必要があり、咆哮や怒り中の動きを見るのに時間がかかるため
         if (GetDevSetting("rage_at_start", "0") == "1")
             m_enemies.front()->forceRage();
         // 撮影・比較用: enemy_attack_pose=0 で構えの演出を切り、構えの演出が無い見た目と比べられるようにする
@@ -1375,7 +1375,7 @@ void GameScene::update(uint64_t deltatime)
     }
     if (m_debugTimeFrozen && m_debugStepRequested)
     {
-        // 1コマ = 1/60秒ぶん進める(遅くする倍率はかけない。コマ送りは1コマずつ見るためのもの)。
+        // 1コマ = 1/60秒ぶん進める(遅くする倍率はかけない。コマ送りは1コマずつ見るためのもの)
         debugTimeStepping = true;
         m_debugStepRequested = false;
         deltatime = 16667;
@@ -1390,8 +1390,8 @@ void GameScene::update(uint64_t deltatime)
     // デバッグ表示を触るときは左 Alt でカーソルを出す
     if (input.IsKeyTriggered(DIK_LMENU))
         m_mouseLookCaptured = !m_mouseLookCaptured;
-    // 一時停止(Esc・パッドのSTART)。戦闘中だけ。止めている間は戦闘の時間も進めない。
-    // 飛来・登場の演出・決着の演出・タイムラインエディターの間は、それぞれの進行を優先する。
+    // 一時停止(Esc・パッドのSTART)。戦闘中だけ。止めている間は戦闘の時間も進めない
+    // 飛来・登場の演出・決着の演出・タイムラインエディターの間は、それぞれの進行を優先する
     if (!m_flightActive && !m_enemyIntroActive && !battleFinishing && !m_resultRequested &&
         !m_timelineEditor.IsOpen() && GameInput::Get().IsTriggered(GameAction::Pause))
     {
@@ -1399,15 +1399,15 @@ void GameScene::update(uint64_t deltatime)
     }
     if (m_paused)
     {
-        // 止めている間はカーソルを返す(ほかのウィンドウを触れるように)。再開すると下の処理でまた閉じ込める。
+        // 止めている間はカーソルを返す(ほかのウィンドウを触れるように)。再開すると下の処理でまた閉じ込める
         DebugUI::SetCursorLocked(false);
         DebugUI::SetCursorVisible(true);
         return;
     }
     if (!m_enemyIntroActive && !debugTimeHeld)
         m_battleSeconds += realDeltaSeconds;
-    // 調整・撮影用: lockon_at で、戦闘開始から指定の秒数でロックオンする。
-    // auto_lockon は開始と同時なので、カメラが敵を向いたまま回らない。回り込む動きを確かめるときに使う。
+    // 調整・撮影用: lockon_at で、戦闘開始から指定の秒数でロックオンする
+    // auto_lockon は開始と同時なので、カメラが敵を向いたまま回らない。回り込む動きを確かめるときに使う
     {
         static const std::string lockOnAt = GetDevSetting("lockon_at", "");
         if (!lockOnAt.empty() && !m_debugLockOnAtDone && !m_enemyIntroActive && !m_enemies.empty() &&
@@ -1417,13 +1417,13 @@ void GameScene::update(uint64_t deltatime)
             m_debugLockOnAtDone = true;
         }
     }
-    // 調整用: dev_settings.ini の auto_walk で自動的に歩かせる(1=前へ、2=右へ、3=左へ、4=後ろへ)。
-    // 撮影で動きを確認するとき、外からキー入力を送らずに済ませるため。
+    // 調整用: dev_settings.ini の auto_walk で自動的に歩かせる(1=前へ、2=右へ、3=左へ、4=後ろへ)
+    // 撮影で動きを確認するとき、外からキー入力を送らずに済ませるため
     if (m_player)
     {
         static const std::string autoWalk = GetDevSetting("auto_walk", "0");
         // auto_walk_tap=押す秒数,離す秒数 で、移動を小刻みに入れたり切ったりする
-        // (連打したときに歩きが途切れず続くかを、キー入力を送らずに確かめるため)。
+        // (連打したときに歩きが途切れず続くかを、キー入力を送らずに確かめるため)
         static const std::string autoWalkTap = GetDevSetting("auto_walk_tap", "");
         static float tapOnSeconds = 0.0f;
         static float tapOffSeconds = 0.0f;
@@ -1449,8 +1449,8 @@ void GameScene::update(uint64_t deltatime)
             tap * (autoWalk == "1" ? 1.0f : (autoWalk == "4" ? -1.0f : 0.0f)),
             tap * (autoWalk == "2" ? 1.0f : (autoWalk == "3" ? -1.0f : 0.0f)));
     }
-    // 飛来の場面(ローディング画面)の間は、ほかの更新を通さない。
-    // 終わったフレームは下へ進み、そのまま登場演出の最初のコマを作る(白の下で姿勢が切り替わる)。
+    // 飛来の場面(ローディング画面)の間は、ほかの更新を通さない
+    // 終わったフレームは下へ進み、そのまま登場演出の最初のコマを作る(白の下で姿勢が切り替わる)
     if (m_flightActive)
     {
         DebugUI::SetCursorLocked(false);
@@ -1459,7 +1459,7 @@ void GameScene::update(uint64_t deltatime)
         if (m_flightActive)
             return;
     }
-    // F6: 攻撃のタイムラインエディターを開く・閉じる。開いている間はゲームを止める。
+    // F6: 攻撃のタイムラインエディターを開く・閉じる。開いている間はゲームを止める
     if (GameFlow::developerKeysEnabled && input.IsKeyTriggered(DIK_F6) && !ImGui::GetIO().WantTextInput && m_player && !battleFinishing)
     {
         if (m_timelineEditor.IsOpen())
@@ -1467,16 +1467,16 @@ void GameScene::update(uint64_t deltatime)
         else
             OpenTimelineEditor();
     }
-    // 起動引数 --timeline(VSの構成「攻撃タイムライン」)なら、最初からエディターを開いておく。
+    // 起動引数 --timeline(VSの構成「攻撃タイムライン」)なら、最初からエディターを開いておく
     if (GameFlow::openAttackTimelineOnStart && m_player && !m_timelineEditor.IsOpen())
     {
         GameFlow::openAttackTimelineOnStart = false;
         OpenTimelineEditor();
     }
-    // エディターをウィンドウの×で閉じた場合も、閉じたときの後片付けをする。
+    // エディターをウィンドウの×で閉じた場合も、閉じたときの後片付けをする
     if (m_timelineEditorWasOpen && !m_timelineEditor.IsOpen())
         CloseTimelineEditor();
-    // エディターでは、タイムラインを触るためにカーソルを出しておく。
+    // エディターでは、タイムラインを触るためにカーソルを出しておく
     const bool lockCursor = m_mouseLookCaptured && !m_resultRequested && !m_timelineEditor.IsOpen();
     DebugUI::SetCursorLocked(lockCursor);
     DebugUI::SetCursorVisible(!lockCursor);
@@ -1485,16 +1485,16 @@ void GameScene::update(uint64_t deltatime)
         UpdateTimelineEditor(deltaSeconds);
         return;
     }
-    // 調整用の停止中は、カメラだけ動かして残りの更新を通さない(止めた姿勢を回り込んで見る)。
-    // 時間を0で進めると、移動量を時間で割る処理があちこちにあるため、更新そのものを止める。
+    // 調整用の停止中は、カメラだけ動かして残りの更新を通さない(止めた姿勢を回り込んで見る)
+    // 時間を0で進めると、移動量を時間で割る処理があちこちにあるため、更新そのものを止める
     if (debugTimeHeld)
     {
         if (!battleFinishing)
             UpdateGameplayCamera(cameraDeltaSeconds);
         return;
     }
-    // ゲームの操作はGameInput(仮想コントローラー)から「行動」として受け取る。
-    // キーボード・マウスとゲームパッドのどちらで押したかは、ここでは区別しない。
+    // ゲームの操作はGameInput(仮想コントローラー)から「行動」として受け取る
+    // キーボード・マウスとゲームパッドのどちらで押したかは、ここでは区別しない
     const GameInput& gameInput = GameInput::Get();
     if (!m_enemyIntroActive && !battleFinishing && gameInput.IsTriggered(GameAction::LockOn))
     {
@@ -1515,7 +1515,7 @@ void GameScene::update(uint64_t deltatime)
 
     if (input.IsKeyTriggered(DIK_R))
     {
-        // 決着の演出の途中で仕切り直しても、演出と倒れた姿勢を持ち越さない。
+        // 決着の演出の途中で仕切り直しても、演出と倒れた姿勢を持ち越さない
         m_battleFinish = BattleFinish::None;
         m_battleFinishTime = 0.0f;
         m_playerAnimator.StopDeathMotion();
@@ -1543,20 +1543,20 @@ void GameScene::update(uint64_t deltatime)
     }
     if (m_enemies.empty() || m_combat.IsEnemyDefeated())
         m_lockOnTarget = false;
-    // 調整・撮影用: auto_attack=1 で弱攻撃を押し続ける(最後の一撃の演出を、実際に当てて撮るため)。
-    // auto_attack_delay は押し始めるまでの戦闘の秒数(走り出してから押してダッシュ攻撃を撮るため)。
+    // 調整・撮影用: auto_attack=1 で弱攻撃を押し続ける(最後の一撃の演出を、実際に当てて撮るため)
+    // auto_attack_delay は押し始めるまでの戦闘の秒数(走り出してから押してダッシュ攻撃を撮るため)
     static const bool autoAttackSetting = GetDevSetting("auto_attack", "0") == "1";
     static const float autoAttackDelay = std::stof(GetDevSetting("auto_attack_delay", "0"));
     const bool autoAttack = autoAttackSetting && m_battleSeconds >= autoAttackDelay;
-    // 調整用: input_probe で、回避と攻撃を決まった時刻に押したことにする(戦闘記録で結果を見る)。
+    // 調整用: input_probe で、回避と攻撃を決まった時刻に押したことにする(戦闘記録で結果を見る)
     bool probeAttack = false;
     bool probeDodge = false;
     if (!battleFinishing)
         UpdateInputProbe(realDeltaSeconds, probeAttack, probeDodge);
-    // 決着の後は操作を受け付けない(倒れるところを見せる時間)。
+    // 決着の後は操作を受け付けない(倒れるところを見せる時間)
     const bool attackPressed = gameInput.IsTriggered(GameAction::Attack) || probeAttack;
     const bool rawAttackTriggered = !battleFinishing && (attackPressed || autoAttack);
-    // 撮影用: auto_heavy=1 で強攻撃を押し続ける。auto_dodge=1 で1.5秒ごとに回避する(どちらも動きの確認用)。
+    // 撮影用: auto_heavy=1 で強攻撃を押し続ける。auto_dodge=1 で1.5秒ごとに回避する(どちらも動きの確認用)
     static const bool autoHeavy = GetDevSetting("auto_heavy", "0") == "1";
     static const bool autoDodge = GetDevSetting("auto_dodge", "0") == "1";
     static float autoDodgeTimer = 0.0f;
@@ -1574,8 +1574,8 @@ void GameScene::update(uint64_t deltatime)
     const bool rawDodgeTriggered = !battleFinishing && (gameInput.IsTriggered(GameAction::Dodge) || probeDodge || autoDodgeNow);
     const bool playerDodgeActive = m_player->isDodging();
 
-    // 戦闘記録: 押した瞬間に、そのときプレイヤーが何をしていたかを書く。
-    // auto_attack は毎フレーム押したことになるので記録しない。
+    // 戦闘記録: 押した瞬間に、そのときプレイヤーが何をしていたかを書く
+    // auto_attack は毎フレーム押したことになるので記録しない
     const auto bufferedName = [](BufferedAction action) {
         switch (action)
         {
@@ -1618,7 +1618,7 @@ void GameScene::update(uint64_t deltatime)
             m_bufferedAction = BufferedAction::None;
         }
     }
-    // 吹き飛ばされている間の入力は覚えない(飛ばされ終わった瞬間に勝手に動くと、被弾の代償が薄れる)。
+    // 吹き飛ばされている間の入力は覚えない(飛ばされ終わった瞬間に勝手に動くと、被弾の代償が薄れる)
     if (m_player->isKnockedBack())
     {
         if (m_bufferedAction != BufferedAction::None)
@@ -1627,7 +1627,7 @@ void GameScene::update(uint64_t deltatime)
     }
     else
     {
-        // 攻撃中の攻撃は戦闘側がコンボの予約として受け付けるので、ここで覚えるのは回避中だけ。
+        // 攻撃中の攻撃は戦闘側がコンボの予約として受け付けるので、ここで覚えるのは回避中だけ
         const auto remember = [this, &bufferedName](BufferedAction action) {
             if (m_bufferedAction != BufferedAction::None && m_bufferedAction != action)
                 LogCombatEvent("buffer_replaced", bufferedName(m_bufferedAction), 0.0f, bufferedName(action));
@@ -1639,12 +1639,12 @@ void GameScene::update(uint64_t deltatime)
             remember(BufferedAction::HeavyAttack);
         else if (playerDodgeActive && rawAttackTriggered)
             remember(BufferedAction::Attack);
-        // 回避は、今すぐ出せないときだけ覚える(出せるときはそのまま出る)。
+        // 回避は、今すぐ出せないときだけ覚える(出せるときはそのまま出る)
         const bool dodgeBlockedNow = playerDodgeActive ||
             (m_combat.IsPlayerAttacking() && !m_combat.CanCancelPlayerAttack(m_attackCancelEndFrame));
         if (rawDodgeTriggered && dodgeBlockedNow)
             remember(BufferedAction::Dodge);
-        // 回避を覚えた後に攻撃を押し直したら、後から押した方(攻撃=コンボの予約)を優先する。
+        // 回避を覚えた後に攻撃を押し直したら、後から押した方(攻撃=コンボの予約)を優先する
         else if (!playerDodgeActive && (rawAttackTriggered || rawHeavyAttackTriggered) &&
             m_bufferedAction == BufferedAction::Dodge)
         {
@@ -1652,23 +1652,23 @@ void GameScene::update(uint64_t deltatime)
             m_bufferedAction = BufferedAction::None;
         }
     }
-    // 覚えていた入力を、出せる状態になったら今押したものとして扱う。
+    // 覚えていた入力を、出せる状態になったら今押したものとして扱う
     const bool bufferedAttack = !playerDodgeActive && m_bufferedAction == BufferedAction::Attack;
     const bool bufferedHeavyAttack = !playerDodgeActive && m_bufferedAction == BufferedAction::HeavyAttack;
     const bool attackTriggered = rawAttackTriggered || bufferedAttack;
     const bool heavyAttackTriggered = rawHeavyAttackTriggered || bufferedHeavyAttack;
     if (bufferedAttack || bufferedHeavyAttack)
         m_bufferedAction = BufferedAction::None;
-    // コンボ入力はボタンを押した瞬間だけ受け付ける。
-    // ボタンを押し続けても次の攻撃を予約せず、追加段数には再クリックを必要とする。
+    // コンボ入力はボタンを押した瞬間だけ受け付ける
+    // ボタンを押し続けても次の攻撃を予約せず、追加段数には再クリックを必要とする
     // 回避中のクリックは戦闘システムへ渡さない。回避中に攻撃を開始すると、
     // player::update()が回避移動を優先してreturnするため、回避の移動量を
-    // 持ったまま攻撃モーションだけが始まる状態になる。
+    // 持ったまま攻撃モーションだけが始まる状態になる
     // 吹き飛ばされている間も攻撃を受け付けない。飛ばされながら剣を振れると、
-    // 被弾が「読み違えた代償」にならない。
+    // 被弾が「読み違えた代償」にならない
     const bool playerKnockedBack = m_player->isKnockedBack();
-    // 走っている最中に弱攻撃を押すとダッシュ攻撃(突進斬り)になる。
-    // 判定は前フレームの移動状態で行い、戦闘側とアニメーション側で同じ値を使う。
+    // 走っている最中に弱攻撃を押すとダッシュ攻撃(突進斬り)になる
+    // 判定は前フレームの移動状態で行い、戦闘側とアニメーション側で同じ値を使う
     const bool playerWasRunning = m_player->getMotionState() == player::MotionState::Run;
     const bool attackInput = attackTriggered && !playerDodgeActive && !playerKnockedBack;
     const bool heavyAttackInput = heavyAttackTriggered && !playerDodgeActive && !playerKnockedBack;
@@ -1698,7 +1698,7 @@ void GameScene::update(uint64_t deltatime)
     }
     const bool dodgeTriggered = rawDodgeTriggered ||
         (m_bufferedAction == BufferedAction::Dodge && !attackStarted);
-    // 調整・撮影用: auto_sprint=1 で走り続ける(auto_walk と組み合わせて「逃げる」動きを撮る)。
+    // 調整・撮影用: auto_sprint=1 で走り続ける(auto_walk と組み合わせて「逃げる」動きを撮る)
     static const bool autoSprint = GetDevSetting("auto_sprint", "0") == "1";
     const bool sprinting = (gameInput.IsPressed(GameAction::Sprint) || autoSprint) &&
         !battleFinishing && !m_combat.IsPlayerAttacking() && !m_player->isDodging();
@@ -1713,7 +1713,7 @@ void GameScene::update(uint64_t deltatime)
         (!m_combat.IsPlayerAttacking() || canCancelAttack);
     if (rawDodgeTriggered && !canDodge && m_combatLog)
     {
-        // 押した回避が今は出なかった理由。回避中・攻撃の振り始めなら上で予約されている。
+        // 押した回避が今は出なかった理由。回避中・攻撃の振り始めなら上で予約されている
         const char* reason = playerKnockedBack ? "knocked_back"
             : m_player->isDodging() ? "dodging_buffered"
             : m_playerStamina < 25.0f ? "stamina"
@@ -1732,7 +1732,7 @@ void GameScene::update(uint64_t deltatime)
         m_playerStamina -= 25.0f;
         SoundManager::PlayDodge();
         // 攻撃中は足を固定するが、設定したキャンセル時間内の回避だけは
-        // 攻撃を中断して逃げられるようにする。
+        // 攻撃を中断して逃げられるようにする
         if (m_combat.IsPlayerAttacking())
             m_combat.CancelPlayerAttack();
         m_playerAnimator.PlayDodgeMotion();
@@ -1765,8 +1765,8 @@ void GameScene::update(uint64_t deltatime)
     SRT playerSrt = m_player->getSRT();
     GM31::GE::Collision::BoundingSphere nextPlayerSphere = transformBSphere(m_localbsplayer, playerSrt);
     Vector3 playerMove = nextPlayerSphere.center - prevPlayerSphere.center;
-    // 壁に当たったら止めずに、壁に沿って滑らせる。
-    // 歩き・回避・吹き飛ばし・攻撃の踏み込みのどれも、ここを通る。
+    // 壁に当たったら止めずに、壁に沿って滑らせる
+    // 歩き・回避・吹き飛ばし・攻撃の踏み込みのどれも、ここを通る
     // モデルの境界球のままでは細すぎて壁を素通りするため、壁の判定には PlayerWallRadius の太さを使う
     const float playerWallRadius = PlayerWallRadius(prevPlayerSphere.radius);
     Vector3 adjustedPlayerMove = calcWallSlideMove(
@@ -1787,7 +1787,7 @@ void GameScene::update(uint64_t deltatime)
     playerSrt.pos = prevPlayerSrt.pos + adjustedPlayerMove;
     m_player->setSRT(playerSrt);
     // カメラの自動追従に使う実際の移動速度。吹き飛ばされている間は自分で動いていないので0にする
-    // (飛ばされた向きへカメラが回ると、何に飛ばされたのかが画面から外れる)。
+    // (飛ばされた向きへカメラが回ると、何に飛ばされたのかが画面から外れる)
     m_playerWorldVelocity = (deltaSeconds > 0.0001f && !m_player->isKnockedBack())
         ? adjustedPlayerMove / deltaSeconds
         : Vector3(0.0f, 0.0f, 0.0f);
@@ -1797,10 +1797,10 @@ void GameScene::update(uint64_t deltatime)
     if (m_playerAnimationMesh && m_player)
     {
         PROFILE_CPU("プレイヤーのアニメ");
-        // 移動のブレンドツリーへ渡す、キャラクターから見た速度(単位/秒)。
+        // 移動のブレンドツリーへ渡す、キャラクターから見た速度(単位/秒)
         // 壁に押し戻された分を含めるため、入力ではなく実際に動いた量から求める
-        // (壁に向かって歩き続けても、その場で足踏みしないように)。
-        // 吹き飛ばし・回避の移動はブレンドツリーへ入れない(それぞれ専用の見た目がある)。
+        // (壁に向かって歩き続けても、その場で足踏みしないように)
+        // 吹き飛ばし・回避の移動はブレンドツリーへ入れない(それぞれ専用の見た目がある)
         float velocityRight = 0.0f;
         float velocityForward = 0.0f;
         if (deltaSeconds > 0.0001f &&
@@ -1809,9 +1809,9 @@ void GameScene::update(uint64_t deltatime)
             const SRT currentPlayerSrt = m_player->getSRT();
             const float moveX = (currentPlayerSrt.pos.x - prevPlayerSrt.pos.x) / deltaSeconds;
             const float moveZ = (currentPlayerSrt.pos.z - prevPlayerSrt.pos.z) / deltaSeconds;
-            // プレイヤーの正面は(-sin, -cos)。右は(正面.z, -正面.x)。
+            // プレイヤーの正面は(-sin, -cos)。右は(正面.z, -正面.x)
             // カメラの右方向(cos, sin)と同じ規約になるように決めている
-            // (カメラと同じ向きを向いたとき、キャラクターの右 = 画面の右)。
+            // (カメラと同じ向きを向いたとき、キャラクターの右 = 画面の右)
             const float yaw = currentPlayerSrt.rot.y;
             const float forwardX = -std::sinf(yaw);
             const float forwardZ = -std::cosf(yaw);
@@ -1825,7 +1825,7 @@ void GameScene::update(uint64_t deltatime)
             m_playerBoneComb,
             {
                 // 吹き飛ばし中は歩行扱いにしない。飛ばされる速さで脚が歩行を刻むと、
-                // 自分で後ろへ走っているように見えるため。
+                // 自分で後ろへ走っているように見えるため
                 m_player->getMotionState() != player::MotionState::Knockback &&
                 (m_player->getMotionState() == player::MotionState::Walk ||
                 m_player->getMotionState() == player::MotionState::Run ||
@@ -1839,13 +1839,13 @@ void GameScene::update(uint64_t deltatime)
                 velocityForward,
                 true,
                 // 移動を押しているか。離したあとの減速中は「止まろうとしている」として、
-                // 一歩を踏み切って足を揃えにいく(CCharacterAnimator::UpdateLocomotionBlendSpace)。
+                // 一歩を踏み切って足を揃えにいく(CCharacterAnimator::UpdateLocomotionBlendSpace)
                 m_player->getMotionState() == player::MotionState::Walk ||
                 m_player->getMotionState() == player::MotionState::Run
             });
 
 
-        // 接地している足のつま先をワールドへ固定し、脚をIKで合わせる(足の滑りを消す)。
+        // 接地している足のつま先をワールドへ固定し、脚をIKで合わせる(足の滑りを消す)
         UpdateFootLock(deltaSeconds);
 
         //---- 接地。変形後の体の一番低い点を毎フレーム測り、地面の高さに合わせる ----
@@ -1878,7 +1878,7 @@ void GameScene::update(uint64_t deltatime)
             m_playerSoleOffsetY = m_playerAnimationMesh->GetAnimatedLocalMinY() - lowestFootY;
             m_playerSoleOffsetReady = true;
         }
-        // 力尽きて倒れる間も前転と同じく体が地面に着くので、頂点の最下点で合わせる。
+        // 力尽きて倒れる間も前転と同じく体が地面に着くので、頂点の最下点で合わせる
         const bool useFootBones =
             haveFootBones && m_playerSoleOffsetReady && !m_player->isDodging() &&
             !m_playerAnimator.IsDeathMotionPlaying();
@@ -1932,7 +1932,7 @@ void GameScene::update(uint64_t deltatime)
         m_player->setVisualGroundOffsetY(m_playerGroundOffsetY);
 
         // 攻撃の踏み込み。アニメーターが溜めた「キャラクターから見た移動量」を
-        // ワールドの向きへ直し、次の更新でプレイヤーの位置へ足す(壁の衝突補正を通る)。
+        // ワールドの向きへ直し、次の更新でプレイヤーの位置へ足す(壁の衝突補正を通る)
         float rootRight = 0.0f;
         float rootForward = 0.0f;
         if (m_playerAnimator.ConsumeRootMotion(rootRight, rootForward) &&
@@ -2027,7 +2027,7 @@ void GameScene::update(uint64_t deltatime)
     // 頭・首・胴・尾・脚が壁にめり込んでいたら、体ごと内側へ押し戻す
     // 上の壁の処理は敵の位置の球1つだけで判定するため、長い体の頭や尾は壁を突き抜ける
     PushEnemyBodyOutOfWalls();
-    // 敵の動きの演出は、骨の姿勢が決まった後で骨の位置から出す。
+    // 敵の動きの演出は、骨の姿勢が決まった後で骨の位置から出す
     { PROFILE_CPU("敵のエフェクト更新"); UpdateEnemyMotionEffects(deltaSeconds); }
 
     resolveEnemyCollisions(m_enemies, m_localbsenemy);
@@ -2037,7 +2037,7 @@ void GameScene::update(uint64_t deltatime)
         m_localbsplayer,
         m_localbsenemy,
         lockPlayerMovement);
-    // 動きと押し合いがすべて終わった後で、プレイヤーと敵を闘技場の内側へ戻す(壁の外へ出られないように)。
+    // 動きと押し合いがすべて終わった後で、プレイヤーと敵を闘技場の内側へ戻す(壁の外へ出られないように)
     {
         SRT playerSrtAfterPush = m_player->getSRT();
         const GM31::GE::Collision::BoundingSphere playerSphere =
@@ -2067,10 +2067,10 @@ void GameScene::update(uint64_t deltatime)
     m_enemyHitFlashTime = std::max(0.0f, m_enemyHitFlashTime - deltaSeconds);
     m_playerDamageFlashTime = std::max(0.0f, m_playerDamageFlashTime - deltaSeconds);
 
-    // 壁への寄せ(衝突)より先に攻撃中の寄せを決める。
+    // 壁への寄せ(衝突)より先に攻撃中の寄せを決める
     // SetCollisionDistanceは基準距離を上限としてクランプするため、
-    // 先に基準距離を確定させておかないと壁際で挙動がちぐはぐになる。
-    // 決着の演出の間はカメラを演出側(UpdateBattleFinishCamera)が動かす。
+    // 先に基準距離を確定させておかないと壁際で挙動がちぐはぐになる
+    // 決着の演出の間はカメラを演出側(UpdateBattleFinishCamera)が動かす
     if (!battleFinishing)
     {
         UpdateCombatCameraDistance(deltaSeconds);
@@ -2079,23 +2079,23 @@ void GameScene::update(uint64_t deltatime)
     }
     if (m_playerAnimationMesh && m_player)
     {
-        // 移動と衝突補正が終わった後に剣の位置を一度だけ確定する。
-        // 描画と攻撃判定が同じワールド行列を使うようにする。
+        // 移動と衝突補正が終わった後に剣の位置を一度だけ確定する
+        // 描画と攻撃判定が同じワールド行列を使うようにする
         const Matrix4x4 playerWorld = m_player->getRenderSRT().GetMatrix();
         m_playerAnimationMesh->UpdateSwordWorldTransform(playerWorld);
 
-        // 剣の軌跡とタイムラインのイベント(効果音・カメラの揺れ・火花)。
-        // どちらも、再生している技のクリップの時刻で決める(タイムラインエディターで調整した区間・瞬間)。
+        // 剣の軌跡とタイムラインのイベント(効果音・カメラの揺れ・火花)
+        // どちらも、再生している技のクリップの時刻で決める(タイムラインエディターで調整した区間・瞬間)
         // 軌跡は既定では攻撃判定と同じ区間に出る。「刃が危険な時間」がそのまま光って見えるので、
-        // 予兆と判定を読ませたいこのゲームの方針とも噛み合う。
+        // 予兆と判定を読ませたいこのゲームの方針とも噛み合う
         UpdateAttackTimelineEvents();
     }
     { PROFILE_CPU("剣の軌跡の更新"); m_playerWeaponTrail.Update(deltaSeconds); }
     { PROFILE_CPU("火花の更新"); m_hitEffect.Update(deltaSeconds); }
     if (battleFinishing)
     {
-        // 決着の後は戦闘判定を動かさない(倒れた後に当たらないように)。
-        // 飛んでいる火球はそのまま飛ばす(消えると不自然)が、もう当たらない。
+        // 決着の後は戦闘判定を動かさない(倒れた後に当たらないように)
+        // 飛んでいる火球はそのまま飛ばす(消えると不自然)が、もう当たらない
         UpdateEnemyFireballs(deltaSeconds, true);
         WriteCaptureLog();
         UpdateBattleFinish(realDeltaSeconds);
@@ -2109,28 +2109,28 @@ void GameScene::update(uint64_t deltatime)
         Vector3 previousSwordTip{};
         const bool swordTransformValid = m_playerAnimationMesh &&
             m_playerAnimationMesh->GetSwordWorldSweep(swordBase, swordTip, previousSwordTip);
-        // 敵とプレイヤーの受け判定はモデル描画と同じSRTを使う。
+        // 敵とプレイヤーの受け判定はモデル描画と同じSRTを使う
         // 読み込んだ頂点から寸法を作るため、モデルの倍率や回転を変えても
-        // 表示モデルとOBBの位置がずれない。
+        // 表示モデルとOBBの位置がずれない
         const auto playerObb = GM31::GE::Collision::BuildWorldOBBFromLocalAABB(
             m_localPlayerMeshBounds,
             m_player->getRenderSRT());
         const auto enemyObb = GM31::GE::Collision::BuildWorldOBBFromLocalAABB(
             m_localEnemyMeshBounds,
             m_enemies.front()->getRenderSRT());
-        // 敵AIが選んだ攻撃を戦闘システムへ渡す。
-        // 予兆として見えているモーションと、実際のダメージ・射程・タイミングを一致させるため。
+        // 敵AIが選んだ攻撃を戦闘システムへ渡す
+        // 予兆として見えているモーションと、実際のダメージ・射程・タイミングを一致させるため
         m_combat.SetEnemyAttackKind(m_enemies.front()->getAttackKind());
-        // 攻撃判定を正面からの角度で絞るため、敵の向きも渡す。
-        // 描画用SRTには演出のひねりが入っているので、必ず物理SRTの向きを使う。
+        // 攻撃判定を正面からの角度で絞るため、敵の向きも渡す
+        // 描画用SRTには演出のひねりが入っているので、必ず物理SRTの向きを使う
         m_combat.SetEnemyFacingYaw(m_enemies.front()->getSRT().rot.y);
-        // 尾回転は半回転の回数で判定の長さと「一拍で止まっている時間」が変わる。
-        // 敵AIが決めた回数をそのまま渡し、判定側も同じ計算をする。
+        // 尾回転は半回転の回数で判定の長さと「一拍で止まっている時間」が変わる
+        // 敵AIが決めた回数をそのまま渡し、判定側も同じ計算をする
         m_combat.SetEnemySpinHalfTurns(m_enemies.front()->getSpinHalfTurns());
         m_combat.SetPlayerSprinting(playerWasRunning);
         // 吹き飛ばされている間は無敵にする。飛ばされた先で次の攻撃に拾われ続けると、
-        // 1回の読み違えで何もできないまま体力を削り切られてしまう。
-        // 火球の爆発も同じ無敵を見る(前転で爆発をくぐり抜けられる)。
+        // 1回の読み違えで何もできないまま体力を削り切られてしまう
+        // 火球の爆発も同じ無敵を見る(前転で爆発をくぐり抜けられる)
         const bool playerInvincible =
             m_player->isKnockedBack() ||
             (m_player->isDodging() &&
@@ -2157,19 +2157,19 @@ void GameScene::update(uint64_t deltatime)
             swordTransformValid,
             playerObb,
             enemyObb);
-        // 体力バーの赤い部分(回復できる体力)を時間で緑へ戻す。決着の後・一時停止中はここを通らない。
+        // 体力バーの赤い部分(回復できる体力)を時間で緑へ戻す。決着の後・一時停止中はここを通らない
         m_combat.UpdatePlayerRecovery(deltaSeconds);
         // 命中の演出は体力が減ったかではなく当たったかで出す
         // 体力が減ったかで判定すると、撮影・調整用の無敵で体力を減らさないときに、火花や手応えまで消える
         if (m_combat.DidPlayerHitLand())
         {
             // この音は剣が接触した音として聞こえるため、攻撃入力時ではなく
-            // 戦闘システムがダメージを確定したフレームだけ再生する。
+            // 戦闘システムがダメージを確定したフレームだけ再生する
             SoundManager::PlaySwordSwing();
 
-            // 命中の手応え。ヒットストップ・カメラの揺れ・敵の発光を同じ瞬間に重ねる。
+            // 命中の手応え。ヒットストップ・カメラの揺れ・敵の発光を同じ瞬間に重ねる
             // 強攻撃と、竜が見せた硬直 (隙) へ入れた一撃は手応えを強くして、
-            // 「読みが当たった」ことが体で分かるようにする。
+            // 「読みが当たった」ことが体で分かるようにする
             const bool heavyHit = m_combat.IsPlayerHeavyAttack();
             const bool punishHit = m_enemies.front()->isInRecovery();
             const float hitScale = (heavyHit ? 1.5f : 1.0f) * (punishHit ? 1.4f : 1.0f);
@@ -2180,47 +2180,47 @@ void GameScene::update(uint64_t deltatime)
             m_camera.TriggerShake(1.1f * hitScale, 0.22f);
             m_enemyHitFlashTime = 0.12f;
 
-            // 怯み値を溜める。隙へ入れた攻撃は多く溜まる。
-            // しきい値を超えたら敵が怯み、構えていた攻撃は取り消される。
+            // 怯み値を溜める。隙へ入れた攻撃は多く溜まる
+            // しきい値を超えたら敵が怯み、構えていた攻撃は取り消される
             const Combat::AttackData& playerAttack = heavyHit
                 ? Combat::PlayerHeavyAttack()
                 : Combat::PlayerWeakAttack();
             const float postureDamage = static_cast<float>(playerAttack.postureDamage) *
                 (punishHit ? Combat::Tuning::PUNISH_POSTURE_MULTIPLIER : 1.0f);
-            // 与えたダメージは怒りにも溜まる。しきい値を超えると敵が咆哮して怒り状態へ入る。
-            // 怯みより優先する(吠えている最中にのけぞらせると、どちらの動きか分からなくなる)。
-            // 倒した一撃では怒りも怯みも出さない(このすぐ後で倒れる演出へ入る)。
+            // 与えたダメージは怒りにも溜まる。しきい値を超えると敵が咆哮して怒り状態へ入る
+            // 怯みより優先する(吠えている最中にのけぞらせると、どちらの動きか分からなくなる)
+            // 倒した一撃では怒りも怯みも出さない(このすぐ後で倒れる演出へ入る)
             if (m_combat.IsEnemyDefeated())
             {
             }
             else if (m_enemies.front()->addRageDamage(static_cast<float>(playerAttack.damage)))
             {
-                // 咆哮の間は攻撃が来ない。戦闘側の攻撃も取り消して、構えかけを捨てさせる。
+                // 咆哮の間は攻撃が来ない。戦闘側の攻撃も取り消して、構えかけを捨てさせる
                 m_combat.CancelEnemyAttack();
                 SoundManager::PlayEnemyRoar();
                 StartEnemyRoarEffect(Combat::Tuning::ENEMY_RAGE_ROAR_SECONDS * 0.8f);
-                // 怯みより強く長く揺らす。「相手の圧が一段上がった」ことを体で伝える。
+                // 怯みより強く長く揺らす。「相手の圧が一段上がった」ことを体で伝える
                 m_camera.TriggerShake(3.0f, 0.55f);
                 m_playerAnimator.TriggerHitStop(0.10f);
             }
             else if (m_enemies.front()->addPostureDamage(postureDamage, m_player->getSRT().pos))
             {
                 // 敵AIだけ怯ませて戦闘側の攻撃を残すと、のけぞっている敵から
-                // ダメージが飛んでくるので、戦闘側の攻撃も取り消す。
+                // ダメージが飛んでくるので、戦闘側の攻撃も取り消す
                 m_combat.CancelEnemyAttack();
-                // 怯ませた瞬間は通常の命中より一段強く揺らし、止める。
+                // 怯ませた瞬間は通常の命中より一段強く揺らし、止める
                 m_playerAnimator.TriggerHitStop(0.12f);
                 m_camera.TriggerShake(2.2f, 0.30f);
             }
 
-            // 火花とダメージ数値。命中点は剣先のワールド座標を使う。
-            // 剣先は武器ボーンから求めているので、武器やモデルを差し替えても成立する。
-            // 部位の形で当たったときは、剣が触れた点(刃と部位が重なった所)から出す。
+            // 火花とダメージ数値。命中点は剣先のワールド座標を使う
+            // 剣先は武器ボーンから求めているので、武器やモデルを差し替えても成立する
+            // 部位の形で当たったときは、剣が触れた点(刃と部位が重なった所)から出す
             Vector3 hitPoint = swordTransformValid ? swordTip : enemyPosition;
             m_combat.GetPlayerHitContact(hitPoint);
             if (swordTransformValid)
             {
-                // 刃の進行方向へ弾く。前フレームの剣先との差から求める。
+                // 刃の進行方向へ弾く。前フレームの剣先との差から求める
                 Vector3 bladeDirection = swordTip - previousSwordTip;
                 if (bladeDirection.LengthSquared() < 0.0001f)
                     bladeDirection = swordTip - swordBase;
@@ -2232,29 +2232,29 @@ void GameScene::update(uint64_t deltatime)
             }
         }
 
-        // 被弾側の手応え。与ダメージより強く揺らし、画面端を赤くする。
-        // 「今食らった」ことが分からないと、読み合いに失敗した実感が出ない。
-        // 敵の弱り具合を残り体力から更新する。体力ゲージは出さず、体の変化で伝える。
-        // 段階が悪くなった瞬間は敵がよろめくので、構えていた攻撃は取り消す。
+        // 被弾側の手応え。与ダメージより強く揺らし、画面端を赤くする
+        // 「今食らった」ことが分からないと、読み合いに失敗した実感が出ない
+        // 敵の弱り具合を残り体力から更新する。体力ゲージは出さず、体の変化で伝える
+        // 段階が悪くなった瞬間は敵がよろめくので、構えていた攻撃は取り消す
         if (m_enemies.front()->setHealthRatio(
             m_combat.GetEnemyHp() / m_combat.GetEnemyMaxHp()))
         {
             m_combat.CancelEnemyAttack();
             m_camera.TriggerShake(1.8f, 0.30f);
             // 瀕死に入った瞬間だけ苦しげに咆哮させ、もう少しで倒せることを音でも伝える
-            // 一撃で倒したときは、断末魔(決着の演出)と声が重なるので鳴らさない。
+            // 一撃で倒したときは、断末魔(決着の演出)と声が重なるので鳴らさない
             if (m_enemies.front()->getCondition() == Combat::EnemyCondition::Dying &&
                 !m_combat.IsEnemyDefeated())
             {
                 SoundManager::PlayEnemyRoar();
-                // 苦しげな短い咆哮。怒りの咆哮より短くする。
+                // 苦しげな短い咆哮。怒りの咆哮より短くする
                 StartEnemyRoarEffect(0.7f);
             }
         }
 
         // 戦闘記録: 敵の攻撃判定の結果。どの理由で当たらなかったかを分けて書く
         // 当たらなかった理由は、判定の瞬間の位置で決まる。前転で動いて射程外へ出た場合は
-        // 「無敵で受けた」ではなく「射程外」になる。被弾の吹き飛ばしより前に書き、行の状態を判定時にそろえる。
+        // 「無敵で受けた」ではなく「射程外」になる。被弾の吹き飛ばしより前に書き、行の状態を判定時にそろえる
         if (m_combatLog)
         {
             const OneVsOneCombat::EnemyHitCheck& check = m_combat.GetEnemyHitCheck();
@@ -2284,13 +2284,13 @@ void GameScene::update(uint64_t deltatime)
             m_camera.TriggerShake(2.6f, 0.35f);
             m_playerDamageFlashTime = 0.45f;
 
-            // 食らった攻撃の重さに応じて吹き飛ばす。向きは敵から離れる方向。
-            // 攻撃中なら攻撃は取り消す(飛ばされながら剣を振り続けないように)。
+            // 食らった攻撃の重さに応じて吹き飛ばす。向きは敵から離れる方向
+            // 攻撃中なら攻撃は取り消す(飛ばされながら剣を振り続けないように)
             const Combat::KnockbackData knockback =
                 Combat::EnemyKnockbackOf(m_enemies.front()->getAttackKind());
             Vector3 awayFromEnemy = m_player->getSRT().pos - enemyPosition;
             // 突進は走る向きの横へはね飛ばす。敵から離れる向き(=走る向き)へ飛ばすと、
-            // 走り続けている敵がすぐ追いつき、飛ばされた後も体で押して運んでしまう(撮影で確認)。
+            // 走り続けている敵がすぐ追いつき、飛ばされた後も体で押して運んでしまう(撮影で確認)
             // 横へ飛ばせば、敵はそのまま通り過ぎる
             if (m_enemies.front()->getAttackKind() == Combat::EnemyAttackKind::Charge)
             {
@@ -2306,15 +2306,15 @@ void GameScene::update(uint64_t deltatime)
             m_playerAnimator.PlayImpactMotion();
         }
 
-        // 戦闘記録: 敵の攻撃の始まり・出し切り・立て直し、前転の終わり。
+        // 戦闘記録: 敵の攻撃の始まり・出し切り・立て直し、前転の終わり
         LogEnemyAttackProgress();
 
-        // 火球。吐いた後も敵の攻撃の段階とは関係なく飛び続けるので、ここで別に進める。
+        // 火球。吐いた後も敵の攻撃の段階とは関係なく飛び続けるので、ここで別に進める
         UpdateEnemyFireballs(deltaSeconds, playerInvincible);
         WriteCaptureLog();
 
         // 調整・撮影用: dev_settings.ini の debug_finish=victory|defeat で、
-        // debug_finish_seconds 秒後に決着させる(演出を見るのに毎回戦い切らなくて済むように)。
+        // debug_finish_seconds 秒後に決着させる(演出を見るのに毎回戦い切らなくて済むように)
         static const std::string debugFinish = GetDevSetting("debug_finish", "");
         if (!debugFinish.empty() && !m_debugFinishDone &&
             m_battleSeconds >= std::stof(GetDevSetting("debug_finish_seconds", "3")))
@@ -2323,18 +2323,18 @@ void GameScene::update(uint64_t deltatime)
             m_combat.ForceDefeatForDebug(debugFinish == "victory");
         }
 
-        // どちらかのHPが0になったら決着の演出へ入る(リザルトへは演出の最後に移る)。
+        // どちらかのHPが0になったら決着の演出へ入る(リザルトへは演出の最後に移る)
         if (m_combat.IsEnemyDefeated() || m_combat.IsPlayerDefeated())
             BeginBattleFinish(m_combat.IsEnemyDefeated());
     }
     else
     {
         // 敵がいなくても剣を振れるようにする(素振り)。攻撃の段・判定・硬直は
-        // 敵がいるときと同じ表で進めるので、モーションの見た目とつなぎをそのまま確かめられる。
+        // 敵がいるときと同じ表で進めるので、モーションの見た目とつなぎをそのまま確かめられる
         m_combat.SetPlayerSprinting(playerWasRunning);
         m_combat.UpdateWithoutEnemy(deltatime, attackInput, heavyAttackInput);
         // 攻撃対象がいなくても、調整用にプレイヤーと攻撃判定は
-        // 描画中の剣へ追従し続ける。
+        // 描画中の剣へ追従し続ける
         Vector3 swordBase{};
         Vector3 swordTip{};
         Vector3 previousSwordTip{};
@@ -2353,8 +2353,8 @@ void GameScene::update(uint64_t deltatime)
             playerObb);
     }
 
-    // 戦闘側でコンボが次の段へ進んだら、その段のモーションを再生する。
-    // 敵の有無に関係なく通す(敵がいないときもコンボを出せるように)。
+    // 戦闘側でコンボが次の段へ進んだら、その段のモーションを再生する
+    // 敵の有無に関係なく通す(敵がいないときもコンボを出せるように)
     const int comboStep = m_combat.GetPlayerComboStep();
     if (m_combat.IsPlayerAttacking() &&
         (comboStep != m_lastPlayerComboStep ||
@@ -2391,7 +2391,7 @@ void GameScene::BeginBattleFinish(bool victory)
     m_combat.CancelPlayerAttack();
     m_combat.CancelEnemyAttack();
     GameFlow::SetResult(victory ? GameFlow::Result::Victory : GameFlow::Result::Defeat);
-    // BGMを切る。決着の瞬間の静けさで「終わった」と伝える(咆哮だけが響く)。
+    // BGMを切る。決着の瞬間の静けさで「終わった」と伝える(咆哮だけが響く)
     SoundManager::StopBgm();
     // 時間の遅れはスローモーションだけで表す。ヒットストップが残っていると、その分だけモーションが遅れて動き出す
     m_playerAnimator.ClearHitStop();
@@ -2402,20 +2402,20 @@ void GameScene::BeginBattleFinish(bool victory)
         if (foe)
         {
             foe->beginDeath();
-            // 注視点は体の中心。倒れても注視点が上下しないよう、最初に1度だけ測って足元からのずれで持つ。
+            // 注視点は体の中心。倒れても注視点が上下しないよう、最初に1度だけ測って足元からのずれで持つ
             const SRT render = foe->getRenderSRT();
             const Vector3 localCenter =
                 (m_localEnemyMeshBounds.min + m_localEnemyMeshBounds.max) * 0.5f;
             m_finishFocusOffset = Vector3::Transform(localCenter, render.GetMatrix()) - foe->getSRT().pos;
-            // 低めを見る。手前に立っているプレイヤーの足元が画面の下で切れないように。
-            // ただし大きな敵は、体の高さの4割ほどを見る(足元を見ると、立ち上がった頭と翼が画面の上で切れる)。
+            // 低めを見る。手前に立っているプレイヤーの足元が画面の下で切れないように
+            // ただし大きな敵は、体の高さの4割ほどを見る(足元を見ると、立ち上がった頭と翼が画面の上で切れる)
             m_finishFocusOffset.y = std::max(std::clamp(m_finishFocusOffset.y, 6.0f, 14.0f),
                 0.4f * MeasureEnemyFinishExtents(*foe).y);
         }
         m_camera.TriggerShake(3.4f, 0.90f);
         // 発光の残り時間は遅い時間で減るため短めにする。0.2では約1秒も金色のままで、倒れる動きが読めない
         m_enemyHitFlashTime = 0.06f;
-        // 最後の一撃の火花は大きく。止まった時間の中で火花が開く。
+        // 最後の一撃の火花は大きく。止まった時間の中で火花が開く
         Vector3 swordBase{}, swordTip{}, previousSwordTip{};
         if (m_combat.DidPlayerHitLand() && m_playerAnimationMesh &&
             m_playerAnimationMesh->GetSwordWorldSweep(swordBase, swordTip, previousSwordTip))
@@ -2432,14 +2432,14 @@ void GameScene::BeginBattleFinish(bool victory)
         if (foe)
         {
             foe->notifyPlayerFallen();
-            // 怒りの咆哮の最中に倒した場合は、もう声が出ているので鳴らし直さない。
+            // 怒りの咆哮の最中に倒した場合は、もう声が出ているので鳴らし直さない
             m_battleFinishRoarPlayed = foe->isRoaring();
         }
         m_camera.TriggerShake(3.0f, 0.70f);
         m_playerDamageFlashTime = 0.90f;
     }
 
-    // カメラは今いる方角のまま回り込み始める(いきなり反対側へ回ると、何が起きたか見失う)。
+    // カメラは今いる方角のまま回り込み始める(いきなり反対側へ回ると、何が起きたか見失う)
     m_finishCameraStartPosition = m_camera.GetPosition();
     m_finishCameraStartLookat = m_camera.GetLookat();
     const Vector3 pivot = (victory && foe) ? foe->getSRT().pos : m_player->getSRT().pos;
@@ -2448,7 +2448,7 @@ void GameScene::BeginBattleFinish(bool victory)
         m_finishCameraStartPosition.z - pivot.z);
     m_finishCameraOrbitDelta = 0.0f;
     const auto wrapAngle = [](float angle) { return std::atan2(std::sinf(angle), std::cosf(angle)); };
-    // その向きへカメラを置いたときに闘技場の内側へ収まるか。
+    // その向きへカメラを置いたときに闘技場の内側へ収まるか
     const auto fitsInArena = [&pivot](float yaw, float distance)
     {
         const float x = pivot.x + std::sinf(yaw) * distance;
@@ -2459,10 +2459,9 @@ void GameScene::BeginBattleFinish(bool victory)
     m_finishVictoryHeight = 26.0f;
     if (victory && foe)
     {
-        // 討伐は、倒れていく敵の全身(頭から尾の先、立ち上がった頭と翼まで)が入るように、斜め前の高い所へ引いて映す。
-        // 以前は敵の大きさによらず115の距離で足元の高さを見ていたので、大きな敵(Wyvern は頭から尾まで約130、
-        // 断末魔で立ち上がると頭が約55まで上がる)では画面いっぱいに体が映り、頭・尾・翼が画面の外へ切れていた。
-        // 候補は体の斜め前(左右)・真横(左右)・斜め後ろ(左右)。闘技場の内側に収まるもののうち、今のカメラに近い方角を使う。
+        // 討伐では、倒れていく敵の全身 (頭から尾の先、立ち上がった頭と翼まで) が入るように、斜め前の高い所へ引いて映す
+        // 大きな敵 (Wyvern は頭から尾まで約130、断末魔で立ち上がると頭が約55まで上がる) は、一定の距離から足元を映すと頭・尾・翼が画面の外へ切れるため、大きさから距離を求める
+        // 候補は体の斜め前 (左右)・真横 (左右)・斜め後ろ (左右)。闘技場の内側に収まるもののうち、今のカメラに近い方角を使う
         const float foeYaw = foe->getSRT().rot.y;
         const float frontYaw = foeYaw + PI; // 敵の正面にカメラを置く向き
         const Vector3 size = MeasureEnemyFinishExtents(*foe);
@@ -2472,15 +2471,15 @@ void GameScene::BeginBattleFinish(bool victory)
             static_cast<float>(std::max(1u, static_cast<unsigned>(Application::GetHeight())));
         const auto distanceFor = [&](float viewFromFront)
         {
-            // 横から見える幅と、奥行き(手前へ出る分だけカメラを離す)。
+            // 横から見える幅と、奥行き(手前へ出る分だけカメラを離す)
             const float s = std::abs(std::sinf(viewFromFront));
             const float c = std::abs(std::cosf(viewFromFront));
             const float seenWidth = size.x * s + size.z * c;
             const float seenDepth = size.x * c + size.z * s;
             const float fitWidth = 0.5f * seenWidth * 1.15f / (tanHalfY * aspect);
-            // 断末魔で立ち上がる分を見込んで、高さには余裕を多めに取る。
+            // 断末魔で立ち上がる分を見込んで、高さには余裕を多めに取る
             const float fitHeight = 0.5f * size.y * 1.6f / tanHalfY;
-            // 手前へ出る部分(斜めから見た頭や尾)が近すぎないよう、奥行きの4分の1だけ離す。
+            // 手前へ出る部分(斜めから見た頭や尾)が近すぎないよう、奥行きの4分の1だけ離す
             return std::max(FINISH_VICTORY_CAMERA_DISTANCE, std::max(fitWidth, fitHeight) + 0.25f * seenDepth);
         };
         constexpr float THREE_QUARTER = 0.96f; // 正面から約55度
@@ -2493,7 +2492,7 @@ void GameScene::BeginBattleFinish(bool victory)
             const float yaw = frontYaw + fromFront;
             const float distance = distanceFor(fromFront);
             const float delta = wrapAngle(yaw - m_finishCameraYaw);
-            // 壁の外へ出る候補は、出る量に応じて大きく減点する(全部出るときは一番出ないもの)。
+            // 壁の外へ出る候補は、出る量に応じて大きく減点する(全部出るときは一番出ないもの)
             const float x = pivot.x + std::sinf(yaw) * distance;
             const float z = pivot.z + std::cosf(yaw) * distance;
             const float overflow = std::max(0.0f, std::sqrt(x * x + z * z) - FINISH_CAMERA_SAFE_RADIUS);
@@ -2506,17 +2505,15 @@ void GameScene::BeginBattleFinish(bool victory)
             }
         }
         m_finishCameraOrbitDelta = bestDelta;
-        // 少し見下ろす(約17度)。体の重なりがほどけ、倒れた体の全体の形が読める。
+        // 少し見下ろす(約17度)。体の重なりがほどけ、倒れた体の全体の形が読める
         m_finishVictoryHeight = m_finishVictoryDistance * 0.3f;
         LogStartup(("game: finish camera size " + std::to_string(size.x) + " x " + std::to_string(size.y) +
             " x " + std::to_string(size.z) + " distance " + std::to_string(m_finishVictoryDistance)).c_str());
     }
     else
     {
-        // 力尽きた: モンハン(初期作〜MHXX)と同じく、倒れたハンターを画面の中央に映したまま、
-        // 渦を巻くようにゆっくり回り込みながら上へ引いていく。回る向きはふだん反時計回りで、
-        // 引き終わりのカメラが闘技場の壁の外へ出るときだけ時計回りにする。
-        // 以前は敵の反対側へ回り込み、すぐに真上近くから見下ろしていた(3.6秒で暗転)。
+        // 力尽きたときは、倒れたハンターを画面の中央に映したまま、渦を巻くようにゆっくり回り込みながら上へ引いていく
+        // 回る向きはふだん反時計回りで、引き終わりのカメラが闘技場の壁の外へ出るときだけ時計回りにする
         const auto endOutside = [&](float sign)
         {
             const float yaw = m_finishCameraYaw + sign * FINISH_DEFEAT_SPIN_SPEED * FINISH_DEFEAT_FADE_START;
@@ -2527,6 +2524,9 @@ void GameScene::BeginBattleFinish(bool victory)
     }
 }
 
+//----------------------------------------------------------------------------
+//! 決着の演出の経過時間に応じた、ゲームの時間の進む速さの倍率を返す
+//----------------------------------------------------------------------------
 float GameScene::BattleFinishTimeScale() const
 {
     const bool victory = m_battleFinish == BattleFinish::Victory;
@@ -2546,6 +2546,9 @@ float GameScene::BattleFinishTimeScale() const
     return slowScale + (1.0f - slowScale) * rate * rate * (3.0f - 2.0f * rate);
 }
 
+//----------------------------------------------------------------------------
+//! 決着の演出の音・地響き・カメラを進め、終わったらリザルトかやり直しへ移る
+//----------------------------------------------------------------------------
 void GameScene::UpdateBattleFinish(float realDeltaSeconds)
 {
     if (m_resultRequested || !m_player)
@@ -2554,13 +2557,13 @@ void GameScene::UpdateBattleFinish(float realDeltaSeconds)
     enemy* foe = m_enemies.empty() ? nullptr : m_enemies.front().get();
     if (victory)
     {
-        // 断末魔。止まった時間が動き出すのと同時に鳴らす。
+        // 断末魔。止まった時間が動き出すのと同時に鳴らす
         if (!m_battleFinishRoarPlayed && m_battleFinishTime >= FINISH_VICTORY_FREEZE_END)
         {
             SoundManager::PlayEnemyRoar();
             m_battleFinishRoarPlayed = true;
         }
-        // 体が地面に着いた瞬間の地響き。専用の音は無い(音声アセットは追加できない)ので、土煙と揺れで見せる。
+        // 体が地面に着いた瞬間の地響き。専用の音が無いため、土煙と揺れで見せる
         if (foe && !m_battleFinishImpactDone &&
             foe->getMotionState() == enemy::MotionState::Dead &&
             foe->getStateTime() >= ENEMY_DEATH_BODY_IMPACT_SECONDS)
@@ -2576,7 +2579,7 @@ void GameScene::UpdateBattleFinish(float realDeltaSeconds)
     }
     else if (foe && !m_battleFinishRoarPlayed && foe->isRoaring())
     {
-        // 出していた攻撃が終わったら、勝ち誇って吠える。
+        // 出していた攻撃が終わったら、勝ち誇って吠える
         SoundManager::PlayEnemyRoar();
         StartEnemyRoarEffect(Combat::Tuning::ENEMY_RAGE_ROAR_SECONDS * 0.8f);
         m_battleFinishRoarPlayed = true;
@@ -2584,7 +2587,7 @@ void GameScene::UpdateBattleFinish(float realDeltaSeconds)
 
     UpdateBattleFinishCamera(realDeltaSeconds);
 
-    // 見終わった人は決定ボタンで先へ進める(何度も遊ぶと毎回最後まで見るのは長い)。
+    // 見終わった人は決定ボタンで先へ進める(何度も遊ぶと毎回最後まで見るのは長い)
     const float fadeStart = victory ? FINISH_VICTORY_FADE_START : FINISH_DEFEAT_FADE_START;
     if (m_battleFinishTime >= FINISH_SKIP_ALLOWED_AFTER && m_battleFinishTime < fadeStart &&
         GameInput::Get().IsTriggered(GameAction::Confirm))
@@ -2594,13 +2597,16 @@ void GameScene::UpdateBattleFinish(float realDeltaSeconds)
     if (m_battleFinishTime < fadeStart + FINISH_FADE_SECONDS)
         return;
     m_resultRequested = true;
-    // ゲームループを使うならリザルトへ。本編だけなら同じ戦いをやり直す。
+    // ゲームループを使うならリザルトへ。本編だけなら同じ戦いをやり直す
     if (GameFlow::useGameLoop)
         GameFlow::RequestScene("ResultScene");
     else
         GameFlow::RequestRestart();
 }
 
+//----------------------------------------------------------------------------
+//! 決着の演出のカメラを、決着の瞬間の構図から演出の構図へつなぎながら動かす
+//----------------------------------------------------------------------------
 void GameScene::UpdateBattleFinishCamera(float realDeltaSeconds)
 {
     const auto smooth = [](float value)
@@ -2616,8 +2622,8 @@ void GameScene::UpdateBattleFinishCamera(float realDeltaSeconds)
     float orbit = 0.0f;
     if (victory && foe)
     {
-        // 倒れていく敵を、低い位置からゆっくり回り込んで映す。
-        // 回り込みながら、ゆっくり少しだけ引いていく(倒れ切って静まる間も画が止まらないように)。
+        // 倒れていく敵を、低い位置からゆっくり回り込んで映す
+        // 回り込みながら、ゆっくり少しだけ引いていく(倒れ切って静まる間も画が止まらないように)
         focus = foe->getSRT().pos + m_finishFocusOffset;
         const float drift = 1.0f + 0.08f * smooth(m_battleFinishTime / FINISH_VICTORY_FADE_START);
         distance = m_finishVictoryDistance * drift;
@@ -2626,7 +2632,7 @@ void GameScene::UpdateBattleFinishCamera(float realDeltaSeconds)
     }
     else
     {
-        // 倒れたハンターを中央に置いたまま、回り込みながら上へ引いていく(引き始めは速く、だんだんゆっくり)。
+        // 倒れたハンターを中央に置いたまま、回り込みながら上へ引いていく(引き始めは速く、だんだんゆっくり)
         const float t = std::clamp(m_battleFinishTime / (FINISH_DEFEAT_FADE_START + FINISH_FADE_SECONDS), 0.0f, 1.0f);
         const float pull = 1.0f - (1.0f - t) * (1.0f - t);
         focus = m_player->getSRT().pos;
@@ -2639,30 +2645,33 @@ void GameScene::UpdateBattleFinishCamera(float realDeltaSeconds)
     }
     const float yaw = m_finishCameraYaw + orbit;
     Vector3 position = focus + Vector3(std::sinf(yaw) * distance, height, std::cosf(yaw) * distance);
-    // 闘技場の外へ出さない(壁の裏から映さない)。
+    // 闘技場の外へ出さない(壁の裏から映さない)
     const float radius = std::sqrt(position.x * position.x + position.z * position.z);
     if (radius > FINISH_CAMERA_SAFE_RADIUS)
     {
         position.x *= FINISH_CAMERA_SAFE_RADIUS / radius;
         position.z *= FINISH_CAMERA_SAFE_RADIUS / radius;
     }
-    // 決着の瞬間のカメラから、演出の構図へつなぐ。
+    // 決着の瞬間のカメラから、演出の構図へつなぐ
     const float blend = smooth(m_battleFinishTime / 1.2f);
     const Vector3 cameraPosition = Vector3::Lerp(m_finishCameraStartPosition, position, blend);
     const Vector3 cameraLookat = Vector3::Lerp(m_finishCameraStartLookat, focus, blend);
     m_camera.SetCinematicViewWithShake(cameraPosition, cameraLookat, realDeltaSeconds);
 }
 
+//----------------------------------------------------------------------------
+//! 敵の体の前後・上下・左右の幅をワールドの長さで測る
+//----------------------------------------------------------------------------
 Vector3 GameScene::MeasureEnemyFinishExtents(const enemy& foe) const
 {
-    // 休止姿勢のメッシュの箱(ローカル)の8つの角を、描画の行列でワールドへ移し、体の前後・左右・上下の幅を測る。
+    // 休止姿勢のメッシュの箱(ローカル)の8つの角を、描画の行列でワールドへ移し、体の前後・左右・上下の幅を測る
     const Vector3& lo = m_localEnemyMeshBounds.min;
     const Vector3& hi = m_localEnemyMeshBounds.max;
     if (lo == hi)
         return Vector3(0.0f, 0.0f, 0.0f);
     const Matrix4x4 world = foe.getRenderSRT().GetMatrix();
     const float yaw = foe.getSRT().rot.y;
-    // 敵の正面の向き(enemy::angleToTarget と同じ取り方)と、右の向き。
+    // 敵の正面の向き(enemy::angleToTarget と同じ取り方)と、右の向き
     const Vector3 forward(-std::sinf(yaw), 0.0f, -std::cosf(yaw));
     const Vector3 right(std::cosf(yaw), 0.0f, -std::sinf(yaw));
     float minF = (std::numeric_limits<float>::max)(), maxF = -minF;
@@ -2681,6 +2690,9 @@ Vector3 GameScene::MeasureEnemyFinishExtents(const enemy& foe) const
     return Vector3(maxF - minF, maxY - minY, maxR - minR);
 }
 
+//----------------------------------------------------------------------------
+//! 決着の演出の上下の黒帯と、リザルトへ移る前の暗転を画面の手前に描く
+//----------------------------------------------------------------------------
 void GameScene::DrawBattleFinishOverlay()
 {
     if (m_battleFinish == BattleFinish::None)
@@ -2689,12 +2701,12 @@ void GameScene::DrawBattleFinishOverlay()
     ImDrawList* drawList = ImGui::GetForegroundDrawList(viewport);
     const ImVec2 min = viewport->Pos;
     const ImVec2 max(min.x + viewport->Size.x, min.y + viewport->Size.y);
-    // 上下の黒帯。登場演出と同じく「ここは操作する場面ではない」と伝える。
+    // 上下の黒帯。登場演出と同じく「ここは操作する場面ではない」と伝える
     const float barRate = std::clamp(m_battleFinishTime / 0.6f, 0.0f, 1.0f);
     const float barHeight = viewport->Size.y * 0.10f * barRate * (2.0f - barRate);
     drawList->AddRectFilled(min, ImVec2(max.x, min.y + barHeight), IM_COL32(4, 6, 10, 255));
     drawList->AddRectFilled(ImVec2(min.x, max.y - barHeight), max, IM_COL32(4, 6, 10, 255));
-    // 最後に暗くしてリザルトへ移る。
+    // 最後に暗くしてリザルトへ移る
     const float fadeStart = m_battleFinish == BattleFinish::Victory
         ? FINISH_VICTORY_FADE_START
         : FINISH_DEFEAT_FADE_START;
@@ -2703,22 +2715,27 @@ void GameScene::DrawBattleFinishOverlay()
         drawList->AddRectFilled(min, max, IM_COL32(0, 0, 0, static_cast<int>(255.0f * fade)));
 }
 
+//----------------------------------------------------------------------------
+//! 始めた技のタイムラインのイベントを、技の使い始めから追い始める
+//----------------------------------------------------------------------------
 void GameScene::BeginAttackTimeline(Combat::PlayerAttackSlot slot)
 {
     m_playingAttackSlot = slot;
     m_attackTimelineActive = true;
-    // 技の使い始めより前から数え始める(使い始めちょうどに置いたイベントも起こすため)。
+    // 技の使い始めより前から数え始める(使い始めちょうどに置いたイベントも起こすため)
     m_lastAttackEventClipTime = Combat::EditablePlayerAttack(slot).clipStart - 0.0001f;
 }
 
+//----------------------------------------------------------------------------
+//! 再生中の技のクリップの時刻に合わせて、剣の軌跡とタイムラインのイベントを起こす
+//----------------------------------------------------------------------------
 void GameScene::UpdateAttackTimelineEvents()
 {
     if (!m_playerAnimationMesh)
         return;
     const float clipTime = m_playerAnimator.GetPlayingAttackClipSeconds();
-    // 技が終わった・回避で取り消された、などで技のクリップの再生が止まったら追うのをやめる。
-    // 戦闘側の「攻撃中か」では判断しない。技を始めたフレームでは戦闘側の更新がまだ後にあり、
-    // そこで追うのをやめると、その技の間ずっと軌跡もイベントも出なくなる(実際にそうなっていた)。
+    // 技が終わったか回避で取り消されて、技のクリップの再生が止まったら追うのをやめる
+    // 戦闘側の攻撃中かどうかでは判断しない。技を始めたフレームでは戦闘側の更新がまだ後にあり、そこで追うのをやめると、その技の間ずっと軌跡もイベントも出なくなる
     if (clipTime < 0.0f)
     {
         m_attackTimelineActive = false;
@@ -2728,8 +2745,8 @@ void GameScene::UpdateAttackTimelineEvents()
         return;
     const Combat::PlayerComboStep& step = Combat::EditablePlayerAttack(m_playingAttackSlot);
 
-    // 前のフレームから今のフレームまでに通り過ぎたイベントを起こす。
-    // ヒットストップ中はクリップが止まるので、同じイベントが2回起きることはない。
+    // 前のフレームから今のフレームまでに通り過ぎたイベントを起こす
+    // ヒットストップ中はクリップが止まるので、同じイベントが2回起きることはない
     if (clipTime > m_lastAttackEventClipTime)
     {
         for (const Combat::TimelineEvent& event : step.events)
@@ -2739,7 +2756,7 @@ void GameScene::UpdateAttackTimelineEvents()
     }
 
     // 剣の軌跡。渡すのは武器ボーンから求めた刃のワールド座標だけなので、
-    // 剣やプレイヤーのモデルを差し替えても、この処理は変更しなくてよい。
+    // 剣やプレイヤーのモデルを差し替えても、この処理は変更しなくてよい
     Vector3 trailBase{};
     Vector3 trailTip{};
     Vector3 trailPreviousTip{};
@@ -2750,6 +2767,9 @@ void GameScene::UpdateAttackTimelineEvents()
     }
 }
 
+//----------------------------------------------------------------------------
+//! タイムラインのイベント (効果音・カメラの揺れ・火花) を起こす
+//----------------------------------------------------------------------------
 void GameScene::FireTimelineEvent(const Combat::TimelineEvent& event)
 {
     switch (event.type)
@@ -2767,7 +2787,7 @@ void GameScene::FireTimelineEvent(const Combat::TimelineEvent& event)
     case Combat::TimelineEventType::CameraShake:
         if (m_timelineEditor.IsOpen())
         {
-            // エディターではカメラを直接置いているので、揺れはエディターのカメラで作る。
+            // エディターではカメラを直接置いているので、揺れはエディターのカメラで作る
             m_timelineShakeStrength = event.strength;
             m_timelineShakeDuration = event.duration;
             m_timelineShakeTime = event.duration;
@@ -2782,7 +2802,7 @@ void GameScene::FireTimelineEvent(const Combat::TimelineEvent& event)
         Vector3 previousTip{};
         if (m_playerAnimationMesh && m_playerAnimationMesh->GetSwordWorldSweep(base, tip, previousTip))
         {
-            // 刃の進む向きへ飛ばす。止まっていれば刃の向き。
+            // 刃の進む向きへ飛ばす。止まっていれば刃の向き
             Vector3 direction = tip - previousTip;
             if (direction.LengthSquared() < 0.0001f)
                 direction = tip - base;
@@ -2795,14 +2815,17 @@ void GameScene::FireTimelineEvent(const Combat::TimelineEvent& event)
     }
 }
 
+//----------------------------------------------------------------------------
+//! 技のクリップのファイルを読み込み直し、その技で再生するクリップを差し替える
+//----------------------------------------------------------------------------
 bool GameScene::ReloadAttackClip(Combat::PlayerAttackSlot slot)
 {
     const std::string& file = Combat::EditablePlayerAttack(slot).clipFile;
     std::error_code error;
     if (!std::filesystem::exists(AttackTimelineFile::PathFromUtf8(file), error))
         return false;
-    // 名前は読み込むたびに変える。同じ名前で読み直すと、再生中の技が古いクリップを指したまま
-    // 名前の対応だけが切り替わる(古いクリップ自体はCAnimationDataが持ち続けるので壊れはしない)。
+    // 名前は読み込むたびに変える。同じ名前で読み直すと、再生中の技が古いクリップを指したまま名前の対応だけが切り替わる
+    // 古いクリップは CAnimationData に保持され続けるため、指したままでも壊れはしない
     static int reloadCount = 0;
     const std::string name = std::string("timeline_") + Combat::PlayerAttackSlotKey(slot) +
         "_" + std::to_string(++reloadCount);
@@ -2816,29 +2839,32 @@ bool GameScene::ReloadAttackClip(Combat::PlayerAttackSlot slot)
     return true;
 }
 
+//----------------------------------------------------------------------------
+//! 攻撃のタイムラインエディターを開き、ゲームを止めてプレビューの準備をする
+//----------------------------------------------------------------------------
 void GameScene::OpenTimelineEditor()
 {
-    // 敵の登場演出の途中なら、演出を最後まで飛ばす。
+    // 敵の登場演出の途中なら、演出を最後まで飛ばす
     // エディターの間は演出が進まないので、飛ばさないと敵が空中で止まったままになり、
-    // 「敵の前に立つ」や「敵に当たる」の計算も空中の敵で行われてしまう。
+    // 「敵の前に立つ」や「敵に当たる」の計算も空中の敵で行われてしまう
     if (m_enemyIntroActive && !m_enemies.empty())
     {
         m_enemyRoarPlayed = true;          // 飛ばすときは咆哮を鳴らさない
-        m_enemyIntroTime = 1000.0f;        // 演出の終わり(戦闘開始)を過ぎた時刻にして、終わりの処理だけを通す
+        m_enemyIntroTime = 1000.0f;        // 演出の終わり (戦闘開始) を過ぎた時刻にして、終わりの処理だけを通す
         UpdateEnemyIntro(0.0f);
     }
-    // 攻撃の途中で開いても、閉じたときに続きから再生されないよう、技は取り消しておく。
+    // 攻撃の途中で開いても、閉じたときに続きから再生されないよう、技は取り消しておく
     m_combat.CancelPlayerAttack();
     m_attackTimelineActive = false;
     m_playerWeaponTrail.Clear();
-    // 飛んでいる火球はエディター中は止まって空中に残り、技の姿勢を隠すので消しておく。
+    // 飛んでいる火球はエディター中は止まって空中に残り、技の姿勢を隠すので消しておく
     m_enemyFireball.Clear();
     ClearEnemyMotionEffects();
     m_timelineSavedPlayerSrt = m_player->getSRT();
     m_timelineSavedGroundOffsetY = m_playerGroundOffsetY;
-    // カメラはプレイヤーの斜め前から見る(剣の振りと体の両方が見える向き)。
-    // カメラの向きcのとき、カメラはプレイヤーから(sin c, -cos c)の方向に置かれる。
-    // 正面は(-sin y, -cos y)なので、c = -y がちょうど正面。そこから横へ約60度回す。
+    // カメラはプレイヤーの斜め前から見る(剣の振りと体の両方が見える向き)
+    // カメラの向きcのとき、カメラはプレイヤーから(sin c, -cos c)の方向に置かれる
+    // 正面は(-sin y, -cos y)なので、c = -y がちょうど正面。そこから横へ約60度回す
     m_timelineCameraYaw = -TimelinePreviewBaseSrt().rot.y + PI * 0.35f;
     m_timelineCameraPitch = 0.22f;
     m_timelineCameraDistance = 75.0f;
@@ -2848,21 +2874,27 @@ void GameScene::OpenTimelineEditor()
     m_timelineEditorWasOpen = true;
 }
 
+//----------------------------------------------------------------------------
+//! 攻撃のタイムラインエディターを閉じ、開く前のプレイヤーの位置とカメラへ戻す
+//----------------------------------------------------------------------------
 void GameScene::CloseTimelineEditor()
 {
     m_timelineEditor.Close();
     m_timelineEditorWasOpen = false;
-    // プレビューで踏み込ませた位置から、開いたときの位置へ戻す。
+    // プレビューで踏み込ませた位置から、開いたときの位置へ戻す
     m_player->setSRT(m_timelineSavedPlayerSrt);
     m_playerGroundOffsetY = m_timelineSavedGroundOffsetY;
     m_player->setVisualGroundOffsetY(m_playerGroundOffsetY);
     m_playerWeaponTrail.Clear();
-    // 戦闘カメラは、閉じた後の最初の更新で追従点を取り直す。
+    // 戦闘カメラは、閉じた後の最初の更新で追従点を取り直す
     m_camera.Reset(m_player->getSRT().pos, m_player->getSRT().rot.y);
-    // 変更はゲームの攻撃にすぐ効くが、保存しないと次に起動したときには消える。忘れないよう知らせる。
+    // 変更はゲームの攻撃にすぐ反映されるが、保存しないと次に起動したときには消えるため、保存を忘れないよう知らせる
     m_timelineUnsavedNoticeTime = m_timelineEditor.IsDirty() ? 6.0f : 0.0f;
 }
 
+//----------------------------------------------------------------------------
+//! プレイヤーを、技のクリップの指定した時刻の姿勢と位置にする
+//----------------------------------------------------------------------------
 void GameScene::PoseTimelinePreview(Combat::PlayerAttackSlot slot, float clipSeconds)
 {
     const Combat::PlayerComboStep& step = Combat::EditablePlayerAttack(slot);
@@ -2871,7 +2903,7 @@ void GameScene::PoseTimelinePreview(Combat::PlayerAttackSlot slot, float clipSec
         return;
     m_playerAnimator.PoseAttackClip(*m_playerAnimationMesh, m_playerBoneComb, clip, clipSeconds, step.clipStart);
 
-    // 踏み込み: 技の使い始めから今までに、クリップの腰が進んだ分だけ前へ出す(ゲームと同じ計算)。
+    // 踏み込み: 技の使い始めから今までに、クリップの腰が進んだ分だけ前へ出す(ゲームと同じ計算)
     SRT srt = TimelinePreviewBaseSrt();
     float right = 0.0f;
     float forward = 0.0f;
@@ -2889,8 +2921,8 @@ void GameScene::PoseTimelinePreview(Combat::PlayerAttackSlot slot, float clipSec
     }
     m_player->setSRT(srt);
 
-    // 接地: ゲームと同じく、足の骨の一番低い点を地面へ合わせる。
-    // 地面を離れる技(ダッシュ攻撃)は、立ち姿より下へは下げない(跳んでいる高さが見える)。
+    // 接地: ゲームと同じく、足の骨の一番低い点を地面へ合わせる
+    // 地面を離れる技(ダッシュ攻撃)は、立ち姿より下へは下げない(跳んでいる高さが見える)
     float lowestFootY = 0.0f;
     bool haveFootBones = false;
     const std::string* footBones[] = {
@@ -2916,11 +2948,14 @@ void GameScene::PoseTimelinePreview(Combat::PlayerAttackSlot slot, float clipSec
     m_playerAnimationMesh->UpdateSwordWorldTransform(m_player->getRenderSRT().GetMatrix());
 }
 
+//----------------------------------------------------------------------------
+//! プレビューで技を始める位置と向きを、コンボの前の段の踏み込みまで含めて返す
+//----------------------------------------------------------------------------
 SRT GameScene::TimelinePreviewBaseSrt() const
 {
     SRT srt = TimelinePreviewStartSrt();
     // コンボを通して再生しているときは、前の段で踏み込んだ分だけ前から始める
-    // (ゲームでも、次の段は前の段が止まった位置から始まる)。
+    // (ゲームでも、次の段は前の段が止まった位置から始まる)
     if (!m_timelineEditor.ShowRootMotion() || !m_playerAnimationMesh)
         return srt;
     for (const Combat::PlayerAttackSlot slot : m_timelineEditor.GetChainHistory())
@@ -2941,14 +2976,17 @@ SRT GameScene::TimelinePreviewBaseSrt() const
     return srt;
 }
 
+//----------------------------------------------------------------------------
+//! プレビューでコンボの最初の段を始める位置と向きを返す
+//----------------------------------------------------------------------------
 SRT GameScene::TimelinePreviewStartSrt() const
 {
     SRT srt = m_timelineSavedPlayerSrt;
     if (!m_timelineEditor.StandInFrontOfEnemy() || m_enemies.empty() || m_combat.IsEnemyDefeated())
         return srt;
 
-    // 敵の体(当たり判定の箱)の表面から、間合いの距離だけ離れた位置に立つ。
-    // 立つ方向は、エディターを開いたときにプレイヤーがいた方向(敵から見て)。
+    // 敵の体(当たり判定の箱)の表面から、間合いの距離だけ離れた位置に立つ
+    // 立つ方向は、エディターを開いたときにプレイヤーがいた方向(敵から見て)
     const auto enemyObb = GM31::GE::Collision::BuildWorldOBBFromLocalAABB(
         m_localEnemyMeshBounds, m_enemies.front()->getRenderSRT());
     const Vector3 enemyCenter = enemyObb.worldcenter;
@@ -2957,7 +2995,7 @@ SRT GameScene::TimelinePreviewStartSrt() const
     if (direction.LengthSquared() < 0.0001f)
         direction = Vector3(0.0f, 0.0f, 1.0f);
     direction.Normalize();
-    // 箱の表面までの水平な距離(箱の中なら0)。
+    // 箱の表面までの水平な距離(箱の中なら0)
     const auto distanceToBody = [&enemyObb](const Vector3& point) {
         const Vector3 offset(point.x - enemyObb.worldcenter.x, 0.0f, point.z - enemyObb.worldcenter.z);
         const Vector3 axes[3] = { enemyObb.axisX, enemyObb.axisY, enemyObb.axisZ };
@@ -2971,7 +3009,7 @@ SRT GameScene::TimelinePreviewStartSrt() const
         const Vector3 gap(point.x - closest.x, 0.0f, point.z - closest.z);
         return gap.Length();
     };
-    // 表面までの距離が間合いになる位置を、中心からの距離で二分探索する。
+    // 表面までの距離が間合いになる位置を、中心からの距離で二分探索する
     float nearDistance = 0.0f;
     float farDistance = 600.0f;
     for (int i = 0; i < 40; ++i)
@@ -2984,11 +3022,14 @@ SRT GameScene::TimelinePreviewStartSrt() const
     }
     srt.pos.x = enemyCenter.x + direction.x * farDistance;
     srt.pos.z = enemyCenter.z + direction.z * farDistance;
-    // 敵の方を向く(正面は(-sin, -cos))。
+    // 敵の方を向く(正面は(-sin, -cos))
     srt.rot.y = std::atan2(direction.x, direction.z);
     return srt;
 }
 
+//----------------------------------------------------------------------------
+//! 選んでいる技のクリップ全体で剣の通り道・速さ・敵に当たる区間を求め直す
+//----------------------------------------------------------------------------
 void GameScene::RecomputeTimelineAnalysis()
 {
     const Combat::PlayerAttackSlot slot = m_timelineEditor.GetSlot();
@@ -3011,15 +3052,15 @@ void GameScene::RecomputeTimelineAnalysis()
     const auto enemyObb = m_timelineAnalysis.hasEnemy
         ? GM31::GE::Collision::BuildWorldOBBFromLocalAABB(m_localEnemyMeshBounds, m_enemies.front()->getRenderSRT())
         : GM31::GE::Collision::BoundingBoxOBB{};
-    // ゲームと同じく、敵の部位ごとの形で当たりを見る(エディターを開いている間、敵の姿勢は動かない)。
+    // ゲームと同じく、敵の部位ごとの形で当たりを見る(エディターを開いている間、敵の姿勢は動かない)
     const Combat::HitShapeList enemyHurtShapes = m_timelineAnalysis.hasEnemy
         ? BuildEnemyHurtShapes()
         : Combat::HitShapeList{};
 
-    // クリップ全体を、ゲームの2フレーム(再生速度込み)ごとに区切って姿勢を作る。
-    // ゲームで実際に剣が通る位置と同じになるよう、プレビューと同じ処理(PoseTimelinePreview)を使う。
-    // 1フレームごとにすると、Debugビルドで弱1(1.37秒)に64msかかり、技を切り替えるたびに画面が止まった。
-    // 敵に当たるかは前の区切りの剣先からの掃過でも見ているので、2フレームごとでも当たりを見落とさない。
+    // クリップ全体を、ゲームの2フレーム(再生速度込み)ごとに区切って姿勢を作る
+    // ゲームで実際に剣が通る位置と同じになるよう、プレビューと同じ処理(PoseTimelinePreview)を使う
+    // 1フレームごとにすると、Debug ビルドで弱1 (1.37秒) に64ミリ秒かかり、技を切り替えるたびに画面が止まる
+    // 敵に当たるかは前の区切りの剣先からの掃過でも見ているので、2フレームごとでも当たりを見落とさない
     const float sampleStep = std::max(step.playbackRate / 30.0f, 0.008f);
     const int sampleCount = std::min(600, static_cast<int>(std::ceil(length / sampleStep)) + 1);
     bool previousValid = false;
@@ -3038,13 +3079,13 @@ void GameScene::RecomputeTimelineAnalysis()
         m_timelinePathTimes.push_back(t);
         m_timelinePathTips.push_back(tip);
         m_timelinePathBases.push_back(base);
-        // 剣先の速さ(ゲーム内の単位/ゲームの秒)。クリップの秒を再生速度でゲームの秒へ直す。
+        // 剣先の速さ(ゲーム内の単位/ゲームの秒)。クリップの秒を再生速度でゲームの秒へ直す
         const float speed = previousValid
             ? (tip - previousTip).Length() / (sampleStep / step.playbackRate)
             : 0.0f;
         m_timelineAnalysis.sampleTimes.push_back(t);
         m_timelineAnalysis.tipSpeeds.push_back(speed);
-        // 敵に当たるか(ゲームと同じ判定。前のフレームの剣先から今の剣先までの掃過も含む)。
+        // 敵に当たるか(ゲームと同じ判定。前のフレームの剣先から今の剣先までの掃過も含む)
         if (m_timelineAnalysis.hasEnemy)
         {
             const auto playerObb = GM31::GE::Collision::BuildWorldOBBFromLocalAABB(
@@ -3069,12 +3110,15 @@ void GameScene::RecomputeTimelineAnalysis()
         m_timelineAnalysis.enemyHitRanges.emplace_back(hitFrom, length);
 }
 
+//----------------------------------------------------------------------------
+//! タイムラインエディターを開いている間のプレビューの姿勢・軌跡・カメラを更新する
+//----------------------------------------------------------------------------
 void GameScene::UpdateTimelineEditor(float deltaSeconds)
 {
     m_timelineEditor.Update(deltaSeconds);
 
-    // 技・クリップ・踏み込みなど、剣の通り道が変わる値を触ったら解析をやり直す。
-    // 帯をドラッグしている途中は重いので待つ(離したときにやり直す)。
+    // 技・クリップ・踏み込みなど、剣の通り道が変わる値を触ったら解析をやり直す
+    // 帯をドラッグしている途中は重いので待つ(離したときにやり直す)
     if ((m_timelineAnalysisRevision != m_timelineEditor.GetAnalysisRevision() ||
          m_timelineAnalysisSlot != m_timelineEditor.GetSlot()) &&
         !m_timelineEditor.IsDragging())
@@ -3082,10 +3126,9 @@ void GameScene::UpdateTimelineEditor(float deltaSeconds)
         RecomputeTimelineAnalysis();
     }
 
-    // 再生位置の姿勢にする。
     PoseTimelinePreview(m_timelineEditor.GetSlot(), m_timelineEditor.GetTime());
 
-    // いまの剣が敵に当たっているか(ゲームと同じ判定)。前のフレームの剣先からの掃過も含む。
+    // いまの剣が敵に当たっているか(ゲームと同じ判定)。前のフレームの剣先からの掃過も含む
     m_timelineBladeHitsEnemy = false;
     Vector3 base{};
     Vector3 tip{};
@@ -3102,7 +3145,7 @@ void GameScene::UpdateTimelineEditor(float deltaSeconds)
             base, tip, previousTip, playerObb, enemyObb, &enemyHurtShapes).narrowPhaseHit;
     }
 
-    // 再生中は、ゲームと同じく軌跡の区間で剣の軌跡を出す。
+    // 再生中は、ゲームと同じく軌跡の区間で剣の軌跡を出す
     const Combat::PlayerComboStep& step = Combat::EditablePlayerAttack(m_timelineEditor.GetSlot());
     const float t = m_timelineEditor.GetTime();
     if (m_timelineEditor.IsPlaying() && t >= step.TrailStart() && t <= step.TrailEnd() &&
@@ -3110,14 +3153,14 @@ void GameScene::UpdateTimelineEditor(float deltaSeconds)
         m_playerWeaponTrail.Push(base, tip);
     else if (!m_timelineEditor.IsPlaying())
         m_playerWeaponTrail.Clear();
-    // 軌跡と火花の消え方も、プレビューの速さ(スロー)に合わせる。
+    // 軌跡と火花の消え方も、プレビューの速さ(スロー)に合わせる
     const float effectDelta = m_timelineEditor.IsPlaying()
         ? deltaSeconds * m_timelineEditor.GetPlaybackSpeed()
         : deltaSeconds;
     m_playerWeaponTrail.Update(effectDelta);
     m_hitEffect.Update(effectDelta);
 
-    // --- カメラ: 右ドラッグで回り込む、ホイールで寄る・引く ---
+    //---- エディターのカメラは、右ドラッグで回り込み、ホイールで寄る・離れる ----
     ImGuiIO& io = ImGui::GetIO();
     if (!io.WantCaptureMouse)
     {
@@ -3131,10 +3174,10 @@ void GameScene::UpdateTimelineEditor(float deltaSeconds)
                 m_timelineCameraDistance * (io.MouseWheel > 0.0f ? 0.88f : 1.14f), 25.0f, 260.0f);
     }
     // 注視点は足元より下にする。画面の下側はタイムラインのウィンドウで隠れるので、
-    // キャラクターが画面の上半分に収まるようにするため。
+    // キャラクターが画面の上半分に収まるようにするため
     // 注視点は技を始める位置に固定し、踏み込みで動くキャラクターを追わない
-    // (床のマス目に対してどれだけ前へ出たかが見えるように)。
-    // コンボを通して再生しているときも、最初の段を始めた位置に固定する(段ごとにカメラが飛ばないように)。
+    // (床のマス目に対してどれだけ前へ出たかが見えるように)
+    // コンボを通して再生しているときも、最初の段を始めた位置に固定する(段ごとにカメラが飛ばないように)
     const Vector3 anchor = TimelinePreviewStartSrt().pos;
     Vector3 lookAt = anchor + Vector3(0.0f, -8.0f, 0.0f);
     const float horizontal = std::cos(m_timelineCameraPitch) * m_timelineCameraDistance;
@@ -3154,6 +3197,9 @@ void GameScene::UpdateTimelineEditor(float deltaSeconds)
     m_camera.SetCinematicView(cameraPosition, lookAt);
 }
 
+//----------------------------------------------------------------------------
+//! エディターを開いている間の3D表示 (剣先の通り道・剣の箱) を描く
+//----------------------------------------------------------------------------
 void GameScene::DrawTimelineEditor3D()
 {
     if (!m_timelineEditor.IsOpen())
@@ -3161,10 +3207,10 @@ void GameScene::DrawTimelineEditor3D()
     const Combat::PlayerComboStep& step = Combat::EditablePlayerAttack(m_timelineEditor.GetSlot());
     const float t = m_timelineEditor.GetTime();
 
-    // 体や敵に隠れても見えるよう、深度を見ずに上から描く。
+    // 体や敵に隠れても見えるよう、深度を見ずに上から描く
     Renderer::SetDepthEnable(false);
-    // 剣先の通り道。予兆(青)・判定(赤)・硬直(灰)で色を分け、使わない範囲は薄くする。
-    // エディターのタイムラインの帯と同じ色にそろえている。
+    // 剣先の通り道。予兆(青)・判定(赤)・硬直(灰)で色を分け、使わない範囲は薄くする
+    // エディターのタイムラインの帯と同じ色にそろえている
     if (m_timelineEditor.ShowSwordPath() && m_timelinePathTips.size() >= 2 &&
         m_timelineAnalysisSlot == m_timelineEditor.GetSlot())
     {
@@ -3183,7 +3229,7 @@ void GameScene::DrawTimelineEditor3D()
                 LineDrawerDraw(length, m_timelinePathTips[i - 1], direction, colorAt(m_timelinePathTimes[i]));
         }
         // 軌跡を判定と別の区間にしているときは、軌跡が出る所を金色の扇で見せる
-        // (軌跡は刃の35%の位置から剣先まで張られる。WeaponTrail と同じ)。
+        // (軌跡は刃の35%の位置から剣先まで張られる。WeaponTrail と同じ)
         SetLineWidth(0.0018f);
         if (step.trailStart >= 0.0f || step.trailEnd >= 0.0f)
         {
@@ -3199,7 +3245,7 @@ void GameScene::DrawTimelineEditor3D()
                     LineDrawerDraw(length, ribbonBase, direction, Color(1.0f, 0.80f, 0.30f, 0.45f));
             }
         }
-        // 判定の区間は、刃が通る面(根元から剣先)を扇のように描き、当たる範囲の広さを見せる。
+        // 判定の区間は、刃が通る面(根元から剣先)を扇のように描き、当たる範囲の広さを見せる
         for (std::size_t i = 0; i < m_timelinePathTips.size(); i += 2)
         {
             const float time = m_timelinePathTimes[i];
@@ -3211,7 +3257,7 @@ void GameScene::DrawTimelineEditor3D()
                 LineDrawerDraw(length, m_timelinePathBases[i], direction, Color(1.0f, 0.35f, 0.25f, 0.45f));
         }
 
-        // 時刻にいちばん近い区切りの姿勢(剣の根元・剣先)を引く。
+        // 指定した時刻にいちばん近い区切りの添字を探し、その区切りの剣の根元と剣先を読み出す
         const auto nearestSample = [this](float time) {
             std::size_t best = 0;
             for (std::size_t i = 1; i < m_timelinePathTimes.size(); ++i)
@@ -3220,7 +3266,7 @@ void GameScene::DrawTimelineEditor3D()
             return best;
         };
         // 判定の始まりと終わりの刃を白く太く描く。帯の端をドラッグすると、刃がどこで当たり始めて
-        // どこで当たり終わるかが3Dで分かる。
+        // どこで当たり終わるかが3Dで分かる
         SetLineWidth(0.0045f);
         for (const float boundary : { step.hitStart, step.hitEnd })
         {
@@ -3230,7 +3276,7 @@ void GameScene::DrawTimelineEditor3D()
             if (length > 0.0001f)
                 LineDrawerDraw(length, m_timelinePathBases[i], direction, Color(1.0f, 1.0f, 1.0f, 0.95f));
         }
-        // イベントを置いた瞬間の剣先に、イベントの色で小さな十字を出す(火花がどこから出るかなど)。
+        // イベントを置いた瞬間の剣先に、イベントの色で小さな十字を出す(火花がどこから出るかなど)
         SetLineWidth(0.004f);
         for (const Combat::TimelineEvent& event : step.events)
         {
@@ -3245,8 +3291,8 @@ void GameScene::DrawTimelineEditor3D()
         }
     }
 
-    // いまの剣の箱。判定の区間の中だけ出す(ゲームで判定が出ているときと同じ)。
-    // 敵に当たっていれば緑、当たっていなければ赤。区間の外は、選んだときだけ灰色で出す。
+    // いまの剣の箱。判定の区間の中だけ出す(ゲームで判定が出ているときと同じ)
+    // 敵に当たっていれば緑、当たっていなければ赤。区間の外は、選んだときだけ灰色で出す
     Vector3 base{};
     Vector3 tip{};
     Vector3 previousTip{};
@@ -3266,6 +3312,9 @@ void GameScene::DrawTimelineEditor3D()
     Renderer::SetDepthEnable(true);
 }
 
+//----------------------------------------------------------------------------
+//! 攻撃の段の出だしに、プレイヤーを入力方向かロックオン中の敵へ向ける
+//----------------------------------------------------------------------------
 void GameScene::AimPlayerAttack()
 {
     if (!m_player)
@@ -3275,30 +3324,29 @@ void GameScene::AimPlayerAttack()
     m_player->aimAttack(m_camera.GetYaw(), lockedOn, targetPosition);
 }
 
+//----------------------------------------------------------------------------
+//! 接地している足のつま先をワールドへ固定し、脚を IK で合わせる
+//----------------------------------------------------------------------------
 void GameScene::UpdateFootLock(float deltaSeconds)
 {
     if (!m_playerAnimationMesh || !m_player)
         return;
     if (!m_legChainsResolved)
     {
-        // 足の固定は**既定で切ってある**(dev_settings.ini の foot_lock=1 で入る)。
-        //
-        // 理由(実測): 固定が掛かると、IKがつま先を固定位置へ寄せようとして
-        // **足首が1フレームで0.17モデル単位動く**。前後のフレームは0.003〜0.02しか動いていないので、
-        // 毎歩そこで足が飛んだように見えていた(ユーザー指摘「足がめっちゃとびとびに見える」)。
-        // 目標が脚の届く範囲の外にあるため、IKが解ききれずに足の高さまで変わってしまう。
-        // 切ると、つま先はモーションのとおりに動く(実測で補正量0)。
-        // 足が多少滑るのと引き換えだが、FootLock.hに引いた記事のとおり
-        // 「少し滑るほうが、モーションを壊すよりまし」と判断した。
-        // 元のクリップの歩幅に合う移動速度にできたら、入れ直して比べること。
+        // 足の固定は既定で切ってあり、dev_settings.ini の foot_lock=1 で有効になる
+        // 固定を掛けると、IK でつま先を固定位置へ動かすため、足首が1フレームで0.17モデル単位動く (実測)
+        // 前後のフレームでは0.003〜0.02しか動かないため、毎歩そこで足が飛んだように見える
+        // 目標が脚の届く範囲の外にあるため、IK が解ききれずに足の高さまで変わる
+        // 切ると、つま先はモーションのとおりに動く。足が少し滑るほうが、モーションを壊すより見た目がよいという判断である
+        // 元のクリップの歩幅に合う移動速度にできた場合は、有効にして見比べる
         m_footLockEnabled = GetDevSetting("foot_lock", "0") != "0";
-        // 骨の名前から左右の脚を1度だけ探す。モデルを差し替えても名前から拾えるようにしている。
+        // 骨の名前から左右の脚を1度だけ探す。モデルを差し替えても名前から拾えるようにしている
         FootLock::LegBoneNames left{};
         FootLock::LegBoneNames right{};
         const std::vector<std::string> boneNames = m_playerAnimationMesh->GetBoneNames();
         FootLock::FindLegBones(boneNames, left, right);
-        // 名前に left / right が入っていないリグ(騎士の thighl / calfr など)は、モデルの骨の表から引く。
-        // 接地(足の骨の一番低い点を地面に合わせる)もこの骨を使うので、見つからないと足が浮く。
+        // 名前に left / right が入っていないリグ (騎士の thighl / calfr など) は、モデルの骨の表から骨の名前を選ぶ
+        // 接地(足の骨の一番低い点を地面に合わせる)もこの骨を使うので、見つからないと足が浮く
         {
             const CharacterModelProfile& profile = GetPlayerModelProfile();
             const auto fromProfile = [&](CanonicalJoint joint) -> std::string {
@@ -3322,8 +3370,7 @@ void GameScene::UpdateFootLock(float deltaSeconds)
             m_rightLegChain = { right.upperLeg, right.lowerLeg, right.foot, right.toe };
         m_legChainsResolved = true;
     }
-    // 移動と待機のときだけ効かせる。攻撃・回避・吹き飛ばしは脚が地面から離れる動きで、
-    // 固定すると元のモーションを壊してしまう(記事の「少し滑るほうが、モーションを壊すよりまし」)。
+    // 移動と待機のときだけ固定する。攻撃・回避・吹き飛ばしは脚が地面から離れる動きで、固定すると元のモーションを壊す
     const bool locomotion =
         !m_combat.IsPlayerAttacking() &&
         !m_playerAnimator.IsMotionPlaying() &&
@@ -3360,12 +3407,15 @@ void GameScene::UpdateFootLock(float deltaSeconds)
         m_playerAnimationMesh->RefreshBoneMatrices(m_playerBoneComb);
 }
 
+//----------------------------------------------------------------------------
+//! 敵の状態に合うクリップを選んでつなぎ、骨の姿勢・足の固定・二次的な動きを求める
+//----------------------------------------------------------------------------
 void GameScene::UpdateEnemyAnimation(float deltaSeconds)
 {
     if (!m_enemyAnimationMesh || m_enemies.empty())
         return;
 
-    // 水平に動いている速さ(歩き・走りの再生の速さを合わせるのに使う)。急な変化でぶれないよう少しならす。
+    // 水平に動いている速さ(歩き・走りの再生の速さを合わせるのに使う)。急な変化でぶれないよう少しならす
     {
         const Vector3 position = m_enemies.front()->getSRT().pos;
         const float yaw = m_enemies.front()->getSRT().rot.y;
@@ -3376,7 +3426,7 @@ void GameScene::UpdateEnemyAnimation(float deltaSeconds)
             const float speed = moved.Length() / deltaSeconds;
             const float follow = std::clamp(deltaSeconds * 12.0f, 0.0f, 1.0f);
             m_enemyLocomotionSpeed += (speed - m_enemyLocomotionSpeed) * follow;
-            // 正面(-sin, -cos)へ進んだ分。後退の間は負になる。
+            // 正面(-sin, -cos)へ進んだ分。後退の間は負になる
             const float forwardSpeed =
                 (-std::sinf(yaw) * moved.x - std::cosf(yaw) * moved.z) / deltaSeconds;
             m_enemyForwardSpeed += (forwardSpeed - m_enemyForwardSpeed) * follow;
@@ -3388,36 +3438,35 @@ void GameScene::UpdateEnemyAnimation(float deltaSeconds)
         m_enemyLocomotionPreviousPosition = position;
         m_enemyPreviousYaw = yaw;
         m_enemyLocomotionPreviousValid = true;
-        // 回っている向きがはっきりしているときだけ、踏み替えのクリップの向きを切り替える。
+        // 回っている向きがはっきりしているときだけ、踏み替えのクリップの向きを切り替える
         if (std::abs(m_enemyYawRate) > 0.25f)
             m_enemyTurnClipSign = m_enemyYawRate > 0.0f ? 1.0f : -1.0f;
     }
 
     const enemy::MotionState state = m_enemies.front()->getMotionState();
-    // 攻撃は予兆・判定・隙をまたいで1本のクリップとして再生する(下のclipDrivenAttack)。
-    // 以前は判定までで再生を打ち切り、隙の間は最後の姿勢を0.4秒だけ保持してから待機へ戻していた。
-    // 尾回転は体ごと回る攻撃で、頭を振り下ろす攻撃クリップとは形が合わない。
+    // 攻撃は予兆・判定・隙をまたいで1本のクリップとして再生する (下の clipDrivenAttack)
+    // 尾回転は体ごと回る攻撃で、頭を振り下ろす攻撃クリップとは形が合わない
     // 溜めと隙は立ち姿勢のまま(尾と首だけを構えで動かす)、回っている間は
-    // 歩きのクリップで脚を動かして「その場で回っている」ように見せる。
+    // 歩きのクリップで脚を動かして「その場で回っている」ように見せる
     const bool inAttack =
         state == enemy::MotionState::Windup ||
         state == enemy::MotionState::Active ||
         state == enemy::MotionState::Recovery;
     const Combat::EnemyAttackKind attackKind = m_enemies.front()->getAttackKind();
-    // 攻撃のクリップ。攻撃ごとに専用のクリップがあるモデル(Wyvern)はそれを、無ければ共通の攻撃クリップを使う。
+    // 攻撃のクリップ。攻撃ごとに専用のクリップがあるモデル(Wyvern)はそれを、無ければ共通の攻撃クリップを使う
     aiAnimation* const attackAnimation = EnemyAttackAnimationFor(attackKind);
     const EnemyAttackClipBinding* const attackBinding = EnemyAttackBindingFor(attackKind);
     const bool tailSpinAttack = inAttack && attackKind == Combat::EnemyAttackKind::TailSpin;
-    // 尾回転の専用モーション(あるモデルだけ)。回る向きに合わせて左回り・右回りを選ぶ。
-    // ゲームは左手系(上が+Y)なので、向き(yaw)が増える = 上から見て時計回り = 右回り。
-    // 回る向き spinSign が正のときは右回り([1] = _R)。以前は正で左回り([0] = _L)を選んでいたため、
-    // クリップの体が AI の決めた向き(尾がプレイヤーへ早く届く側)と逆へ回り、尾が反対側から回ってきていた
-    // (記録で、半回転の途中で見た目の向きと物理の向きが最大約140°ずれた。半回転の終わりではどちら回りでも同じ向きになる)。
+    // 尾回転の専用モーション(あるモデルだけ)。回る向きに合わせて左回り・右回りを選ぶ
+    // ゲームは左手系(上が+Y)なので、向き(yaw)が増える = 上から見て時計回り = 右回り
+    // 回る向き spinSign が正のときは右回り ([1] = _R) のクリップを選ぶ
+    // 逆を選ぶと、クリップの体が AI の決めた向き (尾がプレイヤーへ早く届く側) と逆へ回り、尾が反対側から回ってくる
+    // その場合、半回転の途中で見た目の向きと物理の向きが最大約140°ずれる。半回転の終わりではどちら回りでも同じ向きになる
     aiAnimation* const tailSpinClip = tailSpinAttack && m_enemies.front()->getTailSpinClipSeconds() >= 0.0f
         ? m_enemyTailSpinAnimations[m_enemies.front()->getSpinSign() > 0.0f ? 1 : 0]
         : nullptr;
-    // 攻撃クリップを使わない攻撃(尾回転・火球・突進)。立ち姿勢か歩きに、首や尾の構えを重ねて見せる。
-    // 火球は上を向いて吐き、突進は走るので、頭を地面へ振り下ろす攻撃クリップとは形が合わない。
+    // 攻撃クリップを使わない攻撃(尾回転・火球・突進)。立ち姿勢か歩きに、首や尾の構えを重ねて見せる
+    // 火球は上を向いて吐き、突進は走るので、頭を地面へ振り下ろす攻撃クリップとは形が合わない
     const bool nonClipAttack = inAttack && !Combat::EnemyAttackUsesAttackClip(attackKind);
     const bool clipDrivenAttack = attackAnimation != nullptr && !nonClipAttack &&
         (state == enemy::MotionState::Windup ||
@@ -3425,7 +3474,7 @@ void GameScene::UpdateEnemyAnimation(float deltaSeconds)
          state == enemy::MotionState::Recovery);
     constexpr float recoveryPoseHoldSeconds = 0.4f;
     // 尾回転はここに入れない。攻撃クリップ(頭の振り下ろし)の最後の姿勢で止まってしまい、
-    // 回り終わった直後だけ別の攻撃の形になる。
+    // 回り終わった直後だけ別の攻撃の形になる
     const bool holdRecoveryPose = !clipDrivenAttack && !nonClipAttack &&
         state == enemy::MotionState::Recovery &&
         m_enemies.front()->getStateTime() < recoveryPoseHoldSeconds;
@@ -3447,12 +3496,12 @@ void GameScene::UpdateEnemyAnimation(float deltaSeconds)
             recoveryPoseFrame = static_cast<int>(attackKeyCount - 1);
     }
 
-    // 倒れた敵。倒れるクリップを1回だけ再生して最後の姿勢で止まる。
+    // 倒れた敵。倒れるクリップを1回だけ再生して最後の姿勢で止まる
     const bool enemyDead = state == enemy::MotionState::Dead;
-    // その場で向き直る間は、地面に着いた足を留めて踏み替えながら回る(下の ApplyEnemyFootPlant)。
+    // その場で向き直る間は、地面に着いた足を留めて踏み替えながら回る(下の ApplyEnemyFootPlant)
     const bool enemyTurnFootPlant = state == enemy::MotionState::Turn && m_enemyFootPlantEnabled &&
         m_enemyIdleAnimation != nullptr;
-    // 決着の後の動きへ移るときは、直前の姿勢から短くつなぐ(攻撃の途中で倒れても姿勢が飛ばないように)。
+    // 決着の後の動きへ移るときは、直前の姿勢から短くつなぐ(攻撃の途中で倒れても姿勢が飛ばないように)
     const bool finishBlendState = enemyDead ||
         (m_battleFinish != BattleFinish::None &&
             (state == enemy::MotionState::Roar || state == enemy::MotionState::Standby));
@@ -3479,22 +3528,21 @@ void GameScene::UpdateEnemyAnimation(float deltaSeconds)
             return s == enemy::MotionState::Approach || s == enemy::MotionState::Circle ||
                 s == enemy::MotionState::Retreat || s == enemy::MotionState::Turn;
         };
-        // 歩き同士(近づく→周回など)では足の運びを途切れさせない。
-        // 0へ戻すと、状態が変わるたびに同じ足から踏み出し直して、つんのめって見える。
-        // クリップが変わるとき(歩き→走り)は、下のつなぎで足の位相をそろえる。
+        // 歩き同士(近づく→周回など)では足の運びを途切れさせない
+        // 0へ戻すと、状態が変わるたびに同じ足から踏み出し直して、つんのめって見える
+        // クリップが変わるとき(歩き→走り)は、下のつなぎで足の位相をそろえる
         if (!(wasAttackMotion && isAttackMotion) &&
             !(isLocomotionState(m_previousEnemyMotionState) && isLocomotionState(state)))
         {
             m_enemyAnimationFrame = 0;
             m_enemyAnimationTick = 0.0f;
         }
-        // 攻撃へ入る瞬間の姿勢を控えておき、攻撃クリップの先頭へ短くつなぐ。
-        // 噛みつきはクリップの途中(頭を上げかけた姿勢)から再生するため、つながないと姿勢が飛ぶ。
+        // 攻撃へ入る瞬間の姿勢を控えておき、攻撃クリップの先頭へ短くつなぐ
+        // 噛みつきはクリップの途中(頭を上げかけた姿勢)から再生するため、つながないと姿勢が飛ぶ
         if (state == enemy::MotionState::Windup && attackAnimation != nullptr)
         {
-            // つなぎ元は、直前に実際に当てていたクリップ(歩き・走り・踏み替え・待機)。
-            // 以前は状態から歩きか待機かを決め打ちしていたため、走り・待機の途中のコマ番号を
-            // 歩きのクリップで読んでしまい、攻撃の入りで一瞬違う姿勢が出ていた。
+            // つなぎ元は、直前に実際に当てていたクリップ (歩き・走り・踏み替え・待機)
+            // 状態から歩きか待機かを決め打ちすると、走り・待機の途中のコマ番号を歩きのクリップで読み、攻撃の入りで一瞬違う姿勢が出る
             m_enemyAttackBlendFromAnimation = m_enemyLastSampledAnimation != nullptr
                 ? m_enemyLastSampledAnimation
                 : (m_enemyIdleAnimation != nullptr ? m_enemyIdleAnimation : m_enemyWalkAnimation);
@@ -3509,7 +3557,7 @@ void GameScene::UpdateEnemyAnimation(float deltaSeconds)
     }
     if (enemyDead && m_enemyDieAnimation != nullptr)
     {
-        // 再生位置は倒れてからの時間で決める(スローモーションの分も自然に遅くなる)。
+        // 再生位置は倒れてからの時間で決める(スローモーションの分も自然に遅くなる)
         unsigned int dieKeyCount = 0;
         for (unsigned int channelIndex = 0;
             channelIndex < m_enemyDieAnimation->mNumChannels;
@@ -3532,19 +3580,19 @@ void GameScene::UpdateEnemyAnimation(float deltaSeconds)
             m_enemyAnimationTick = keyPosition - std::floor(keyPosition);
         }
     }
-    // ドラゴンの歩きモーションは約1.67秒に9キーある。
-    // 約10回の固定更新ごとに1キー進め、足が地面を滑らないようにする。
-    // 弱って移動が遅くなったら、歩きのアニメーションも同じ割合で遅くする。
-    // 足の運びと移動量が合わないと、足が地面を滑って見える。
+    // ドラゴンの歩きモーションは約1.67秒に9キーある
+    // 約10回の固定更新ごとに1キー進め、足が地面を滑らないようにする
+    // 弱って移動が遅くなったら、歩きのアニメーションも同じ割合で遅くする
+    // 足の運びと移動量が合わないと、足が地面を滑って見える
     int framesPerKey = std::clamp(
         static_cast<int>(std::lround(10.0f / std::max(0.1f, m_enemies.front()->getMoveSpeedScale()))),
         10, 24);
-    // 回転中は足を踏み替えて回るので、歩きより速くキーを送る。
-    // 歩きの速さのままだと、脚が止まったまま体だけが回って滑って見える。
+    // 回転中は足を踏み替えて回るので、歩きより速くキーを送る
+    // 歩きの速さのままだと、脚が止まったまま体だけが回って滑って見える
     if (m_enemies.front()->isTailSpinning())
         framesPerKey = 4;
-    // 突進は走るので、歩きのクリップを歩きの3倍以上の速さで回す(走る速さ185は歩き84の約2.2倍。
-    // 歩幅も広がって見えるよう、脚の回転はそれより速くしている)。滑って止まる間は半分の速さへ落とす。
+    // 突進は走るので、歩きのクリップを歩きの3倍以上の速さで回す(走る速さ185は歩き84の約2.2倍
+    // 歩幅も広がって見えるよう、脚の回転はそれより速くしている)。滑って止まる間は半分の速さへ落とす
     if (state == enemy::MotionState::Turn)
         framesPerKey = std::max(framesPerKey, 13);
     if (m_enemies.front()->isChargeRunning())
@@ -3553,10 +3601,10 @@ void GameScene::UpdateEnemyAnimation(float deltaSeconds)
         framesPerKey = 6;
     if (clipDrivenAttack)
     {
-        // 攻撃クリップの再生位置を「攻撃を始めてからの時間」から直接求める。
+        // 攻撃クリップの再生位置を「攻撃を始めてからの時間」から直接求める
         // 敵の攻撃モーションは1本しか無いので、種類ごとに再生速度と使う区間を変えて
-        // 「速い噛みつき」「遅い薙ぎ払い」を作る(Combat::EnemyAttackClipOf)。
-        // クリップを再生し終えた後の隙は、最後の姿勢のまま待つ。
+        // 「速い噛みつき」「遅い薙ぎ払い」を作る(Combat::EnemyAttackClipOf)
+        // クリップを再生し終えた後の隙は、最後の姿勢のまま待つ
         const Combat::Tuning::EnemyAttackClip& clip =
             Combat::EnemyAttackClipOf(m_enemies.front()->getAttackKind());
         const double ticksPerSecond = attackAnimation->mTicksPerSecond > 0.0
@@ -3573,7 +3621,7 @@ void GameScene::UpdateEnemyAnimation(float deltaSeconds)
             if (attackBinding != nullptr)
             {
                 // 攻撃ごとの専用クリップ(Wyvern)。戦闘の時間は上の表(clip)のまま変えず、
-                // 「当たる瞬間」に専用クリップの impact が来るよう、溜めと戻りを別々の速さで伸び縮みさせる。
+                // 「当たる瞬間」に専用クリップの impact が来るよう、溜めと戻りを別々の速さで伸び縮みさせる
                 const float gameImpact = (clip.impact - clip.clipStart) / clip.playbackRate;
                 const float gameEnd = clip.ClipPlaySeconds();
                 if (elapsed <= gameImpact)
@@ -3603,19 +3651,18 @@ void GameScene::UpdateEnemyAnimation(float deltaSeconds)
         m_enemyAnimationTick = 0.0f;
     }
 
-    // 立ち姿勢。待機のモーション(dragon_idle.dae)の**最初のコマで止めて**使う(カットシーン・練習台・怯みなど)。
-    // 待機のモーションは途中で上体を大きく起こし、後ろ足が浮いて、斜めの光で影が足元から離れて長く伸びていた
-    // (カットシーンの影がおかしく見えていた原因)。最初のコマは4本の足がすべて地面に着いた構えで、
-    // 攻撃・倒れるモーションの最初のコマとも同じ姿勢(調査プログラムprobe13で足の高さを比較)。
-    // 歩きのモーションで止めると、どのコマでもどれか1本の足が上がっている(実機で後ろ足が浮いた)。
+    // 立ち姿勢は、待機のモーション (dragon_idle.dae) の最初のコマで止めて使う (登場演出・練習台・怯みなど)
+    // 待機のモーションは途中で上体を大きく起こし、後ろ足が浮くため、斜めの光で影が足元から離れて長く伸びる
+    // 最初のコマは4本の足がすべて地面に着いた構えで、攻撃・倒れるモーションの最初のコマとも同じ姿勢である
+    // 歩きのモーションで止めると、どのコマでもどれか1本の足が上がっている
     aiAnimation* animation = m_enemyIdleAnimation != nullptr ? m_enemyIdleAnimation : m_enemyWalkAnimation;
     bool holdStandingPose = true;
-    // 走りのクリップがあるモデル(Wyvern)は、速く動く間(近づく・下がる・突進)は走りを使う。
-    // 歩きの歩幅のまま速く動くと、脚の回転が速すぎて見える。
+    // 走りのクリップがあるモデル(Wyvern)は、速く動く間(近づく・下がる・突進)は走りを使う
+    // 歩きの歩幅のまま速く動くと、脚の回転が速すぎて見える
     aiAnimation* const runAnimation = m_enemyRunAnimation != nullptr ? m_enemyRunAnimation : m_enemyWalkAnimation;
-    // 再生位置を時間から直接決めるクリップ(登場の落下中の羽ばたき)。下のキー送りを止める。
+    // 再生位置を時間から直接決めるクリップ(登場の落下中の羽ばたき)。下のキー送りを止める
     bool timeDrivenClip = false;
-    // 咆哮のクリップ(Wyvern)。登場の着地後と、戦闘中の咆哮(怒り・勝ち誇り)で、声に合わせた位置を流す。
+    // 咆哮のクリップ(Wyvern)。登場の着地後と、戦闘中の咆哮(怒り・勝ち誇り)で、声に合わせた位置を流す
     const float roarClipTime = EnemyRoarClipTime(state);
     if (roarClipTime >= 0.0f && m_enemyRoarAnimation != nullptr)
     {
@@ -3632,7 +3679,7 @@ void GameScene::UpdateEnemyAnimation(float deltaSeconds)
     else if (m_enemyIntroActive && m_enemyIntroTime < m_enemyProfile->introFallSeconds &&
         m_enemyFlyAnimation != nullptr)
     {
-        // 登場の落下中は羽ばたくクリップ(飛来の場面の続き)。翼を手続きで広げられないモデル用。
+        // 登場の落下中は羽ばたくクリップ(飛来の場面の続き)。翼を手続きで広げられないモデル用
         holdStandingPose = false;
         timeDrivenClip = true;
         animation = m_enemyFlyAnimation;
@@ -3654,8 +3701,8 @@ void GameScene::UpdateEnemyAnimation(float deltaSeconds)
     }
     else if (!m_enemyIntroActive && tailSpinClip != nullptr)
     {
-        // 尾回転は専用のモーション(溜め・半回転・一拍・隙を1本にまとめたもの)を時刻で流す。
-        // 体の向きの回転もクリップに入っているので、描画の向きは回り始めの向きのまま(enemy::getRenderSRT)。
+        // 尾回転は専用のモーション(溜め・半回転・一拍・隙を1本にまとめたもの)を時刻で流す
+        // 体の向きの回転もクリップに入っているので、描画の向きは回り始めの向きのまま(enemy::getRenderSRT)
         holdStandingPose = false;
         timeDrivenClip = true;
         animation = tailSpinClip;
@@ -3673,19 +3720,19 @@ void GameScene::UpdateEnemyAnimation(float deltaSeconds)
         case enemy::MotionState::Approach:
         case enemy::MotionState::Circle:
         case enemy::MotionState::Retreat:
-            // 練習台(動かない敵)は歩かないので立ち姿勢のまま。歩きを再生すると足踏みして見える。
+            // 練習台(動かない敵)は歩かないので立ち姿勢のまま。歩きを再生すると足踏みして見える
             holdStandingPose = m_enemies.front()->isPassive();
             if (!holdStandingPose)
             {
-                // 近づく・下がるは走り。ただし加速しきるまでは歩きのまま(止まった所からいきなり走りの脚にしない)。
-                // 走りの足が地面を流れる速さの6割を超えたら走りへ移る(切り替えは下のつなぎで足の位相をそろえる)。
+                // 近づく・下がるは走り。ただし加速しきるまでは歩きのまま(止まった所からいきなり走りの脚にしない)
+                // 走りの足が地面を流れる速さの6割を超えたら走りへ移る(切り替えは下のつなぎで足の位相をそろえる)
                 const float runFrom = m_enemyProfile->runGroundSpeed * m_enemyModelScale * 0.6f;
                 const bool fastEnough = runFrom <= 0.0f || m_enemyLocomotionSpeed >= runFrom;
                 animation = (state == enemy::MotionState::Approach || state == enemy::MotionState::Retreat) &&
                         fastEnough
                     ? runAnimation
                     : m_enemyWalkAnimation;
-                // 瀕死は腰を落として足を引きずる(走らない)。「もう少しで倒せる」を体の動きで伝える。
+                // 瀕死は腰を落として足を引きずる(走らない)。「もう少しで倒せる」を体の動きで伝える
                 if (m_enemyWeakWalkAnimation != nullptr &&
                     m_enemies.front()->getCondition() == Combat::EnemyCondition::Dying)
                 {
@@ -3693,14 +3740,14 @@ void GameScene::UpdateEnemyAnimation(float deltaSeconds)
                 }
             }
             break;
-        // その場で向き直る間も脚を踏み替える。止めたまま体だけ回ると滑って見える。
-        // 踏み替えのクリップ(Wyvern の left / right)があれば、回る向きに合わせてそれを使う。
-        // 無ければ歩きを遅めに回す(前へ歩く脚のままなので、滑って見えるのは残る)。
+        // その場で向き直る間も脚を踏み替える。止めたまま体だけ回ると滑って見える
+        // 踏み替えのクリップ(Wyvern の left / right)があれば、回る向きに合わせてそれを使う
+        // 無ければ歩きを遅めに回す(前へ歩く脚のままなので、滑って見えるのは残る)
         case enemy::MotionState::Turn:
             holdStandingPose = m_enemies.front()->isPassive();
             // 足の固定(ApplyEnemyFootPlant)を使うときは、尾回転と同じく脚は立ち姿勢のままにして、
             // 足は地面に留め、離れすぎたら持ち上げて踏み替える。踏み替えのクリップは足を決まった周期で動かすだけで、
-            // 地面に着いている間も体の回転と一緒に足が流れていた(記録で振り向きの98%のコマが毎秒30以上、中央値は毎秒97)。
+            // 地面に着いている間も体の回転と一緒に足が流れる (記録では振り向きの98%のコマで毎秒30以上、中央値は毎秒97)
             if (enemyTurnFootPlant)
                 holdStandingPose = true;
             if (!holdStandingPose)
@@ -3711,22 +3758,22 @@ void GameScene::UpdateEnemyAnimation(float deltaSeconds)
             break;
         case enemy::MotionState::Windup:
             if (nonClipAttack)
-                break; // 溜めは立ち姿勢のまま。尾を寄せる・首を上げる・地面を掻く動きは構え(EnemyTellPose)で見せる。
+                break; // 溜めは立ち姿勢のまま。尾を寄せる・首を上げる・地面を掻く動きは構え(EnemyTellPose)で見せる
             holdStandingPose = false;
             animation = attackAnimation;
             break;
         case enemy::MotionState::Active:
             if (tailSpinAttack || m_enemies.front()->isChargeRunning())
             {
-                // 回っている間・走っている間だけ脚を動かす。
-                // 尾回転は、その場で足を踏み替えるクリップ(回る向きに合わせて左右)を速く回す。
-                // 以前は前歩きのクリップを速く回していたので、脚は前へ歩いているのに体だけが回り、
-                // 「回転台に乗せて回しているだけ」に見えていた(審査会の指摘)。踏み替えのクリップが無ければ歩きを使う。
-                // 突進は走りのクリップがあればそれを使う。
+                // 回っている間・走っている間だけ脚を動かす
+                // 尾回転は、その場で足を踏み替えるクリップ(回る向きに合わせて左右)を速く回す
+                // 前歩きのクリップを速く回すと、脚は前へ歩いているのに体だけが回り、回転台に乗せて回しているだけに見える
+                // 踏み替えのクリップが無ければ歩きを使う
+                // 突進は走りのクリップがあればそれを使う
                 holdStandingPose = false;
                 // 足の固定(ApplyEnemyFootPlant)を使うときは、脚は立ち姿勢(待機)のままにして、
                 // 足を持ち上げて運ぶのは固定の仕組みに任せる。踏み替えのクリップのままだと、
-                // クリップが足を持ち上げてつま先を下へ向けた形のまま地面へ留めることになり、爪先が床へ刺さった。
+                // クリップで足を持ち上げてつま先を下へ向けた形のまま地面へ留めることになり、爪先が床へ刺さる
                 if (tailSpinAttack && m_enemyFootPlantEnabled && m_enemyIdleAnimation != nullptr)
                 {
                     holdStandingPose = true;
@@ -3745,18 +3792,18 @@ void GameScene::UpdateEnemyAnimation(float deltaSeconds)
                 break;
             }
             if (nonClipAttack)
-                break; // 火球は立ったまま首を突き出して吐く。
+                break; // 火球は立ったまま首を突き出して吐く
             holdStandingPose = false;
             animation = attackAnimation;
             break;
         case enemy::MotionState::Recovery:
-            // 突進の後、滑って止まる間は脚を動かし続ける(歩きを遅く回す)。
+            // 突進の後、滑って止まる間は脚を動かし続ける(歩きを遅く回す)
             if (m_enemies.front()->isChargeSkidding())
             {
                 holdStandingPose = false;
                 animation = m_enemyWalkAnimation;
             }
-            // 隙の間も攻撃クリップの続き(頭を戻す動き)をそのまま見せる。
+            // 隙の間も攻撃クリップの続き(頭を戻す動き)をそのまま見せる
             else if (clipDrivenAttack)
             {
                 holdStandingPose = false;
@@ -3777,7 +3824,7 @@ void GameScene::UpdateEnemyAnimation(float deltaSeconds)
             }
             break;
         case enemy::MotionState::Flinch:
-            // 殴られてのけぞる(Damage)。0.53秒のクリップを少しゆっくり流し、後は待機へつなぐ(荒い息は息づかいで出す)。
+            // 殴られてのけぞる(Damage)。0.53秒のクリップを少しゆっくり流し、後は待機へつなぐ(荒い息は息づかいで出す)
             if (m_enemyDamageAnimation != nullptr)
             {
                 const float clipTime = m_enemies.front()->getStateTime() * 0.85f;
@@ -3796,7 +3843,7 @@ void GameScene::UpdateEnemyAnimation(float deltaSeconds)
             }
             break;
         case enemy::MotionState::Threat:
-            // 威嚇(Scream2)。前半身を起こしてうなり、頭を左右に振る。威嚇の長さにぴったり合わせて流す。
+            // 威嚇(Scream2)。前半身を起こしてうなり、頭を左右に振る。威嚇の長さにぴったり合わせて流す
             if (m_enemyThreatAnimation != nullptr)
             {
                 const float lastKey = static_cast<float>(EnemyClipKeyCount(m_enemyThreatAnimation)) - 1.0f;
@@ -3813,13 +3860,13 @@ void GameScene::UpdateEnemyAnimation(float deltaSeconds)
             }
             break;
         default:
-            // 怯み(クリップが無いモデル)など。立ち姿勢に体の傾き(EnemyFlinchPose)を重ねて見せる。
+            // 怯み(クリップが無いモデル)など。立ち姿勢に体の傾き(EnemyFlinchPose)を重ねて見せる
             break;
         }
     }
-    // 立ち止まっている間に待機をループで流すか(モデルの表の loopIdleClip)。
-    // 最初のコマで止めたままだと、隙・予兆・怯みの間ずっと剥製のように固まって見えていた(審査会の指摘)。
-    // 待機を流すと、首と尾がゆっくり揺れて息をし、止まっていても生きているように見える。
+    // 立ち止まっている間に待機をループで流すか(モデルの表の loopIdleClip)
+    // 最初のコマで止めたままだと、隙・予兆・怯みの間ずっと動かずに固まって見える
+    // 待機を流すと、首と尾がゆっくり揺れて息をし、止まっていても生きているように見える
     const bool loopIdle = holdStandingPose && m_enemyProfile->loopIdleClip &&
         m_enemyIdleAnimation != nullptr && animation == m_enemyIdleAnimation;
     if (holdStandingPose && !loopIdle)
@@ -3829,12 +3876,11 @@ void GameScene::UpdateEnemyAnimation(float deltaSeconds)
     }
 
     // 尾回転のモーションから抜けるとき。回った後(判定・隙)のクリップの姿勢は体が半回転した向きなので、
-    // そこからつなぐと、描画の向き(抜けた瞬間に回った後の向きへ移る)と二重に回り、つなぎの間だけ体がぐるりと回る。
-    // 隙の終わりは待機の最初のコマを半回転させた姿勢にしてあるので、つなぎの始まりを待機の最初のコマに差し替える。
+    // そこからつなぐと、描画の向き(抜けた瞬間に回った後の向きへ移る)と二重に回り、つなぎの間だけ体がぐるりと回る
+    // 隙の終わりは待機の最初のコマを半回転させた姿勢にしてあるので、つなぎの始まりを待機の最初のコマに差し替える
     // ただし回っている途中(判定の間)で抜けたとき(怯む・倒れる)は、差し替えずに画面の姿勢からつなぎ、
-    // 二重に回らないよう、つなぎの間は描く向きを回り始めの向きから物理の向きへ移す(enemy::setSpinExitYawWeight)。
-    // 差し替えると、浮かせた前足・持ち上げた体が1フレームで待機の姿勢へ落ちた(記録で足が1フレームに約8下がり、
-    // その画面はモーションブラーで大きくぶれた)。
+    // 二重に回らないよう、つなぎの間は描く向きを回り始めの向きから物理の向きへ移す(enemy::setSpinExitYawWeight)
+    // 差し替えると、浮かせた前足と持ち上げた体が1フレームで待機の姿勢へ落ち (記録で足が1フレームに約8下がる)、その画面はモーションブラーで大きくぶれる
     bool spinInterrupted = false;
     {
         const bool tailSpinTurned = tailSpinClip != nullptr && animation == tailSpinClip &&
@@ -3844,7 +3890,7 @@ void GameScene::UpdateEnemyAnimation(float deltaSeconds)
             m_enemyTailSpinClipLastState == enemy::MotionState::Active)
         {
             spinInterrupted = true;
-            // 物理の向きを、前の更新で画面に描いた体の向きへ合わせる(つなぎの終わりの向き = 抜けた瞬間の見た目の向き)。
+            // 物理の向きを、前の更新で画面に描いた体の向きへ合わせる(つなぎの終わりの向き = 抜けた瞬間の見た目の向き)
             if (m_enemyLastHipHeadingValid && m_enemySpinHeadingOffsetValid)
             {
                 SRT srt = m_enemies.front()->getSRT();
@@ -3866,7 +3912,7 @@ void GameScene::UpdateEnemyAnimation(float deltaSeconds)
                 m_enemyLastSampledAnimation = m_enemyIdleAnimation;
                 m_enemyLastSampledFrame = 0;
                 m_enemyLastSampledFraction = 0.0f;
-                // 画面の姿勢(回った後の向きのクリップ)ではなく、待機の最初のコマからつなぐ。
+                // 画面の姿勢(回った後の向きのクリップ)ではなく、待機の最初のコマからつなぐ
                 m_enemyLastPoseUsableAsBlendFrom = false;
             }
             if (isSpinClip(m_enemyAttackBlendFromAnimation))
@@ -3881,8 +3927,8 @@ void GameScene::UpdateEnemyAnimation(float deltaSeconds)
             m_enemyTailSpinClipLastState = state;
     }
 
-    // 時刻で再生位置を決めるクリップ(羽ばたき・咆哮)に入る・出るときは、直前の姿勢から短くつなぐ。
-    // つながないと、着地の瞬間(羽ばたき→咆哮)や吠え終わり(咆哮→歩き)で姿勢が飛ぶ。
+    // 時刻で再生位置を決めるクリップ(羽ばたき・咆哮)に入る・出るときは、直前の姿勢から短くつなぐ
+    // つながないと、着地の瞬間(羽ばたき→咆哮)や吠え終わり(咆哮→歩き)で姿勢が飛ぶ
     bool clipSwitchBlendStarted = false;
     {
         aiAnimation* const timeDrivenNow = timeDrivenClip ? animation : nullptr;
@@ -3897,29 +3943,28 @@ void GameScene::UpdateEnemyAnimation(float deltaSeconds)
             m_enemyAttackBlendFromFraction = m_enemyLastSampledFraction;
             CaptureEnemyBlendFromPose();
             m_enemyAttackBlendTime = 0.0f;
-            // 殴られたのけぞりは一瞬でつなぐ(ゆっくりつなぐと、効いていないように見える)。
+            // 殴られたのけぞりは一瞬でつなぐ(ゆっくりつなぐと、効いていないように見える)
             m_enemyAttackBlendDuration = animation == m_enemyDamageAnimation
                 ? ENEMY_DAMAGE_BLEND_SECONDS
                 : ENEMY_CLIP_SWITCH_BLEND_SECONDS;
             m_enemyAttackBlendActive = true;
             m_enemyGenericBlend = true;
             clipSwitchBlendStarted = true;
-            // 登場の終わりの「待機→歩き」のつなぎは、このつなぎで代える(待機の姿勢から始めると吠え終わりの姿勢が飛ぶ)。
+            // 登場の終わりの「待機→歩き」のつなぎは、このつなぎで代える(待機の姿勢から始めると吠え終わりの姿勢が飛ぶ)
             m_enemyIntroBattleBlendActive = false;
         }
         m_enemyPreviousTimeDrivenClip = timeDrivenNow;
     }
 
-    // 待機・歩き・走り・踏み替え・攻撃の終わりの間でクリップが変わるときも、直前の姿勢からつなぐ。
-    // 以前は攻撃の入り・決着・羽ばたき/咆哮だけをつないでいて、ほかは1フレームで姿勢が切り替わっていた
-    // (隙→歩き出し、走り→向き直りなどで、止まる・動き出すが「パチッ」と切り替わって見えた)。
+    // 待機・歩き・走り・踏み替え・攻撃の終わりの間でクリップが変わるときも、直前の姿勢からつなぐ
+    // つながないと、隙から歩き出すときや走りから向き直るときに、1フレームで姿勢が切り替わって見える
     if (!clipSwitchBlendStarted && !timeDrivenClip && !clipDrivenAttack && !finishBlendState &&
         !m_enemyIntroBattleBlendActive &&
         animation != nullptr && m_enemyLastSampledAnimation != nullptr &&
         m_enemyLastSampledAnimation != animation)
     {
-        // 歩き・走り・踏み替えの間では、足の運びの進み具合(0〜1)を引き継ぐ。
-        // どのクリップも1周で左右の足を1回ずつ出すので、割合でそろえると同じ足が同じ所にある。
+        // 歩き・走り・踏み替えの間では、足の運びの進み具合(0〜1)を引き継ぐ
+        // どのクリップも1周で左右の足を1回ずつ出すので、割合でそろえると同じ足が同じ所にある
         const auto isCycleClip = [this](const aiAnimation* clip)
         {
             return clip != nullptr &&
@@ -3952,24 +3997,24 @@ void GameScene::UpdateEnemyAnimation(float deltaSeconds)
         m_enemyAttackBlendActive = true;
         m_enemyGenericBlend = true;
     }
-    // 尾回転を途中で抜けたつなぎ(上のどれかで始まったもの)。少し長めにつなぎ、描く向きも合わせる。
+    // 尾回転を途中で抜けたつなぎ(上のどれかで始まったもの)。少し長めにつなぎ、描く向きも合わせる
     if (spinInterrupted && m_enemyAttackBlendActive)
     {
         m_enemyAttackBlendDuration = std::max(m_enemyAttackBlendDuration, ENEMY_SPIN_INTERRUPT_BLEND_SECONDS);
         m_enemySpinExitBlend = true;
         m_enemySpinExitYawScale = 1.0f;
     }
-    // このフレームの姿勢に混ぜた、つなぎ元の割合(尾回転を途中で抜けたつなぎの間だけ使う)。
+    // このフレームの姿勢に混ぜた、つなぎ元の割合(尾回転を途中で抜けたつなぎの間だけ使う)
     float spinExitYawWeight = 0.0f;
 
     bool blendedIntroThisUpdate = false;
     if (animation != nullptr)
     {
         m_enemyAnimationMesh->SetCurentAnimation(animation);
-        // キー間の小数部。経過時間で進めた値をそのまま使う。
+        // キー間の小数部。経過時間で進めた値をそのまま使う
         const float fraction = holdRecoveryPose ? 0.0f :
             m_enemyAnimationTick;
-        // カットシーンの立ち姿勢(待機の最初のコマ)から、戦闘の歩きの最初のコマへ短くつなぐ。
+        // カットシーンの立ち姿勢(待機の最初のコマ)から、戦闘の歩きの最初のコマへ短くつなぐ
         const bool blendIntroToBattle =
             m_enemyIntroBattleBlendActive &&
             !m_enemyIntroActive &&
@@ -3999,7 +4044,7 @@ void GameScene::UpdateEnemyAnimation(float deltaSeconds)
         }
         else if (m_enemyAttackBlendActive && (clipDrivenAttack || finishBlendState || m_enemyGenericBlend))
         {
-            // 攻撃の入り・決着の後の動きの入り。直前の姿勢から次のクリップの再生位置へ短くつなぐ。
+            // 攻撃の入り・決着の後の動きの入り。直前の姿勢から次のクリップの再生位置へ短くつなぐ
             const float blendRate = std::clamp(
                 m_enemyAttackBlendTime / m_enemyAttackBlendDuration, 0.0f, 1.0f);
             if (m_enemySpinExitBlend)
@@ -4007,8 +4052,8 @@ void GameScene::UpdateEnemyAnimation(float deltaSeconds)
             m_enemyLastSampledAnimation = animation;
             m_enemyLastSampledFrame = m_enemyAnimationFrame;
             m_enemyLastSampledFraction = fraction;
-            // つなぎ先が繰り返すクリップ(歩き・走り・踏み替え・待機)なら、コマ番号を周回させて読む。
-            // 繰り返さない扱いで読むと、進み続けるコマ番号が最後のコマに張り付き、つなぎの間だけ脚が止まる。
+            // つなぎ先が繰り返すクリップ(歩き・走り・踏み替え・待機)なら、コマ番号を周回させて読む
+            // 繰り返さない扱いで読むと、進み続けるコマ番号が最後のコマに張り付き、つなぎの間だけ脚が止まる
             const bool loopTarget =
                 animation == m_enemyWalkAnimation || animation == m_enemyRunAnimation ||
                 animation == m_enemyTurnLeftAnimation || animation == m_enemyTurnRightAnimation ||
@@ -4068,22 +4113,22 @@ void GameScene::UpdateEnemyAnimation(float deltaSeconds)
     if (spinExitYawWeight <= 0.0f)
         m_enemySpinExitBlend = false;
     // 攻撃ごとのシルエット。クリップの姿勢の上から首・あご・尾・前脚を回し、
-    // 3種類の攻撃を遠目にも見分けられるようにする(接地の計算より前に済ませる)。
+    // 3種類の攻撃を遠目にも見分けられるようにする(接地の計算より前に済ませる)
     // 攻撃ごとに専用のクリップがあるモデル(Wyvern)は、クリップの動きだけで見分けられるので構えを重ねない
-    // (重ねると、クリップの振りかぶりにさらに首や前脚の回転が足されて形が崩れる)。
+    // (重ねると、クリップの振りかぶりにさらに首や前脚の回転が足されて形が崩れる)
     Combat::EnemyTellPose tellPose = clipDrivenAttack && attackBinding != nullptr
         ? Combat::EnemyTellPose{}
         : m_enemies.front()->getAttackTellPose();
-    // 前脚が翼になっているモデルは、前脚を振り上げる構えを使わない(翼ごとばたついて見えた)。
+    // 前脚が翼になっているモデルは、前脚を振り上げる構えを使わない(翼ごとばたついて見えた)
     if (m_enemyProfile->frontLegsAreWings)
         tellPose.frontLegLift = 0.0f;
-    // 首でハンターを目で追い、尾は回転に遅れてついてくる(攻撃の構えの間は効かない)。
+    // 首でハンターを目で追い、尾は回転に遅れてついてくる(攻撃の構えの間は効かない)
     AddEnemySecondaryMotion(tellPose, deltaSeconds);
-    // 足で立たせるモデルの火球は、全身を傾ける代わりに胸を上下させる(前足は下の IK で地面に残す)。
+    // 足で立たせるモデルの火球は、全身を傾ける代わりに胸を上下させる(前足は下の IK で地面に残す)
     tellPose.chestHeave += m_enemies.front()->getAttackChestLift();
     ApplyEnemyTellPose(tellPose);
     // 息づかいで胸を持ち上げた分だけ、前足も一緒に浮いてしまう。前足のつま先を、胸を動かす前の位置へ
-    // 脚のIKで戻す(肩が上がって脚が伸び、足は地面に残る)。胸が上下して見えるのはこのため。
+    // 脚のIKで戻す(肩が上がって脚が伸び、足は地面に残る)。胸が上下して見えるのはこのため
     if (std::abs(tellPose.chestHeave) > 0.0005f &&
         m_enemyProfile->HasBone(EnemyBone::BreathSpine) &&
         m_enemyProfile->HasBone(EnemyBone::FrontAnkleL) && m_enemyProfile->HasBone(EnemyBone::FrontAnkleR))
@@ -4091,7 +4136,7 @@ void GameScene::UpdateEnemyAnimation(float deltaSeconds)
         Vector3 pivot{};
         if (m_enemyAnimationMesh->GetBoneModelPosition(m_enemyProfile->Bone(EnemyBone::BreathSpine), pivot))
         {
-            // 背骨はモデルの左右の軸(+X)まわりに回っている。その逆回転で、胸を動かす前のつま先の位置を求める。
+            // 背骨はモデルの左右の軸(+X)まわりに回っている。その逆回転で、胸を動かす前のつま先の位置を求める
             const Matrix4x4 undo = Matrix4x4::CreateFromAxisAngle(Vector3(1.0f, 0.0f, 0.0f), -tellPose.chestHeave);
             bool solved = false;
             const auto plantFoot = [&](EnemyBone upper, EnemyBone lower, EnemyBone ankle, EnemyBone toe, int side)
@@ -4114,15 +4159,15 @@ void GameScene::UpdateEnemyAnimation(float deltaSeconds)
                 m_enemyAnimationMesh->RefreshBoneMatrices(m_enemyBoneComb);
         }
     }
-    // 尾回転の間は、地面に着いた足をその場に留め、離れすぎたら踏み替える(足が床を滑らないように)。
-    // 溜め(尾を寄せて体をひねる)の間も、体の向きが変わるので固定する。
-    // 勢いよく回っている間(半回転と半回転の間の一拍を除く)は前足を浮かせ、後ろ足を軸に回る。
-    // 半回転の速い所では軽く跳んで、4本とも地面から離して空中で回る(足を着けたまま回すと床の上で足が回る)。
+    // 尾回転の間は、地面に着いた足をその場に留め、離れすぎたら踏み替える(足が床を滑らないように)
+    // 溜め(尾を寄せて体をひねる)の間も、体の向きが変わるので固定する
+    // 勢いよく回っている間(半回転と半回転の間の一拍を除く)は前足を浮かせ、後ろ足を軸に回る
+    // 半回転の速い所では軽く跳んで、4本とも地面から離して空中で回る(足を着けたまま回すと床の上で足が回る)
     {
         float hopProgress = -1.0f;
         const bool spinning = state == enemy::MotionState::Active && m_enemies.front()->isTailSpinning() &&
             !m_enemies.front()->isTailSpinPausing();
-        // 尾回転の専用モーションがあるときは、足の運び(地面に留める・跳ぶ)もクリップに入っているので使わない。
+        // 尾回転の専用モーションがあるときは、足の運び(地面に留める・跳ぶ)もクリップに入っているので使わない
         const bool spinFromClip = tailSpinClip != nullptr;
         if (m_enemyFootPlantEnabled && spinning && !enemyDead && !spinFromClip)
         {
@@ -4130,7 +4175,7 @@ void GameScene::UpdateEnemyAnimation(float deltaSeconds)
                 m_enemies.front()->getStateTime(), m_enemies.front()->getSpinState().halfTurns);
             hopProgress = Combat::EnemySpinHopProgress(spin.segmentT);
         }
-        // 跳ぶ高さ(ワールドの長さ)。放物線で上がって下りる。高く跳ぶと尾を振る攻撃ではなく跳びはねに見える。
+        // 跳ぶ高さ(ワールドの長さ)。放物線で上がって下りる。高く跳ぶと尾を振る攻撃ではなく跳びはねに見える
         constexpr float ENEMY_SPIN_HOP_HEIGHT = 3.0f;
         m_enemyHopOffsetY = hopProgress >= 0.0f
             ? ENEMY_SPIN_HOP_HEIGHT * 4.0f * hopProgress * (1.0f - hopProgress)
@@ -4146,7 +4191,7 @@ void GameScene::UpdateEnemyAnimation(float deltaSeconds)
     }
     // 敵の静的AABBだけでは、スキニングで脚や胴が沈んだ姿勢のときに
     // 実頂点の最下点を拾えない。描画専用の接地オフセットだけを現在姿勢に
-    // 合わせ、物理で使う敵のワールドSRTは変更しない。
+    // 合わせ、物理で使う敵のワールドSRTは変更しない
     if (!m_enemies.empty() &&
         (m_localEnemyMeshBounds.min.z != 0.0f ||
             m_localEnemyMeshBounds.max.z != 0.0f))
@@ -4154,40 +4199,38 @@ void GameScene::UpdateEnemyAnimation(float deltaSeconds)
         constexpr float enemyGroundY = -0.3f;
         constexpr float groundingSafetyMargin = 0.01f;
         // 攻撃の演出で本体を前後へ傾けているため、最下点は「ローカルZの最大値」では
-        // なくなる。傾きを織り込まずに接地させると、傾けた分だけ敵が地面へ埋まる。
+        // なくなる。傾きを織り込まずに接地させると、傾けた分だけ敵が地面へ埋まる
         const Combat::EnemyPoseOffset enemyPose =
             m_enemies.front()->getAttackPoseOffset();
         const float vertexLowest =
             m_enemyAnimationMesh->GetAnimatedLowestLocalHeight(enemyPose.pitch) -
             groundingSafetyMargin;
-        // 足で立たせる。一番低い頂点ではなく、4本の足(指の付け根の骨)の一番低いものを床に合わせる。
-        // 一番低い頂点に合わせていたので、尾回転・予兆で尾や首・翼が足より下へ来ると、
-        // それを床に合わせて体ごと持ち上がり、4本の足が全部浮いていた(審査会の指摘。記録では足が床から最大17浮いた)。
-        // 倒れた後と、登場で羽ばたいて降りてくる間は足で立っていないので、従来どおり一番低い頂点に合わせる。
+        // 足で立たせる。一番低い頂点ではなく、4本の足(指の付け根の骨)の一番低いものを床に合わせる
+        // 一番低い頂点に合わせると、尾回転や予兆で尾・首・翼が足より下へ来たときに体ごと持ち上がり、4本の足が全部浮く (記録では床から最大17)
+        // 倒れた後と、登場で羽ばたいて降りてくる間は足で立っていないため、一番低い頂点に合わせる
         float lowestHeight = vertexLowest;
         m_enemyGroundSink = 0.0f;
         const bool standsOnFeet = !enemyDead && m_enemyFootClearance > 0.0f &&
             !(m_enemyIntroActive && m_enemyIntroTime < m_enemyProfile->introFallSeconds);
-        // 足を留めている間に、地面に着いた足が1本も無い(全部持ち上げている)ときは、体の高さを前の更新のまま保つ。
+        // 足を留めている間に、地面に着いた足が1本も無い(全部持ち上げている)ときは、体の高さを前の更新のまま保つ
         bool holdGroundOffset = false;
-        // 尾回転の専用モーションは、地面に着いた足を待機の立ち姿勢の足の高さ(床)に置いて作ってある。
-        // 一番低い足に合わせ直すと、持ち上げている足が一番低いときに体ごと上下するので、立ち姿勢の高さで描く。
-        // 以前は「モーションに入る前の高さ」を保っていたが、入る前の歩き・向き直りで体が少し上がっていると、
-        // その分だけ溜め・回転・隙の間ずっと4本の足が床から浮いていた(記録で 1.3〜2)。
+        // 尾回転の専用モーションは、地面に着いた足を待機の立ち姿勢の足の高さ(床)に置いて作ってある
+        // 一番低い足に合わせ直すと、持ち上げている足が一番低いときに体ごと上下するので、立ち姿勢の高さで描く
+        // モーションに入る前の高さを保つと、入る前の歩きや向き直りで体が少し上がっていた分だけ、溜め・回転・隙の間ずっと4本の足が床から浮く (記録で 1.3〜2)
         // 直前の歩きなどからつないでいる間は、つなぎ途中の姿勢の足が立ち姿勢の高さに無いので、ふだんどおり一番低い足を床に合わせる
-        // (つなぎ終わりはモーションの最初のコマ = 待機の立ち姿勢なので、どちらで合わせても同じ高さになる)。
+        // (つなぎ終わりはモーションの最初のコマ = 待機の立ち姿勢なので、どちらで合わせても同じ高さになる)
         const bool standOnClipGround = tailSpinClip != nullptr && m_enemyStandingGroundOffsetValid &&
             !m_enemyAttackBlendActive;
         if (standsOnFeet)
         {
             float footLowest = (std::numeric_limits<float>::max)();
             // 尾回転で足を留めている間は、体を支えるのは地面に留めた足だけ。持ち上げて運んでいる足・浮かせた前足を
-            // 床に合わせると、その足が一番低いときに体ごと下がり、持ち上げたはずの足が床をこすって流れた。
-            // 向き直りでは使わず、IKをかける前のクリップのままの足の高さ(4本のうち一番低い足)で決める。
-            // 向き直りの入りは歩きから立ち姿勢へつないでいる途中で、4本の足の高さがそろっていない。
+            // 床に合わせると、その足が一番低いときに体ごと下がり、持ち上げたはずの足が床をこすって流れる
+            // 向き直りでは使わず、IKをかける前のクリップのままの足の高さ(4本のうち一番低い足)で決める
+            // 向き直りの入りは歩きから立ち姿勢へつないでいる途中で、4本の足の高さがそろっていない
             // 留めた足だけで決めると、宙にある足に合わせて体が約3.5沈み、IKをかけた後の足で決めると、
-            // 一番低い足が踏み出した瞬間に次に低い足(約2上)へ合わせ直して体が1フレームで約2下がった(記録)。
-            // クリップのままの足で決めれば、足を固定しない時と同じように体の高さがなめらかに変わる。
+            // 一番低い足が踏み出した瞬間に次に低い足 (約2上) へ合わせ直して、体が1フレームで約2下がる (記録)
+            // クリップのままの足で決めれば、足を固定しない時と同じように体の高さがなめらかに変わる
             const bool turnClipGround = m_enemyFootPlantTurnRelease && m_enemyFootPlantWeight > 0.0f;
             bool anyPlanted = false;
             if (m_enemyFootPlantWeight > 0.0f && !m_enemyFootPlantTurnRelease)
@@ -4208,19 +4251,19 @@ void GameScene::UpdateEnemyAnimation(float deltaSeconds)
                 else if (!m_enemyProfile->HasBone(footBone) ||
                     !m_enemyAnimationMesh->GetBoneModelPosition(m_enemyProfile->Bone(footBone), foot))
                     continue;
-                // GetAnimatedLowestLocalHeight と同じ向きの高さ(-y*sin(p) - z*cos(p))。
+                // GetAnimatedLowestLocalHeight と同じ向きの高さ(-y*sin(p) - z*cos(p))
                 footLowest = std::min(footLowest,
                     -foot.y * std::sin(enemyPose.pitch) - foot.z * std::cos(enemyPose.pitch));
             }
             if (footLowest < (std::numeric_limits<float>::max)())
             {
-                // 骨は足の裏より m_enemyFootClearance だけ上にある(立ち姿勢で測った値)。
+                // 骨は足の裏より m_enemyFootClearance だけ上にある(立ち姿勢で測った値)
                 lowestHeight = footLowest - m_enemyFootClearance - groundingSafetyMargin;
-                // 足で立たせると、足より下へ来た部位(爪の先・尾など)は床へ入る。
+                // 足で立たせると、足より下へ来た部位(爪の先・尾など)は床へ入る
                 // 爪の先が少し入る程度は見えないが、深く入ると突き抜けて見えるので、
-                // ENEMY_MAX_GROUND_SINK を超える分だけは体を持ち上げる(浮く量はそれより小さく抑えられる)。
+                // ENEMY_MAX_GROUND_SINK を超える分だけは体を持ち上げる(浮く量はそれより小さく抑えられる)
                 lowestHeight = std::min(lowestHeight, vertexLowest + ENEMY_MAX_GROUND_SINK / m_enemyModelScale);
-                // 床より下へ入った頂点の深さ(ワールドの長さ。撮影の記録で確かめる)。
+                // 床より下へ入った頂点の深さ(ワールドの長さ。撮影の記録で確かめる)
                 m_enemyGroundSink = std::max(0.0f, (lowestHeight - vertexLowest) * m_enemyModelScale);
                 if (!m_captureDir.empty())
                     m_enemyGroundSinkBone = m_enemyAnimationMesh->GetLastLowestBoneName();
@@ -4231,12 +4274,12 @@ void GameScene::UpdateEnemyAnimation(float deltaSeconds)
             : holdGroundOffset
             ? m_enemyHeldGroundOffsetY
             : enemyGroundY - lowestHeight * m_enemyModelScale;
-        // 走り(Wyvern の Run)は、1歩ごとに4本の足が全部宙に浮く瞬間(跳ぶ間)がある。
+        // 走り(Wyvern の Run)は、1歩ごとに4本の足が全部宙に浮く瞬間(跳ぶ間)がある
         // 一番低い足を床に合わせると、跳んでいる間も体を床まで引き下ろすので、着く足が替わるたびに
-        // 体が1フレームで5〜7上下し、突進・近づく走りががくがくして見えた(記録で後ろ足が1フレームに20跳ねた)。
+        // 体が1フレームで5〜7上下し、突進・近づく走りががくがくして見えた(記録で後ろ足が1フレームに20跳ねた)
         // 走りのクリップの足は、床に着いている間は待機と同じ高さにあるので、走っている間は
-        // 立ち姿勢の高さ(クリップの高さ)より下へは引き下ろさない(足が床へ入る向きにだけ持ち上げる)。
-        // 歩き↔走りのつなぎで切り替えの段が出ないよう、効き目は0.2秒かけて出し入れする。
+        // 立ち姿勢の高さ(クリップの高さ)より下へは引き下ろさない(足が床へ入る向きにだけ持ち上げる)
+        // 歩き↔走りのつなぎで切り替えの段が出ないよう、効き目は0.2秒かけて出し入れする
         {
             const bool runClipNow = standsOnFeet && m_enemyStandingGroundOffsetValid &&
                 m_enemyRunAnimation != nullptr && animation == m_enemyRunAnimation;
@@ -4249,7 +4292,7 @@ void GameScene::UpdateEnemyAnimation(float deltaSeconds)
         }
         m_enemyHeldGroundOffsetY = groundOffsetY;
         m_enemyHeldGroundOffsetValid = true;
-        // 尾回転で跳んでいる間は、その分だけ体を持ち上げる(保つ高さには含めない)。
+        // 尾回転で跳んでいる間は、その分だけ体を持ち上げる(保つ高さには含めない)
         const float visualGroundOffsetY = groundOffsetY + m_enemyHopOffsetY;
         for (const auto& enemyObject : m_enemies)
         {
@@ -4257,7 +4300,7 @@ void GameScene::UpdateEnemyAnimation(float deltaSeconds)
                 enemyObject->setVisualGroundOffsetY(visualGroundOffsetY);
         }
     }
-    // 画面に描く体の向き(後ろ脚の付け根の左右を結ぶ線)を控える。尾回転を途中で抜けたときに物理の向きを合わせるのに使う。
+    // 画面に描く体の向き(後ろ脚の付け根の左右を結ぶ線)を控える。尾回転を途中で抜けたときに物理の向きを合わせるのに使う
     {
         Vector3 hipL{}, hipR{};
         m_enemyLastHipHeadingValid = GetEnemyBoneWorld(EnemyBone::BackUpperL, hipL) &&
@@ -4266,7 +4309,7 @@ void GameScene::UpdateEnemyAnimation(float deltaSeconds)
         if (m_enemyLastHipHeadingValid)
         {
             m_enemyLastHipHeading = std::atan2(hipR.x - hipL.x, hipR.z - hipL.z);
-            // 溜めの間は描く向き = 物理の向きで、クリップもほぼ立ち姿勢なので、ここで差を測っておく。
+            // 溜めの間は描く向き = 物理の向きで、クリップもほぼ立ち姿勢なので、ここで差を測っておく
             if (tailSpinAttack && state == enemy::MotionState::Windup)
             {
                 float offset = m_enemyLastHipHeading - m_enemies.front()->getSRT().rot.y;
@@ -4283,7 +4326,7 @@ void GameScene::UpdateEnemyAnimation(float deltaSeconds)
     UpdateEnemyDrool(deltaSeconds);
     if (blendedIntroThisUpdate)
     {
-        // ブレンド中はWalkの先頭姿勢を維持し、完了後に通常のキー送りへ戻す。
+        // ブレンド中はWalkの先頭姿勢を維持し、完了後に通常のキー送りへ戻す
         m_enemyAnimationFrame = 0;
         m_enemyAnimationTick = 0.0f;
     }
@@ -4294,21 +4337,19 @@ void GameScene::UpdateEnemyAnimation(float deltaSeconds)
     }
     else
     {
-        // 攻撃中は再生位置をクリップの時間から直接決めているので、ここでは進めない。
-        // 立ち姿勢も最初の姿勢で止めておく。
-        // 倒れるクリップも再生位置を時間から決めているので同じ。
+        // 攻撃中は再生位置をクリップの時間から直接決めているので、ここでは進めない
+        // 立ち姿勢も最初の姿勢で止めておく
+        // 倒れるクリップも再生位置を時間から決めているので同じ
         if (clipDrivenAttack || (holdStandingPose && !loopIdle) || enemyDead)
             return;
-        // 尾回転の一拍(半回転と半回転の間)では脚も止める。
-        // 体が回っていないのに歩きのキーだけ進むと、その場で足踏みして見える。
+        // 尾回転の一拍(半回転と半回転の間)では脚も止める
+        // 体が回っていないのに歩きのキーだけ進むと、その場で足踏みして見える
         if (!m_enemies.empty() && m_enemies.front()->isTailSpinPausing())
             return;
         if (timeDrivenClip)
             return;
-        // 経過時間でキーを進める。
-        // 以前は「更新1回ごとに1カウント、framesPerKey回で1キー」だったため、
-        // fpsが違う機種(30fpsのSwitchなど)では敵のアニメーションの速さが変わっていた。
-        // framesPerKeyは60Hzで調整してきた値なので、「60Hzでの更新回数」として秒へ直して使う。
+        // 更新の回数ではなく経過時間でキーを進め、フレームレートが違う環境でもアニメーションの速さを変えない
+        // framesPerKey は 60Hz で調整した値のため、60Hz での更新回数として秒へ直して使う
         float keysPerUpdate = deltaSeconds * 60.0f / static_cast<float>(framesPerKey);
         const bool locomotionClip = animation != nullptr &&
             (animation == m_enemyWalkAnimation || animation == m_enemyRunAnimation ||
@@ -4320,9 +4361,9 @@ void GameScene::UpdateEnemyAnimation(float deltaSeconds)
         if (locomotionClip && clipGroundSpeed > 0.0f && animation->mDuration > 0.0)
         {
             // 地面に着いた足が流れる速さ(クリップを測った値 × 拡大率)が、実際に動いている速さと
-            // 同じになるように再生の速さを決める(足が地面を滑らないように)。
+            // 同じになるように再生の速さを決める(足が地面を滑らないように)
             // その場で向き直る・尾を回すときは体がほとんど進まないので、決め打ちの速さで脚を動かす
-            // (Cethiel の値 framesPerKey=10 を1倍として、同じ割合で速くする)。
+            // (Cethiel の値 framesPerKey=10 を1倍として、同じ割合で速くする)
             const float worldGroundSpeed = clipGroundSpeed * m_enemyModelScale;
             float playbackRate = 10.0f / static_cast<float>(framesPerKey);
             if (state != enemy::MotionState::Turn && !m_enemies.front()->isTailSpinning() &&
@@ -4330,10 +4371,10 @@ void GameScene::UpdateEnemyAnimation(float deltaSeconds)
             {
                 playbackRate = m_enemyLocomotionSpeed / worldGroundSpeed;
             }
-            // 下限は低めにする。歩きながら止まる間、脚も体と一緒にゆっくりになっていく(下限0.6だと足が前へ滑った)。
+            // 下限は低めにする。歩きながら止まる間、脚も体と一緒にゆっくりになっていく(下限0.6だと足が前へ滑った)
             playbackRate = std::clamp(playbackRate, 0.25f, 3.0f);
             const double ticksPerSecond = animation->mTicksPerSecond > 0.0 ? animation->mTicksPerSecond : 30.0;
-            // FBX のクリップは1ティック1キー(30fps)。
+            // FBX のクリップは1ティック1キー(30fps)
             const float keysPerSecond = static_cast<float>(ticksPerSecond);
             keysPerUpdate = deltaSeconds * keysPerSecond * playbackRate;
         }
@@ -4341,10 +4382,10 @@ void GameScene::UpdateEnemyAnimation(float deltaSeconds)
             (animation == m_enemyTurnLeftAnimation || animation == m_enemyTurnRightAnimation);
         if (turnClip)
         {
-            // 踏み替えは、体が実際に回っている速さに合わせて足を運ぶ。
-            // 尾回転は1回の半回転が0.42秒と速いので上限まで速く踏む(それでも足は追いつかず、軸足で回って見える)。
+            // 踏み替えは、体が実際に回っている速さに合わせて足を運ぶ
+            // 尾回転は1回の半回転が0.42秒と速いので上限まで速く踏む(それでも足は追いつかず、軸足で回って見える)
             const float degreesPerSecond = std::abs(m_enemyYawRate) * (180.0f / PI);
-            // 3倍では脚がばたついて見えた(足を掻き回しているだけで、踏んで回っているように見えない)。
+            // 3倍では脚がばたついて見えた(足を掻き回しているだけで、踏んで回っているように見えない)
             const float playbackRate = m_enemies.front()->isTailSpinning()
                 ? 2.0f
                 : std::clamp(degreesPerSecond / std::max(1.0f, m_enemyProfile->turnClipDegreesPerSecond), 0.7f, 2.2f);
@@ -4353,12 +4394,12 @@ void GameScene::UpdateEnemyAnimation(float deltaSeconds)
         }
         else if (loopIdle)
         {
-            // 待機は等速で流す(息づかい・首と尾の揺れ)。
+            // 待機は等速で流す(息づかい・首と尾の揺れ)
             const double ticksPerSecond = animation->mTicksPerSecond > 0.0 ? animation->mTicksPerSecond : 30.0;
             keysPerUpdate = deltaSeconds * static_cast<float>(ticksPerSecond);
         }
-        // 後ろへ下がっている間は、歩き・走りのクリップを逆に流す。
-        // 前へ歩く脚のまま後ろへ動くと、足が地面を前へ滑る(ムーンウォークのように見える)。
+        // 後ろへ下がっている間は、歩き・走りのクリップを逆に流す
+        // 前へ歩く脚のまま後ろへ動くと、足が地面を前へ滑る(ムーンウォークのように見える)
         const bool playBackward = locomotionClip &&
             m_enemyForwardSpeed < -0.25f * m_enemyLocomotionSpeed && m_enemyForwardSpeed < -1.0f;
         if (playBackward)
@@ -4369,7 +4410,7 @@ void GameScene::UpdateEnemyAnimation(float deltaSeconds)
                 m_enemyAnimationTick += 1.0f;
                 --m_enemyAnimationFrame;
             }
-            // コマ番号は0より下を読めないので、1周分足して周回させる。
+            // コマ番号は0より下を読めないので、1周分足して周回させる
             const int keyCount = static_cast<int>(EnemyClipKeyCount(animation));
             if (m_enemyAnimationFrame < 0 && keyCount > 0)
                 m_enemyAnimationFrame += keyCount * (1 + (-m_enemyAnimationFrame) / keyCount);
@@ -4386,6 +4427,9 @@ void GameScene::UpdateEnemyAnimation(float deltaSeconds)
     }
 }
 
+//----------------------------------------------------------------------------
+//! クリップのキーの数 (回転のキーが一番多いチャンネルの数) を返す
+//----------------------------------------------------------------------------
 unsigned int GameScene::EnemyClipKeyCount(const aiAnimation* clip)
 {
     if (clip == nullptr)
@@ -4401,13 +4445,16 @@ unsigned int GameScene::EnemyClipKeyCount(const aiAnimation* clip)
     return keyCount;
 }
 
+//----------------------------------------------------------------------------
+//! 待機の最初のコマで、足の骨から足の裏までの厚みと、立ち姿勢を床に置く持ち上げ量を測る
+//----------------------------------------------------------------------------
 void GameScene::MeasureEnemyFootClearance()
 {
     m_enemyFootClearance = 0.0f;
     if (!m_enemyAnimationMesh || m_enemyIdleAnimation == nullptr)
         return;
     // 待機の最初のコマは4本の足がすべて地面に着いた立ち姿勢。このときの
-    // 「足の骨の一番低いもの」と「一番低い頂点(足の裏)」の差が、骨から足の裏までの厚み。
+    // 「足の骨の一番低いもの」と「一番低い頂点(足の裏)」の差が、骨から足の裏までの厚み
     m_enemyAnimationMesh->SetCurentAnimation(m_enemyIdleAnimation);
     int frame = 0;
     m_enemyAnimationMesh->Update(m_enemyBoneComb, frame, 0.0f, true);
@@ -4421,7 +4468,7 @@ void GameScene::MeasureEnemyFootClearance()
             footLowest = std::min(footLowest, -foot.z); // 傾きなしの高さ
         }
     }
-    // 立ち姿勢の一番低い頂点(足の裏)を床に置く持ち上げ量。接地の計算(UpdateEnemyAnimation)と同じ式。
+    // 立ち姿勢の一番低い頂点(足の裏)を床に置く持ち上げ量。接地の計算(UpdateEnemyAnimation)と同じ式
     {
         constexpr float enemyGroundY = -0.3f;
         constexpr float groundingSafetyMargin = 0.01f;
@@ -4432,12 +4479,15 @@ void GameScene::MeasureEnemyFootClearance()
     if (footLowest == (std::numeric_limits<float>::max)())
         return;
     const float clearance = footLowest - m_enemyAnimationMesh->GetAnimatedLowestLocalHeight(0.0f);
-    // 骨が足の裏より下にある・測れないモデルは、足で立たせない(従来の接地に任せる)。
+    // 骨が足の裏より下にあるモデルと測れないモデルは、足で立たせず一番低い頂点で接地させる
     if (clearance > 0.0f)
         m_enemyFootClearance = clearance;
     LogStartup(("game: enemy foot clearance " + std::to_string(clearance)).c_str());
 }
 
+//----------------------------------------------------------------------------
+//! 首と尾の二次的な動きと息づかいを求めて構えに足す
+//----------------------------------------------------------------------------
 void GameScene::AddEnemySecondaryMotion(Combat::EnemyTellPose& tell, float deltaSeconds)
 {
     if (m_enemies.empty() || !m_enemies.front() || !m_player)
@@ -4446,19 +4496,19 @@ void GameScene::AddEnemySecondaryMotion(Combat::EnemyTellPose& tell, float delta
     const enemy::MotionState state = e.getMotionState();
     const float dt = std::clamp(deltaSeconds, 0.0f, 0.05f);
 
-    // 効かせる場面: 歩いている・向き直っている・様子を見ている間と、隙の後半(攻撃の形が戻ってから)。
-    // 攻撃の予兆・判定・咆哮・怯み・倒れた後は、構えやクリップの形を崩さないよう効かせない。
+    // 効かせる場面: 歩いている・向き直っている・様子を見ている間と、隙の後半(攻撃の形が戻ってから)
+    // 攻撃の予兆・判定・咆哮・怯み・倒れた後は、構えやクリップの形を崩さないよう効かせない
     const bool allowed = !m_enemyIntroActive && m_battleFinish == BattleFinish::None &&
         (state == enemy::MotionState::Approach || state == enemy::MotionState::Circle ||
          state == enemy::MotionState::Retreat || state == enemy::MotionState::Turn ||
          (state == enemy::MotionState::Recovery && e.getStateTime() >= 0.35f && !e.isChargeStunned()));
     const float weightTarget = allowed ? 1.0f : 0.0f;
-    // 入りも抜けも0.25秒ほどかけて、構えとの間でつなぐ。
+    // 入りも抜けも0.25秒ほどかけて、構えとの間でつなぐ
     m_enemySecondaryWeight += std::clamp(weightTarget - m_enemySecondaryWeight, -dt * 4.0f, dt * 4.0f);
 
-    // --- 首: ハンターを目で追う ---
-    // ハンターがいる向きと体の正面の差(左が正。enemy::angleToTarget と同じ向きの取り方)。
-    // 首だけで追える範囲(約50度)を超えた分は、体の向き直りに任せる。
+    //---- 首はハンターを目で追う ----
+    // ハンターがいる向きと体の正面の差(左が正。enemy::angleToTarget と同じ向きの取り方)
+    // 首だけで追える範囲(約50度)を超えた分は、体の向き直りに任せる
     const Vector3 enemyPos = e.getSRT().pos;
     const Vector3 playerPos = m_player->getSRT().pos;
     float lookError = std::atan2(-(playerPos.x - enemyPos.x), -(playerPos.z - enemyPos.z)) - e.getSRT().rot.y;
@@ -4466,14 +4516,14 @@ void GameScene::AddEnemySecondaryMotion(Combat::EnemyTellPose& tell, float delta
     while (lookError < -PI) lookError += PI * 2.0f;
     constexpr float LOOK_GAIN = 0.75f;
     constexpr float LOOK_LIMIT = 0.85f;
-    // 首と尾の左右は、どちらも正でモデルの +X(左)へ振れる(尾回転の構えと同じ向き)。
+    // 首と尾の左右は、どちらも正でモデルの +X(左)へ振れる(尾回転の構えと同じ向き)
     const float lookTarget = std::clamp(-lookError * LOOK_GAIN, -LOOK_LIMIT, LOOK_LIMIT);
-    // 目で追う速さ。速すぎると首がカクつき、遅すぎると見ていないように見える。
+    // 目で追う速さ。速すぎると首がカクつき、遅すぎると見ていないように見える
     m_enemyLookYaw += (lookTarget - m_enemyLookYaw) * std::clamp(dt * 4.5f, 0.0f, 1.0f);
 
-    // --- 尾: 体の回転に遅れてついてくる ---
-    // 体が左へ回ると、尾は慣性で取り残されて回る内側へしなる。回るのを止めると、勢いで振り戻ってから落ち着く。
-    // 根元(tailYaw)は少し減衰の強いばね、先(tailWhip)は根元を追いかけるもう1段のばね。
+    //---- 尾は体の回転に遅れてついてくる ----
+    // 体が左へ回ると、尾は慣性で取り残されて回る内側へしなる。回るのを止めると、勢いで振り戻ってから落ち着く
+    // 根元(tailYaw)は少し減衰の強いばね、先(tailWhip)は根元を追いかけるもう1段のばね
     constexpr float TAIL_GAIN = 0.32f;
     constexpr float TAIL_LIMIT = 0.75f;
     const float tailTarget = std::clamp(-m_enemyYawRate * TAIL_GAIN, -TAIL_LIMIT, TAIL_LIMIT);
@@ -4487,7 +4537,7 @@ void GameScene::AddEnemySecondaryMotion(Combat::EnemyTellPose& tell, float delta
     spring(m_enemyTailTip, m_enemyTailTipVelocity, m_enemyTailLag, 5.0f, 0.35f);
 
     // その場で向き直る間は尾を持ち上げる。踏み替えのクリップは尾を地面すれすれへ下ろしていて、
-    // 回る勢いで尾がしなると床を突き抜け、それに合わせて体ごと浮いていた(撮影の記録で最大約20)。
+    // 回る勢いで尾がしなると床を突き抜け、それに合わせて体ごと浮く (撮影の記録で最大約20)
     const float turnTailTarget = state == enemy::MotionState::Turn ? 0.55f : 0.0f;
     m_enemyTurnTailLift += (turnTailTarget - m_enemyTurnTailLift) * std::clamp(dt * 5.0f, 0.0f, 1.0f);
     tell.tailLift += m_enemyTurnTailLift;
@@ -4495,12 +4545,12 @@ void GameScene::AddEnemySecondaryMotion(Combat::EnemyTellPose& tell, float delta
     const float w = m_enemySecondaryWeight;
     tell.neckYaw += m_enemyLookYaw * w;
     tell.tailYaw += m_enemyTailLag * w;
-    // 先は根元より遅れて大きくしなる。
+    // 先は根元より遅れて大きくしなる
     tell.tailWhip += (m_enemyTailTip - m_enemyTailLag) * 1.6f * w + m_enemyTailLag * 0.4f * w;
 
-    // 尾が壁に触れている間は、壁から離れる向きへ曲げる(PushEnemyBodyOutOfWalls が量を決める)。
-    // 攻撃の構えの間も効かせる(尾を振る技でも、壁に当たった尾が体ごと押して床を滑らせないように)。
-    // 離れたら少しずつまっすぐへ戻す。すぐ戻すと、また壁に触れて曲がるのを繰り返して尾が震える。
+    // 尾が壁に触れている間は、壁から離れる向きへ曲げる(PushEnemyBodyOutOfWalls が量を決める)
+    // 攻撃の構えの間も効かせる(尾を振る技でも、壁に当たった尾が体ごと押して床を滑らせないように)
+    // 離れたら少しずつまっすぐへ戻す。すぐ戻すと、また壁に触れて曲がるのを繰り返して尾が震える
     if (!m_enemyTailTouchingWall)
     {
         const float relax = dt * 0.8f;
@@ -4508,14 +4558,14 @@ void GameScene::AddEnemySecondaryMotion(Combat::EnemyTellPose& tell, float delta
     }
     tell.tailYaw += m_enemyTailWallBend;
 
-    // --- 息づかい ---
-    // Wyvern の待機クリップは首と尾が少し揺れるだけで、腰の高さは1コマも変わらない(Blenderで確認)。
-    // 止まっている間に息をしていないと置物に見えるので、胸の上下・首の上げ下げ・口の開け閉めを足す。
-    // 疲れているほど(体力が減る・攻撃した直後・走った直後)、息は速く大きく、口を開けて喘ぐ。
-    // 攻撃の予兆・判定・咆哮の間は止める(構えの形を崩さないため)。
-    // 予兆の間も息は止めない(止めると、溜めの1秒あまり体が固まって見えた)。ただし構えの形を崩さないよう
-    // 4割に弱め、口の開け閉めは足さない(火球の「口を開ける」合図と紛れるため)。
-    // 尾回転の一拍(半回転と半回転の間)も、立ち止まってハンターを見ているので息をする。
+    //---- 止まっていても生きて見えるように息づかいを足す ----
+    // Wyvern の待機クリップは首と尾が少し揺れるだけで、腰の高さは1コマも変わらない
+    // 止まっている間に息をしていないと置物に見えるので、胸の上下・首の上げ下げ・口の開け閉めを足す
+    // 疲れているほど(体力が減る・攻撃した直後・走った直後)、息は速く大きく、口を開けて喘ぐ
+    // 攻撃の予兆・判定・咆哮の間は止める(構えの形を崩さないため)
+    // 予兆の間も息は止めない (止めると、溜めの1秒あまり体が固まって見える)。ただし構えの形を崩さないよう
+    // 4割に弱め、口の開け閉めは足さない(火球の「口を開ける」合図と紛れるため)
+    // 尾回転の一拍(半回転と半回転の間)も、立ち止まってハンターを見ているので息をする
     const bool spinPause = e.isTailSpinPausing();
     const bool breathAllowed = !m_enemyIntroActive &&
         (state != enemy::MotionState::Active || spinPause) && state != enemy::MotionState::Threat &&
@@ -4524,12 +4574,12 @@ void GameScene::AddEnemySecondaryMotion(Combat::EnemyTellPose& tell, float delta
         (state == enemy::MotionState::Windup ? 0.4f : spinPause ? 0.6f : 1.0f);
     m_enemyBreathWeight += std::clamp(breathTarget - m_enemyBreathWeight, -dt * 3.0f, dt * 3.0f);
     const float jawWeight = state == enemy::MotionState::Windup ? 0.0f : 1.0f;
-    // 息の上がり具合。攻撃を振る・突進する・走ると上がり、休むと3〜4秒で戻る。
+    // 息の上がり具合。攻撃を振る・突進する・走ると上がり、休むと3〜4秒で戻る
     const bool exerting = state == enemy::MotionState::Active ||
         m_enemyLocomotionSpeed > m_enemyProfile->runGroundSpeed * m_enemyModelScale * 0.6f;
     m_enemyExertion = std::clamp(m_enemyExertion + (exerting ? dt * 0.9f : -dt * 0.28f), 0.0f, 1.0f);
     const Combat::EnemyCondition condition = e.getCondition();
-    // 胸の上下は、元気なときでも遠目に分かる大きさにする(0.045では止まって見えるとユーザーから指摘)。
+    // 胸の上下は、元気なときでも遠目に分かる大きさにする。0.045 では止まって見える
     float breathRate = 0.30f;   // 1秒あたりの呼吸の回数
     float heaveAmplitude = 0.085f;
     float neckAmplitude = 0.08f;
@@ -4548,7 +4598,7 @@ void GameScene::AddEnemySecondaryMotion(Combat::EnemyTellPose& tell, float delta
     }
     if (e.isEnraged())
     {
-        // 怒っている間は荒く速い鼻息(口は少し開けて牙を見せる)。
+        // 怒っている間は荒く速い鼻息(口は少し開けて牙を見せる)
         breathRate *= 1.3f;
         jawBase += 0.05f;
     }
@@ -4556,15 +4606,15 @@ void GameScene::AddEnemySecondaryMotion(Combat::EnemyTellPose& tell, float delta
     heaveAmplitude *= 1.0f + 0.5f * m_enemyExertion;
     jawPant += 0.16f * m_enemyExertion;
     m_enemyBreathPhase = std::fmod(m_enemyBreathPhase + breathRate * dt, 1.0f);
-    // 吸う(4割の時間で胸が上がる)・吐く(6割で下がる)。吸い終わりと吐き終わりは止まって見えるよう滑らかに。
+    // 吸う(4割の時間で胸が上がる)・吐く(6割で下がる)。吸い終わりと吐き終わりは止まって見えるよう滑らかに
     const auto smooth = [](float t) { t = std::clamp(t, 0.0f, 1.0f); return t * t * (3.0f - 2.0f * t); };
     const float inhale = m_enemyBreathPhase < 0.4f
         ? smooth(m_enemyBreathPhase / 0.4f)
         : 1.0f - smooth((m_enemyBreathPhase - 0.4f) / 0.6f);
     m_enemyInhale = inhale;
 
-    // --- 止まる・動き出すときの重さ ---
-    // 減速すると胸が前へのめり、加速すると後ろへ残る。止まった後に少し揺れ戻して落ち着く。
+    //---- 止まる・動き出すときの重さを胸の傾きで見せる ----
+    // 減速すると胸が前へのめり、加速すると後ろへ残る。止まった後に少し揺れ戻して落ち着く
     if (dt > 0.0001f)
     {
         const float forwardAccel = (m_enemyForwardSpeed - m_enemyPreviousForwardSpeed) / dt;
@@ -4574,21 +4624,24 @@ void GameScene::AddEnemySecondaryMotion(Combat::EnemyTellPose& tell, float delta
     m_enemyPreviousForwardSpeed = m_enemyForwardSpeed;
 
     const float bw = m_enemyBreathWeight;
-    // 前足は体の真下でほぼ伸びて立っているので、胸を持ち上げる側は大きくできない(脚のIKが届かず前足が浮く)。
-    // 上下の幅を広げた分は、吐いて胸が沈む側(前足の肘が曲がる側)へ多く振る。
+    // 前足は体の真下でほぼ伸びて立っているので、胸を持ち上げる側は大きくできない(脚のIKが届かず前足が浮く)
+    // 上下の幅を広げた分は、吐いて胸が沈む側(前足の肘が曲がる側)へ多く振る
     tell.chestHeave += (heaveAmplitude * (inhale - 0.55f) + m_enemyBrakeLean) * bw;
     tell.neckPitch += (neckAmplitude * (inhale - 0.5f) + headHang) * bw;
-    // 吐くときに口が開く。疲れているほど大きく開けて喘ぐ。
+    // 吐くときに口が開く。疲れているほど大きく開けて喘ぐ
     tell.jawOpen += (jawBase + jawPant * (1.0f - inhale)) * bw * jawWeight;
 }
 
+//----------------------------------------------------------------------------
+//! 疲れて喘いでいる間、下あごの縁からよだれを垂らす
+//----------------------------------------------------------------------------
 void GameScene::UpdateEnemyDrool(float deltaSeconds)
 {
     if (m_enemies.empty() || !m_enemies.front() || !m_enemyMouthValid || deltaSeconds <= 0.0f)
         return;
     const enemy& e = *m_enemies.front();
-    // 垂れているよだれは下あごの縁に付いて動くので、縁の位置は毎回渡す(新しく垂らさないときも)。
-    // 下あごの縁が求められないモデルは、従来どおり口先の少し下を使う。
+    // 垂れているよだれは下あごの縁に付いて動くため、新しく垂らさないときも縁の位置は毎回渡す
+    // 下あごの縁が求められないモデルは、口先の少し下を使う
     const float scale = Combat::EnemyReachScale();
     const float yaw = e.getSRT().rot.y;
     const Vector3 forward(-std::sinf(yaw), 0.0f, -std::cosf(yaw));
@@ -4596,7 +4649,7 @@ void GameScene::UpdateEnemyDrool(float deltaSeconds)
     m_enemyMotionFx.SetDroolLip(
         m_enemyLipValid ? m_enemyLipPosition : m_enemyMouthPosition + Vector3(0.0f, -1.5f * scale, 0.0f),
         side);
-    // 疲れて口を開けて喘いでいる間だけ、よだれが垂れる。攻撃の構えや咆哮の最中は出さない。
+    // 疲れて口を開けて喘いでいる間だけ、よだれが垂れる。攻撃の構えや咆哮の最中は出さない
     const Combat::EnemyCondition condition = e.getCondition();
     const bool tired = condition != Combat::EnemyCondition::Healthy || m_enemyExertion > 0.55f;
     if (!tired || m_enemyBreathWeight < 0.5f)
@@ -4607,16 +4660,19 @@ void GameScene::UpdateEnemyDrool(float deltaSeconds)
     m_enemyDroolTimer -= deltaSeconds;
     if (m_enemyDroolTimer > 0.0f)
         return;
-    // 次に垂れるまで。瀕死ほど頻繁に垂れる。揺らぎを入れて規則的に見えないようにする。
+    // 次に垂れるまで。瀕死ほど頻繁に垂れる。揺らぎを入れて規則的に見えないようにする
     const float interval = condition == Combat::EnemyCondition::Dying ? 0.45f :
         condition == Combat::EnemyCondition::Tired ? 0.8f : 1.4f;
     m_droolJitter = std::fmod(m_droolJitter * 1.618f + 0.381f, 1.0f);
     m_enemyDroolTimer = interval * (0.6f + 0.8f * m_droolJitter);
-    // 下あごの縁から垂れ、切れたら口の動きに引かれて少し前へ落ちる。
+    // 下あごの縁から垂れ、切れたら口の動きに引かれて少し前へ落ちる
     m_enemyMotionFx.SpawnDrip(forward * (2.0f + 4.0f * m_droolJitter) * scale, (0.9f + 0.5f * m_droolJitter) * scale,
         ARENA_FLOOR_TOP_Y);
 }
 
+//----------------------------------------------------------------------------
+//! 影・闘技場・キャラクター・エフェクト・画面表示を描く
+//----------------------------------------------------------------------------
 void GameScene::draw(uint64_t deltatime)
 {
     if (m_flightActive)
@@ -4625,18 +4681,18 @@ void GameScene::draw(uint64_t deltatime)
         CaptureFrameIfRequested();
         return;
     }
-    // 影の生成は本描画より先に行う。
-    // ライトから見た深度を作ってから、通常のカメラで描き直す2パス構成。
+    // 影の生成は本描画より先に行う
+    // ライトから見た深度を作ってから、通常のカメラで描き直す2パス構成
     // 影パス用のシェーダーはライトのビュー射影行列を専用の定数バッファ(b7)から
-    // 直接読むため、カメラのビュー・射影行列は触らずに済んでいる。
+    // 直接読むため、カメラのビュー・射影行列は触らずに済んでいる
     { PROFILE_SCOPE("影"); RenderShadowMap(); }
 
     m_camera.Draw();
-    // 空。飛来の場面と同じ夕焼けにする(闘技場の壁の上に見える)。
-    // 以前は画面を消す色の青がそのまま見えていて、夕焼けの直後に空の色が変わってしまった。
+    // 闘技場の壁の上に見える空を、飛来の場面と同じ夕焼けにする
+    // 空を描かないと画面を消す色の青がそのまま見え、飛来の場面の夕焼けの直後に空の色が変わる
     { PROFILE_SCOPE("空"); m_flightBackdrop.DrawSky(m_camera.GetPosition()); }
 
-    // 3軸カラー
+    // 古い物理のデバッグ表示で、ローカル軸の X・Y・Z を描く色
     Color axiscol[3] = {
         Color(1, 0, 0, 1), 
         Color(0, 1, 0, 1),
@@ -4645,7 +4701,6 @@ void GameScene::draw(uint64_t deltatime)
 
     if (m_drawLegacyPhysicsDebug)
     {
-        // 3本のworld軸を描画
         for (int cnt = 0; cnt < m_segments.size(); cnt++)
         {
             Matrix4x4 worldmtx = Matrix4x4::Identity;
@@ -4653,7 +4708,7 @@ void GameScene::draw(uint64_t deltatime)
             m_segments[cnt]->Draw(worldmtx, Color(0,0,0,1));
         }
 
-        // 3本のローカル軸を描画
+        // プレイヤーの向きを確かめるため、拡大率を除いたプレイヤーの変換でローカル軸を描く
         for (int cnt=0;cnt<m_segments.size();cnt++)
         {
             SRT srt = m_player->getSRT();
@@ -4665,31 +4720,29 @@ void GameScene::draw(uint64_t deltatime)
         }
     }
 
-    // 闘技場の外の地面。床より十分下に置いてあり、闘技場の内側では床に隠れる。
+    // 闘技場の外の地面。床より十分下に置いてあり、闘技場の内側では床に隠れる
     { PROFILE_SCOPE("外の地面"); m_outskirts.Draw(); }
 
-    // 闘技場に石の床と外周ブロックを描画する。
-    // 実際の衝突平面は後で描画し、ここでは見た目だけの外殻として
-    // m_wallsと同じ変換を使う。
-    // 床はマス目付き(ArenaFloor)。大きさと高さは初期化時に決めている。
+    // 床と外周の壁は見た目だけで、当たり判定の平面は m_walls と同じ変換で別に持つ
+    // 床の大きさと高さは初期化のときに決める
     { PROFILE_SCOPE("床"); m_arenaFloor.Draw(); }
 
     Renderer::DisableCulling(false);
     if (m_arenaStoneWall.IsReady())
     {
-        // 胸壁の付いた石の城壁(Poly Haven「Modular Fort 01」のモデルを16枚並べたもの)。
+        // 胸壁の付いた石の城壁(Poly Haven「Modular Fort 01」のモデルを16枚並べたもの)
         PROFILE_SCOPE("城壁");
         m_arenaStoneWall.Draw();
     }
     else
     {
-        // 石の写真が読めなかったときは、以前の一色の箱で描く。
+        // 石のテクスチャが読めなかったときは、一色の箱で描く
         m_arenaWallVisual.SetSize(ARENA_WALL_WIDTH, ARENA_WALL_HEIGHT, ARENA_WALL_DEPTH);
         m_arenaWallCapVisual.SetSize(ARENA_WALL_WIDTH + 6.0f, 8.0f, ARENA_WALL_DEPTH + 8.0f);
         for (const auto& arenaWall : m_walls)
         {
             SRT wallSrt = arenaWall->getSRT();
-            // 壁は全周を同じ色で見せるため、照明による面ごとの明暗を付けない。
+            // 壁は全周を同じ色で見せるため、照明による面ごとの明暗を付けない
             m_arenaWallVisual.DrawUnlit(wallSrt, ARENA_WALL_COLOR);
             wallSrt.pos.y = ARENA_WALL_HEIGHT + 4.0f;
             m_arenaWallCapVisual.DrawUnlit(wallSrt, ARENA_WALL_COLOR);
@@ -4697,10 +4750,8 @@ void GameScene::draw(uint64_t deltatime)
     }
     Renderer::DisableCulling(true);
 
-    // モチEΝを描画
     {
         PROFILE_SCOPE("プレイヤーの描画");
-    // プレイヤモチEΝの姿勢惁Eｱを取征E
         SRT srt = m_player->getRenderSRT();
         Matrix4x4 worldmtx{};
         worldmtx = srt.GetMatrix();
@@ -4712,7 +4763,6 @@ void GameScene::draw(uint64_t deltatime)
         m_playerAnimationMesh->Draw();
     }
 
-    // 敵を描画
     for (auto& e : m_enemies) {
         PROFILE_SCOPE("敵の描画");
         SRT srt = e->getRenderSRT();
@@ -4723,43 +4773,42 @@ void GameScene::draw(uint64_t deltatime)
         ShaderManager::Get<CShader>("Shader3DSkin")->SetGPU();
         m_enemyBoneComb.SetGPU();
 
-        // 被弾フラッシュ。短時間だけ発光させ、命中した瞬間を分かりやすくする。
+        // 被弾フラッシュ。短時間だけ発光させ、命中した瞬間を分かりやすくする
         if (m_enemyHitFlashTime > 0.0f)
         {
             const float intensity = std::clamp(m_enemyHitFlashTime / 0.12f, 0.0f, 1.0f);
-            // 強くしすぎると敵全体が金色に塗り潰され、姿勢も予兆も読めなくなる。
-            // 「一瞬光った」と分かる程度に留める。
+            // 強くしすぎると敵全体が金色に塗り潰され、姿勢も予兆も読めなくなる
+            // 「一瞬光った」と分かる程度に留める
             Renderer::SetCharacterTint(
                 Vector4(1.0f, 0.85f, 0.55f, intensity * 0.16f));
         }
         m_enemyAnimationMesh->Draw();
-        // 他の描画へ影響しないよう必ず戻す。
+        // 他の描画へ影響しないよう必ず戻す
         Renderer::SetCharacterTint(Vector4(0.0f, 0.0f, 0.0f, 0.0f));
     }
 
-    // キャラクターのブラー。ここより後に描く剣の軌跡・火花・UIはぼけない。
+    // キャラクターのブラー。ここより後に描く剣の軌跡・火花・UIはぼけない
     { PROFILE_SCOPE("モーションブラー"); RenderCharacterMotionBlur(); }
 
-    // ここから火球までのエフェクトは、光の分を別の画像へも書き出し、最後にぼかして画面へ足す。
+    // ここから火球までのエフェクトは、光の分を別の画像へも書き出し、最後にぼかして画面へ足す
     { PROFILE_SCOPE("光のにじみ(準備)"); EffectGlow::Get().BeginEffects(); }
-    // 剣の軌跡は半透明なので、キャラクターを描いた後に重ねる。
-    // 色は金色寄りにする。以前の白に近い色(1.0, 0.94, 0.72)は、床を明るい灰色のマス目にしてから
-    // 床に溶けてほとんど見えなくなった(2026-10-26に画面で確認)。
+    // 剣の軌跡は半透明なので、キャラクターを描いた後に重ねる
+    // 色は金色寄りにする。白に近い色は、明るい灰色のマス目の床に溶けてほとんど見えない
     { PROFILE_SCOPE("剣の軌跡"); m_playerWeaponTrail.Draw(Color(1.0f, 0.78f, 0.30f, 1.0f)); }
-    // 命中の火花と閃光。カメラへ正対させるためビュー行列を渡す。
-    // 色は火花側が寿命に応じて白熱→橙→赤と変えるので、ここでは指定しない。
+    // 命中の火花と閃光。カメラへ正対させるためビュー行列を渡す
+    // 色は火花側が寿命に応じて白熱→橙→赤と変えるので、ここでは指定しない
     { PROFILE_SCOPE("火花・閃光"); m_hitEffect.Draw(m_camera.GetViewMatrix()); }
     // 敵の攻撃の通り道。剣の軌跡(金色)と見分けられ、明るい灰色の床にも溶けない赤寄りの色にする
-    // (白っぽい色は、剣の軌跡で床に溶けて見えなかったことがある)。
+    // 白っぽい色は床に溶けて見えにくい
     const Color enemyTrailColor(0.95f, 0.30f, 0.18f, 0.65f);
     { PROFILE_SCOPE("敵の軌跡(尾)"); m_enemyTailTrail.Draw(enemyTrailColor); }
     { PROFILE_SCOPE("敵の軌跡(頭)"); m_enemyHeadTrail.Draw(enemyTrailColor); }
-    // 土煙・地面の衝撃の輪・咆哮の衝撃波。半透明なので、加算合成の炎より先に描く。
+    // 土煙・地面の衝撃の輪・咆哮の衝撃波。半透明なので、加算合成の炎より先に描く
     { PROFILE_SCOPE("土煙・衝撃波"); m_enemyMotionFx.Draw(m_camera.GetViewMatrix()); }
-    // 敵の火球と、吐く前に口に溜まる火。火花と同じく加算合成で、キャラクターの後に重ねる。
+    // 敵の火球と、吐く前に口に溜まる火。火花と同じく加算合成で、キャラクターの後に重ねる
     { PROFILE_SCOPE("火球"); m_enemyFireball.Draw(m_camera.GetViewMatrix()); }
     { PROFILE_SCOPE("光のにじみ(合成)"); EffectGlow::Get().EndEffects(); }
-    // タイムラインエディターを開いている間は、エディターの3D表示(剣先の通り道・剣の箱)だけを出す。
+    // タイムラインエディターを開いている間は、エディターの3D表示(剣先の通り道・剣の箱)だけを出す
     DrawTimelineEditor3D();
     if (m_drawAttackCollisionDebug && !m_enemyIntroActive && !m_timelineEditor.IsOpen())
     {
@@ -4769,9 +4818,9 @@ void GameScene::draw(uint64_t deltatime)
         if (m_drawAttackCollisionXray)
             Renderer::SetDepthEnable(false);
 
-        // 部位ごとの判定。受ける形は常に、攻撃する形は敵の判定が出ている間だけ描く。
+        // 部位ごとの判定。受ける形は常に、攻撃する形は敵の判定が出ている間だけ描く
         // 当たった部位は赤く太く描く。剣の判定は構えているだけでも毎フレーム計算しているので、
-        // 敵の部位を赤くするのは攻撃の判定が出ている間だけにする(待機中に剣が胴へ触れて赤くなり、当たったように見えた)。
+        // 敵の部位を赤くするのは攻撃の判定が出ている間だけにする。待機中に剣が胴へ触れて赤くなると、当たったように見える
         const Color hitColor(1.0f, 0.05f, 0.02f, 1.0f);
         if (!m_enemies.empty() && m_drawEnemyHurtShapes)
             DrawCapsuleList(collision.enemyHurtShapes, Color(0.20f, 1.0f, 0.40f, 0.9f),
@@ -4784,7 +4833,7 @@ void GameScene::draw(uint64_t deltatime)
                 collision.enemyAttackLive ? Color(1.0f, 0.55f, 0.05f, 1.0f) : Color(0.6f, 0.6f, 0.65f, 0.7f),
                 collision.enemyAttackHitIndex, hitColor);
         // 剣の攻撃する形。剣の位置は構えているだけでも毎フレーム求めているが、
-        // 当たるのは攻撃の判定が出ている間だけなので、そのときだけ描く。
+        // 当たるのは攻撃の判定が出ている間だけなので、そのときだけ描く
         if (m_drawSwordShapes && showSwordSweep)
             DrawCapsuleList(collision.swordShapes, Color(1.0f, 0.90f, 0.10f, 1.0f),
                 collision.narrowPhaseHit ? collision.swordHitIndex : -1, hitColor);
@@ -4812,9 +4861,8 @@ void GameScene::draw(uint64_t deltatime)
             }
         }
 
-        // 剣の箱と攻撃の粗い判定は、攻撃判定が出ている間だけ描く。
-        // 以前は剣の位置が取れていれば常に描いていたので、歩いているだけでも判定が出ているように見えた
-        // (ユーザー指摘 2026-10-26「剣の当たり判定とか常に出てる」)。実際の判定は前から判定中だけだった。
+        // 剣の箱と攻撃の粗い判定は、攻撃判定が出ている間だけ描く
+        // 剣の位置が取れている間ずっと描くと、歩いているだけでも判定が出ているように見える
         if (collision.swordTransformValid && m_combat.IsPlayerAttackActive())
         {
             if (m_drawAttackAabb)
@@ -4868,7 +4916,7 @@ void GameScene::draw(uint64_t deltatime)
         collectHitWalls(hitWallObjects, m_walls, enemySphere.radius, enemySphere.center);
     }
 
-    // 物理壁の半透明表示はデバッグ時だけ描画し、通常画面の色に混ぜない。
+    // 物理壁の半透明表示はデバッグ時だけ描画し、通常画面の色に混ぜない
     if (m_drawLegacyPhysicsDebug)
     {
         Renderer::DisableCulling(false);
@@ -4884,7 +4932,7 @@ void GameScene::draw(uint64_t deltatime)
     }
     if (m_timelineEditor.IsOpen())
     {
-        // エディターの間は戦闘のHUD(体力・操作説明)を出さない。タイムラインのウィンドウだけにする。
+        // エディターの間は戦闘のHUD(体力・操作説明)を出さない。タイムラインのウィンドウだけにする
         m_timelineEditor.Draw(m_timelineAnalysis, m_timelineBladeHitsEnemy);
         return;
     }
@@ -4896,6 +4944,9 @@ void GameScene::draw(uint64_t deltatime)
     CaptureFrameIfRequested();
 }
 
+//----------------------------------------------------------------------------
+//! 撮影の間、敵とプレイヤーとカメラの状態を1フレーム1行で CSV へ書き出す
+//----------------------------------------------------------------------------
 void GameScene::WriteCaptureLog()
 {
     if (m_captureDir.empty() || m_enemies.empty() || !m_player ||
@@ -4903,8 +4954,8 @@ void GameScene::WriteCaptureLog()
         return;
     if (!m_captureLog)
     {
-        // 書いている途中でも外から読めるよう、共有を許して開く(_wfopen_sは他から開けない)。
-        // 外部のスクリプトが敵の状態を読みながらキー入力を送って、遊んだ様子を確かめるのに使う。
+        // 書いている途中でも外から読めるよう、共有を許して開く(_wfopen_sは他から開けない)
+        // 外部のスクリプトが敵の状態を読みながらキー入力を送って、遊んだ様子を確かめるのに使う
         m_captureLog = _wfsopen((m_captureDir + L"\\enemy_log.csv").c_str(), L"w", _SH_DENYNO);
         if (!m_captureLog)
             return;
@@ -4919,8 +4970,8 @@ void GameScene::WriteCaptureLog()
     while (facingError > PI) facingError -= PI * 2.0f;
     while (facingError < -PI) facingError += PI * 2.0f;
     constexpr float TO_DEG = 180.0f / PI;
-    // 状態名は日本語なので、表計算で読めるよう番号で書く(enemy::MotionState の並び)。
-    // 足の骨の床からの高さ(踏んだ瞬間の土煙を合わせるのに使う)。
+    // 状態名は日本語なので、表計算で読めるよう番号で書く(enemy::MotionState の並び)
+    // 足の骨の床からの高さ(踏んだ瞬間の土煙を合わせるのに使う)
     float footHeight[4] = {};
     for (int i = 0; i < 4; ++i)
     {
@@ -4928,20 +4979,20 @@ void GameScene::WriteCaptureLog()
         if (GetEnemyBoneWorld(ENEMY_FOOT_BONES[i], foot))
             footHeight[i] = foot.y - ARENA_FLOOR_TOP_Y;
     }
-    // 体の向き(尾の根元から首の根元へ向かう向き、度)。描く向きとクリップの体の回転を合わせた、見た目の向き。
-    // 尾回転を途中で抜けたときなどに、見た目の向きが飛ばないかを確かめる。
+    // 体の向き(尾の根元から首の根元へ向かう向き、度)。描く向きとクリップの体の回転を合わせた、見た目の向き
+    // 尾回転を途中で抜けたときなどに、見た目の向きが飛ばないかを確かめる
     float bodyDirection = 0.0f;
     {
         Vector3 tail{}, neck{};
         if (GetEnemyBoneWorld(EnemyBone::Tail1, tail) && GetEnemyBoneWorld(EnemyBone::Neck1, neck))
             bodyDirection = std::atan2(neck.x - tail.x, neck.z - tail.z) * 180.0f / PI;
     }
-    // 胴の高さ(倒れるクリップで体が地面へ着く瞬間を測る)と、プレイヤーの描画の高さ(接地の確認)。
+    // 胴の高さ(倒れるクリップで体が地面へ着く瞬間を測る)と、プレイヤーの描画の高さ(接地の確認)
     Vector3 enemyBody{};
     const float bodyHeight = GetEnemyBoneWorld(EnemyBone::Body, enemyBody)
         ? enemyBody.y - ARENA_FLOOR_TOP_Y
         : 0.0f;
-    // カメラから一番近い壁の内面までの距離。負なら壁の中へ入っている。
+    // カメラから一番近い壁の内面までの距離。負なら壁の中へ入っている
     float cameraWallGap = std::numeric_limits<float>::max();
     {
         const Vector3 cameraPosition = m_camera.GetPosition();
@@ -4952,8 +5003,8 @@ void GameScene::WriteCaptureLog()
             cameraWallGap = std::min(cameraWallGap, ARENA_RADIUS - ARENA_WALL_DEPTH * 0.5f - towardWall);
         }
     }
-    // プレイヤーが画面に映っているか(胸の高さの点が画面の内側に投影されるか)と、カメラからプレイヤーまでの距離。
-    // 壁際でカメラがプレイヤーの頭のすぐ後ろまで寄り、プレイヤーが画面から消える不具合の確認に使う。
+    // プレイヤーが画面に映っているか(胸の高さの点が画面の内側に投影されるか)と、カメラからプレイヤーまでの距離
+    // 壁際でカメラがプレイヤーの頭のすぐ後ろまで寄り、プレイヤーが画面から消えていないかの確認に使う
     const float cameraPlayerDistance = (m_camera.GetPosition() - (playerPos + Vector3(0.0f, 15.0f, 0.0f))).Length();
     int playerOnScreen = 0;
     {
@@ -4969,8 +5020,8 @@ void GameScene::WriteCaptureLog()
                 y <= static_cast<float>(Application::GetHeight())) ? 1 : 0;
         }
     }
-    // 部位ごとの判定の確認用: 敵の攻撃する形とプレイヤーの受ける形の、表面どうしのすき間の最小値。
-    // 負なら重なっている。攻撃する形が無いとき(攻撃していない・火球)は 999 を書く。
+    // 部位ごとの判定の確認用: 敵の攻撃する形とプレイヤーの受ける形の、表面どうしのすき間の最小値
+    // 負なら重なっている。攻撃する形が無いとき(攻撃していない・火球)は 999 を書く
     const auto& collision = m_combat.GetCollisionDebugState();
     float attackGap = 999.0f;
     for (const Combat::HitCapsule& attackShape : collision.enemyAttackShapes)
@@ -5034,7 +5085,12 @@ void GameScene::WriteCaptureLog()
 
 namespace
 {
-// 戦闘記録の名前。表計算ソフトで文字化けしないよう英字で書く。
+
+//----------------------------------------------------------------------------
+//! 戦闘記録に書く敵の攻撃の名前を返す
+//! @param  [in] kind 敵の攻撃の種類
+//! @return 表計算ソフトで文字化けしないよう英字にした名前
+//----------------------------------------------------------------------------
 const char* EnemyAttackLogName(Combat::EnemyAttackKind kind)
 {
     switch (kind)
@@ -5049,6 +5105,11 @@ const char* EnemyAttackLogName(Combat::EnemyAttackKind kind)
     }
 }
 
+//----------------------------------------------------------------------------
+//! 戦闘記録に書く敵の状態の名前を返す
+//! @param  [in] state 敵の動きの状態
+//! @return 表計算ソフトで文字化けしないよう英字にした名前
+//----------------------------------------------------------------------------
 const char* EnemyStateLogName(enemy::MotionState state)
 {
     switch (state)
@@ -5067,8 +5128,11 @@ const char* EnemyStateLogName(enemy::MotionState state)
     default: return "standby";
     }
 }
-}
+}    // namespace
 
+//----------------------------------------------------------------------------
+//! dev_settings.ini の combat_log が指定されていれば、戦闘記録の CSV を開く
+//----------------------------------------------------------------------------
 void GameScene::OpenCombatLog()
 {
     if (m_combatLog)
@@ -5080,21 +5144,23 @@ void GameScene::OpenCombatLog()
     _wfopen_s(&m_combatLog, widePath.c_str(), L"w");
     if (!m_combatLog)
     {
-        // 前回の記録をほかのソフトが開いたままだと上書きできない(実際に起きた)。
-        // 記録が黙って残らないのを避けるため、起動時刻を付けた別の名前へ書く。
+        // 前回の記録をほかのソフトが開いたままだと上書きできないため、記録が黙って残らないことを避けて、起動時刻を付けた別の名前へ書く
         const std::wstring fallback = widePath + L"." + std::to_wstring(GetTickCount64()) + L".csv";
         _wfopen_s(&m_combatLog, fallback.c_str(), L"w");
         if (!m_combatLog)
             return;
     }
-    // 1行 = 1つの出来事。time は戦闘開始(登場演出の終わり)からの実時間の秒。
-    // detail・value・note の意味は event ごとに違う(docs/実装ログ.md の該当日を参照)。
+    // 1行 = 1つの出来事。time は戦闘開始(登場演出の終わり)からの実時間の秒
+    // detail・value・note の意味は event ごとに違い、各 LogCombatEvent の呼び出し側の値を書く
     fprintf(m_combatLog,
         "time,event,detail,value,note,attack_seq,attack,attack_try,enemy_state,distance,"
         "player_x,player_z,enemy_x,enemy_z,dodging,dodge_frame,invincible,stamina,player_hp,enemy_hp\n");
     fflush(m_combatLog);
 }
 
+//----------------------------------------------------------------------------
+//! 戦闘記録へ出来事を1行書く
+//----------------------------------------------------------------------------
 void GameScene::LogCombatEvent(const char* event, const char* detail, float value, const char* note)
 {
     if (!m_combatLog || !m_player)
@@ -5130,13 +5196,16 @@ void GameScene::LogCombatEvent(const char* event, const char* detail, float valu
     fflush(m_combatLog);
 }
 
+//----------------------------------------------------------------------------
+//! 敵の攻撃の始まり・判定・出し切り・立て直しを、状態の変化から戦闘記録へ書く
+//----------------------------------------------------------------------------
 void GameScene::LogEnemyAttackProgress()
 {
     if (!m_combatLog || m_enemies.empty() || !m_enemies.front() || !m_player)
         return;
     const enemy& e = *m_enemies.front();
 
-    // 前転の始まりは入力の処理で書くので、ここでは無敵の終わりと前転の終わりだけを書く。
+    // 前転の始まりは入力の処理で書くので、ここでは無敵の終わりと前転の終わりだけを書く
     const bool dodging = m_player->isDodging();
     const bool dodgeInvincible = dodging &&
         m_player->getDodgeFrame() >= m_dodgeInvincibleStartFrame &&
@@ -5153,7 +5222,7 @@ void GameScene::LogEnemyAttackProgress()
         return;
     if (state == enemy::MotionState::Windup)
     {
-        // 構え始め = 1回の攻撃の始まり。攻撃に通し番号と「その種類の何回目か」を付ける。
+        // 構え始め = 1回の攻撃の始まり。攻撃に通し番号と「その種類の何回目か」を付ける
         m_loggedEnemyAttackKind = e.getAttackKind();
         const size_t kindIndex = std::min(static_cast<size_t>(m_loggedEnemyAttackKind), m_enemyAttackKindCount.size() - 1);
         ++m_enemyAttackSeq;
@@ -5163,8 +5232,8 @@ void GameScene::LogEnemyAttackProgress()
     float value = 0.0f;
     if (state == enemy::MotionState::Recovery)
     {
-        // 出し切った瞬間。口(頭の先)の位置と、プレイヤーからの水平距離を残す。
-        // 「頭の横へ残ったか」を、敵の中心ではなく攻撃した部位の位置で比べるため。
+        // 出し切った瞬間。口(頭の先)の位置と、プレイヤーからの水平距離を残す
+        // 「頭の横へ残ったか」を、敵の中心ではなく攻撃した部位の位置で比べるため
         const Vector3 playerPos = m_player->getSRT().pos;
         const float hx = m_enemyMouthPosition.x - playerPos.x;
         const float hz = m_enemyMouthPosition.z - playerPos.z;
@@ -5176,6 +5245,9 @@ void GameScene::LogEnemyAttackProgress()
     m_loggedEnemyState = state;
 }
 
+//----------------------------------------------------------------------------
+//! 回避を押してから決まった秒数後に攻撃を押したことにする試しを順に進める
+//----------------------------------------------------------------------------
 void GameScene::UpdateInputProbe(float realDeltaSeconds, bool& pressAttack, bool& pressDodge)
 {
     pressAttack = false;
@@ -5186,7 +5258,7 @@ void GameScene::UpdateInputProbe(float realDeltaSeconds, bool& pressAttack, bool
     m_inputProbeTime += realDeltaSeconds;
     if (m_inputProbeIndex < 0)
     {
-        // 戦闘が始まってすぐは、登場演出から切り替わった直後の動きが残るので少し待つ。
+        // 戦闘が始まってすぐは、登場演出から切り替わった直後の動きが残るので少し待つ
         if (m_inputProbeTime < INPUT_PROBE_START_DELAY)
             return;
         m_inputProbeIndex = 0;
@@ -5200,7 +5272,7 @@ void GameScene::UpdateInputProbe(float realDeltaSeconds, bool& pressAttack, bool
     const float offset = m_inputProbeOffsets[m_inputProbeIndex];
     if (!m_inputProbeDodgeSent)
     {
-        // 試行の最初のフレームで回避を押し、ここから時間を数える。
+        // 試行の最初のフレームで回避を押し、ここから時間を数える
         pressDodge = true;
         m_inputProbeDodgeSent = true;
         m_inputProbeTime = 0.0f;
@@ -5208,7 +5280,7 @@ void GameScene::UpdateInputProbe(float realDeltaSeconds, bool& pressAttack, bool
     }
     else if (!m_inputProbeAttackSent && m_inputProbeTime >= offset)
     {
-        // 回避を押してから offset 秒後(を越えた最初のフレーム)に、攻撃を1回だけ押す。
+        // 回避を押してから offset 秒後(を越えた最初のフレーム)に、攻撃を1回だけ押す
         pressAttack = true;
         m_inputProbeAttackSent = true;
         LogCombatEvent("probe_attack", "", m_inputProbeTime);
@@ -5229,9 +5301,12 @@ void GameScene::UpdateInputProbe(float realDeltaSeconds, bool& pressAttack, bool
     }
 }
 
+//----------------------------------------------------------------------------
+//! 撮影の設定に従い、決まった間隔でゲームが描いた画面を PNG で保存する
+//----------------------------------------------------------------------------
 void GameScene::CaptureFrameIfRequested()
 {
-    // 撮るのは、飛来の場面(capture_flight=1)か、登場演出の間(capture_intro=1)か、戦闘の間のどれか1つだけ。
+    // 撮るのは、飛来の場面(capture_flight=1)か、登場演出の間(capture_intro=1)か、戦闘の間のどれか1つだけ
     if (m_captureDir.empty() || m_capturedFrames >= m_captureCount)
         return;
     if (m_captureFlight)
@@ -5246,7 +5321,7 @@ void GameScene::CaptureFrameIfRequested()
         m_captureStartSeconds + m_captureIntervalSeconds * static_cast<float>(m_capturedFrames);
     if (clock < nextTime)
         return;
-    // ファイル名に戦闘開始(登場演出を撮るときは演出の始まり)からの秒を入れて、どの瞬間の絵か分かるようにする。
+    // ファイル名に戦闘開始(登場演出を撮るときは演出の始まり)からの秒を入れて、どの瞬間の絵か分かるようにする
     wchar_t name[64];
     swprintf_s(name, L"\\f%03d_%06.2f.png", m_capturedFrames, clock);
     if (m_captureUi)
@@ -5268,6 +5343,9 @@ void GameScene::CaptureFrameIfRequested()
         PostQuitMessage(0);
 }
 
+//----------------------------------------------------------------------------
+//! 戦闘中の体力・スタミナ・ロックオンの照準などを画面に描く
+//----------------------------------------------------------------------------
 void GameScene::DrawGameplayHud()
 {
     ImGuiViewport* viewport = ImGui::GetMainViewport();
@@ -5282,7 +5360,7 @@ void GameScene::DrawGameplayHud()
         drawList->AddRectFilled(ImVec2(left + 2.0f, y + 2.0f), ImVec2(left + 2.0f + (width - 4.0f) * std::clamp(ratio, 0.0f, 1.0f), y + height - 2.0f), fill, 3.0f);
         drawList->AddRect(ImVec2(left, y), ImVec2(left + width, y + height), IM_COL32(235, 240, 250, 230), 3.0f, 0, 1.5f);
     };
-    // 被弾時に画面の縁を赤くする。中央を覆わないので敵の予兆は隠れない。
+    // 被弾時に画面の縁を赤くする。中央を覆わないので敵の予兆は隠れない
     if (m_playerDamageFlashTime > 0.0f)
     {
         const float intensity = std::clamp(m_playerDamageFlashTime / 0.45f, 0.0f, 1.0f);
@@ -5302,17 +5380,16 @@ void GameScene::DrawGameplayHud()
             ImVec2(min.x, max.y - bandHeight), max, clear, clear, edge, edge);
     }
 
-    // 決着の演出の間はHUDを消す(画面の縁の赤だけは被弾の余韻として残す)。
+    // 決着の演出の間はHUDを消す(画面の縁の赤だけは被弾の余韻として残す)
     if (m_battleFinish != BattleFinish::None)
         return;
 
-    // 体力バーの赤い部分は、時間で戻る体力(OneVsOneCombat の回復できる体力)。
-    // モンハンと同じく、被弾した分の一部が赤く残り、少し待つと緑が赤の中へ伸びて戻る。
-    // 以前は減った分をすべて赤くし、赤が縮むだけ(体力は戻らない)だった。
+    // 体力バーの赤い部分は、時間で戻る体力(OneVsOneCombat の回復できる体力)
+    // 被弾した分の一部が赤く残り、少し待つと緑が赤の中へ伸びて戻る
     const float playerHp = m_combat.GetPlayerHp();
     const float playerMaxHp = m_combat.GetPlayerMaxHp();
     m_playerHpTrail = std::min(playerMaxHp, playerHp + m_combat.GetPlayerRecoverableHp());
-    // 赤(戻る分)を先に描き、その上に今の体力の緑を重ねる。
+    // 赤(戻る分)を先に描き、その上に今の体力の緑を重ねる
     drawBar(top, m_playerHpTrail / playerMaxHp, IM_COL32(200, 45, 40, 255));
     drawList->AddRectFilled(ImVec2(left + 2.0f, top + 2.0f),
         ImVec2(left + 2.0f + (width - 4.0f) * std::clamp(playerHp / playerMaxHp, 0.0f, 1.0f), top + height - 2.0f),
@@ -5322,7 +5399,7 @@ void GameScene::DrawGameplayHud()
     if (m_showControlGuide)
         DrawControlGuide();
 
-    // タイムラインエディターを保存せずに閉じたときの注意(画面の上の中央、数秒で消える)。
+    // タイムラインエディターを保存せずに閉じたときの注意(画面の上の中央、数秒で消える)
     if (m_timelineUnsavedNoticeTime > 0.0f)
     {
         m_timelineUnsavedNoticeTime = std::max(0.0f, m_timelineUnsavedNoticeTime - ImGui::GetIO().DeltaTime);
@@ -5336,24 +5413,18 @@ void GameScene::DrawGameplayHud()
         drawList->AddText(position, IM_COL32(255, 220, 200, static_cast<int>(255.0f * alpha)), text);
     }
 
-    // 一時停止中は照準を消す(画面の中央に出す「一時停止」の文字と重なるため)。
+    // 一時停止中は照準を消す(画面の中央に出す「一時停止」の文字と重なるため)
     if (!m_lockOnTarget || m_enemyIntroActive || m_enemies.empty() || m_paused)
         return;
 
-    // ロックオンの表示は、敵に出る照準だけにする。
-    // 以前は枠と照準の色が敵の状態(予兆=赤・隙=緑)で変わり、攻撃名や「CHANCE」も文字で出していた。
-    // それでは敵の体ではなくUIを見て戦うことになり、「予兆を体で読む」というこの作品の核が崩れる
-    // (ユーザー判断 2026-09-20)。色は一定にし、状態を伝える文字も出さない。
-    // さらに画面右上の「TARGET LOCK / ANCIENT DRAGON / TAB」の枠も外した
-    // (ユーザー判断 2026-09-25「見えにくい」)。ロックしていることは敵に出る照準で分かる。
+    // ロックオンの表示は、敵に出る照準だけにする。色は一定にし、敵の状態を伝える文字も出さない
+    // 照準の色や文字で敵の状態を伝えると、敵の体ではなく UI を見て戦うことになり、予兆を体の動きで読むという遊びが成り立たない
     const ImU32 lockColor = IM_COL32(244, 194, 72, 255);
 
-    // 照準は敵の胸の高さに出す。以前は境界ボックスのY寸法(ドラゴンでは体の長さ)を高さとして使っていて、
-    // 照準がドラゴンの頭上の空中に出ていた。
-    // さらに、水平の位置も体の骨から取る。以前は敵の位置(体の基準点)の真上に出していたので、
-    // ドラゴンが横を向くと照準が背中の上の空中に浮いていた(2026-11-10の自動プレイの画面で確認)。
+    // 照準は敵の胸の高さに、体の骨から求めた水平の位置で出す
+    // 境界ボックスの Y 寸法は竜では体の長さになり、敵の位置の真上に出すと竜が横を向いたときに背中の上の空中に浮くため
     // 背中の骨と首の付け根の中間は、胸の上あたりの胴の中心になる。骨は動きに合わせて動くので、
-    // 尾回転や突進の間も照準が体に付いてくる。
+    // 尾回転や突進の間も照準が体に付いてくる
     Vector3 markerWorldPosition{};
     Vector3 backBone{};
     Vector3 neckBone{};
@@ -5399,10 +5470,13 @@ void GameScene::DrawGameplayHud()
     drawList->AddCircleFilled(marker, 4.0f, lockColor);
 }
 
+//----------------------------------------------------------------------------
+//! 画面右下に操作説明を描く。ゲームパッドがつながっていればパッドの表記にする
+//----------------------------------------------------------------------------
 void GameScene::DrawControlGuide()
 {
-    // 操作説明。遊ぶ人(作品を見る人)が操作を探して時間を使わないよう、戦闘中は常に画面の右下に出す。
-    // ゲームパッドがつながっていればパッドの表記、なければキーボード・マウスの表記にする(GameInput::GetDisplayDevice)。
+    // 操作説明。遊ぶ人(作品を見る人)が操作を探して時間を使わないよう、戦闘中は常に画面の右下に出す
+    // ゲームパッドがつながっていればパッドの表記、なければキーボード・マウスの表記にする(GameInput::GetDisplayDevice)
     const GameInput& gameInput = GameInput::Get();
     struct Row { const char* action; const char* button; };
     const Row rows[] = {
@@ -5435,7 +5509,7 @@ void GameScene::DrawControlGuide()
         viewport->Pos.y + viewport->WorkSize.y - 24.0f);
     const ImVec2 boxMin(boxMax.x - boxWidth, boxMax.y - boxHeight);
 
-    // 背景は半透明にして、敵の予兆(体の動き)を隠さない。明るい床の上でも文字が読める濃さにする。
+    // 背景は半透明にして、敵の予兆(体の動き)を隠さない。明るい床の上でも文字が読める濃さにする
     drawList->AddRectFilled(boxMin, boxMax, IM_COL32(8, 10, 14, 190), 6.0f);
     float y = boxMin.y + padding;
     for (const Row& row : rows)
@@ -5448,20 +5522,26 @@ void GameScene::DrawControlGuide()
     }
 }
 
+//----------------------------------------------------------------------------
+//! 雲を突き抜ける瞬間までに雲海が下から迫る高さを返す
+//----------------------------------------------------------------------------
 float GameScene::DragonFlightCloudRise() const
 {
-    // 急降下に入ると加速しながら雲海へ近づき、白くなる頃に雲海の高さ(約300下)を抜ける。
+    // 急降下に入ると加速しながら雲海へ近づき、白くなる頃に雲海の高さ(約300下)を抜ける
     const float t = std::clamp(m_flightDiveTime / (FLIGHT_DIVE_SECONDS + FLIGHT_WHITE_SECONDS), 0.0f, 1.0f);
     return 330.0f * t * t;
 }
 
+//----------------------------------------------------------------------------
+//! 翼を開き具合と羽ばたきの位相に合わせて動かす、骨ごとの回転を作る
+//----------------------------------------------------------------------------
 std::unordered_map<std::string, Matrix4x4> GameScene::BuildEnemyWingRotations(
     float flapPhase, float open) const
 {
     std::unordered_map<std::string, Matrix4x4> offsets;
     if (!m_enemyAnimationMesh || open <= 0.0f)
         return offsets;
-    // モデル空間の軸は BuildEnemyTellRotations と同じ(前 = -Y)。
+    // モデル空間の軸は BuildEnemyTellRotations と同じ(前 = -Y)
     const Vector3 forwardModel(0.0f, -1.0f, 0.0f);
     const auto& boneGlobals = m_enemyAnimationMesh->GetDebugBoneMatrices();
     const auto rotation = [&](const char* boneName, float angle)
@@ -5477,13 +5557,13 @@ std::unordered_map<std::string, Matrix4x4> GameScene::BuildEnemyWingRotations(
         axis.Normalize();
         return Matrix4x4::CreateFromAxisAngle(axis, angle);
     };
-    // 翼はふだん背中で縦にたたまれている。先の骨を開くと、膜が横へ広がる(撮影で確かめた)。
-    // 付け根を大きく上下させ、先の骨は少し遅らせて、しなって見せる。
+    // 翼はふだん背中で縦にたたまれている。先の骨を開くと、膜が横へ広がる(撮影で確かめた)
+    // 付け根を大きく上下させ、先の骨は少し遅らせて、しなって見せる
     const float flap = std::sin(flapPhase) * open;
     const float tipFlap = std::sin(flapPhase - 0.9f) * open;
-    // side: 左の翼(モデルの+X側)は1、右の翼は-1。+X側の翼は、前の軸まわりの負の回転で先が上がる。
-    // 骨の位置からは決められない(左右とも付け根が体の中心にある)。
-    // 翼の骨はモデルの表から引く。手続きで広げる翼が無いモデル(Wyvern。飛ぶ動きはクリップにある)では何もしない。
+    // side: 左の翼(モデルの+X側)は1、右の翼は-1。+X側の翼は、前の軸まわりの負の回転で先が上がる
+    // 骨の位置からは決められない(左右とも付け根が体の中心にある)
+    // 翼の骨の名前はモデルの表から読み出す。手続きで広げる翼が無いモデル(Wyvern。飛ぶ動きはクリップにある)では何もしない
     const auto wing = [&](EnemyBone rootRole, EnemyBone tipRole, float side)
     {
         if (!m_enemyProfile->HasBone(rootRole) || !m_enemyProfile->HasBone(tipRole))
@@ -5492,7 +5572,7 @@ std::unordered_map<std::string, Matrix4x4> GameScene::BuildEnemyWingRotations(
         const char* tipBone = m_enemyProfile->BoneName(tipRole);
         const float lift = FLIGHT_WING_FLAP * flap + FLIGHT_WING_FOLD_LIFT * (1.0f - open);
         const float tip = FLIGHT_WING_TIP_OPEN * open + FLIGHT_WING_TIP_FLAP * tipFlap;
-        // このモデルの翼は飛ぶには小さいので、広げている間だけ骨ごと拡大して翼らしい大きさにする。
+        // このモデルの翼は飛ぶには小さいので、広げている間だけ骨ごと拡大して翼らしい大きさにする
         const float scale = 1.0f + (FLIGHT_WING_SCALE - 1.0f) * open;
         offsets[rootBone] = Matrix4x4::CreateScale(scale) * rotation(rootBone, -lift * side);
         offsets[tipBone] = rotation(tipBone, -tip * side);
@@ -5502,18 +5582,21 @@ std::unordered_map<std::string, Matrix4x4> GameScene::BuildEnemyWingRotations(
     return offsets;
 }
 
+//----------------------------------------------------------------------------
+//! 飛んでいる姿勢と急降下へ移る姿勢の、骨ごとの回転を作る
+//----------------------------------------------------------------------------
 std::unordered_map<std::string, Matrix4x4> GameScene::BuildEnemyFlightRotations(
     float flapPhase, float dive) const
 {
     std::unordered_map<std::string, Matrix4x4> offsets;
     if (!m_enemyAnimationMesh)
         return offsets;
-    // モデル空間の軸は BuildEnemyTellRotations と同じ(上 = -Z、前 = -Y、左右 = X)。
+    // モデル空間の軸は BuildEnemyTellRotations と同じ(上 = -Z、前 = -Y、左右 = X)
     const Vector3 upModel(0.0f, 0.0f, -1.0f);
     const Vector3 lateralModel(1.0f, 0.0f, 0.0f);
     const Vector3 forwardModel(0.0f, -1.0f, 0.0f);
     const auto& boneGlobals = m_enemyAnimationMesh->GetDebugBoneMatrices();
-    // モデル空間の軸で回す回転を、その骨のローカル空間の回転へ直す。
+    // モデル空間の軸で回す回転を、その骨のローカル空間の回転へ直す
     const auto rotation = [&](const char* boneName, const Vector3& modelAxis, float angle)
     {
         const auto found = boneGlobals.find(boneName);
@@ -5537,12 +5620,12 @@ std::unordered_map<std::string, Matrix4x4> GameScene::BuildEnemyFlightRotations(
 
     offsets = BuildEnemyWingRotations(flapPhase, 1.0f - dive);
 
-    // 首はまっすぐ前へ伸ばし、頭だけ少し起こして進む先を見る。
+    // 首はまっすぐ前へ伸ばし、頭だけ少し起こして進む先を見る
     bend(EnemyBone::Neck1, -0.95f);
     bend(EnemyBone::Neck2, -0.25f);
     bend(EnemyBone::Neck3, 0.05f);
     bend(EnemyBone::JawUpper, 0.30f);
-    // 脚はたたんで後ろへ流す。
+    // 脚はたたんで後ろへ流す
     bend(EnemyBone::FrontUpperL, -0.9f);
     bend(EnemyBone::FrontUpperR, -0.9f);
     bend(EnemyBone::BackUpperL, -0.9f);
@@ -5551,7 +5634,7 @@ std::unordered_map<std::string, Matrix4x4> GameScene::BuildEnemyFlightRotations(
     bend(EnemyBone::FrontLowerR, 0.8f);
     bend(EnemyBone::BackLowerL, 0.7f);
     bend(EnemyBone::BackLowerR, 0.7f);
-    // 尾は羽ばたきに遅れて上下にうねらせる。
+    // 尾は羽ばたきに遅れて上下にうねらせる
     const float tailWave = std::sin(flapPhase - 1.2f);
     bend(EnemyBone::Tail1, 0.12f + 0.08f * tailWave);
     bend(EnemyBone::Tail2, 0.08f + 0.14f * tailWave);
@@ -5560,11 +5643,14 @@ std::unordered_map<std::string, Matrix4x4> GameScene::BuildEnemyFlightRotations(
     return offsets;
 }
 
+//----------------------------------------------------------------------------
+//! 読み込みの間に流す飛来の場面を進め、降下して白くなったら登場演出へつなぐ
+//----------------------------------------------------------------------------
 void GameScene::UpdateDragonFlight(float deltaSeconds)
 {
     m_flightTime += deltaSeconds;
 
-    // 裏のスレッドの読み込みが終わったら、仕上げをしてここから先へ進めるようにする。
+    // 裏のスレッドの読み込みが終わったら、仕上げをしてここから先へ進めるようにする
     if (m_loadFuture.valid() &&
         m_loadFuture.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
     {
@@ -5573,16 +5659,15 @@ void GameScene::UpdateDragonFlight(float deltaSeconds)
         m_flightLoadFinished = true;
         m_flightLoadFinishedTime = m_flightTime;
     }
-    // 読み込みが終わったら、決定ボタンを押すまで目の前で羽ばたいて待つ(画面の右下に押すボタンを出す)。
-    // 以前は、読み込みが終わって迫ってくる姿(約3秒)を見せ切ると、自動で降下して戦いへ入っていた。
-    // 読み込みが速くなった(保存ファイル ModelCache.h)ので、入る時を遊ぶ人が決められるようにする。
-    // 数えるのは読み込みが終わってから(案内が出てから)押したものだけ。
-    // 自動で進める設定(auto_start=1。自動の通しの確認用)では、押さずに進む。
+    // 読み込みが終わったら、決定ボタンを押すまで目の前で羽ばたいて待つ(画面の右下に押すボタンを出す)
+    // 読み込みは迫ってくる姿を見せ切る前に終わることが多いため、戦いへ入る時を遊ぶ人が決められるようにする
+    // 数えるのは読み込みが終わってから(案内が出てから)押したものだけ
+    // 自動で進める設定(auto_start=1。自動の通しの確認用)では、押さずに進む
     if (m_flightLoadFinished && !m_flightStartRequested &&
         (GameInput::Get().IsTriggered(GameAction::Confirm) || GameFlow::autoStart))
     {
         m_flightStartRequested = true;
-        // 迫ってくる途中で押したら、降下は見せずに白まで飛ばす(遠くのまま降下すると不自然なため。以前の「飛ばす」と同じ)。
+        // 迫ってくる途中で押したら、降下は見せずに白まで飛ばす(遠くのまま降下すると不自然なため)
         if (m_flightTime < FLIGHT_APPROACH_SECONDS)
             m_flightDiveTime = FLIGHT_DIVE_SECONDS;
     }
@@ -5603,12 +5688,12 @@ void GameScene::UpdateDragonFlight(float deltaSeconds)
     const float dive = smooth(m_flightDiveTime / 0.55f);
 
     m_flightBackdrop.Update(deltaSeconds, FLIGHT_CLOUD_SPEED);
-    // 羽ばたきは大きくゆっくり。1秒に1.5回。
+    // 羽ばたきは大きくゆっくり。1秒に1.5回
     constexpr float FLAP_RADIANS_PER_SECOND = 2.0f * PI * 1.5f;
     m_flightFlapPhase += deltaSeconds * FLAP_RADIANS_PER_SECOND;
 
-    // 姿勢: 飛ぶクリップがあるモデル(Wyvern)はそれを流す。
-    // 無ければ待機の最初のコマに、手続きで飛ぶ姿勢(翼・首・脚・尾)を重ねる。
+    // 姿勢: 飛ぶクリップがあるモデル(Wyvern)はそれを流す
+    // 無ければ待機の最初のコマに、手続きで飛ぶ姿勢(翼・首・脚・尾)を重ねる
     if (m_enemyFlyAnimation != nullptr)
     {
         const double ticksPerSecond = m_enemyFlyAnimation->mTicksPerSecond > 0.0
@@ -5637,7 +5722,7 @@ void GameScene::UpdateDragonFlight(float deltaSeconds)
     }
     m_enemyBoneComb.Update();
 
-    // 体: 向きは+Z(カメラの方)。羽ばたきに合わせて少し上下し、降下で頭を下げて下へ抜ける。
+    // 体: 向きは+Z(カメラの方)。羽ばたきに合わせて少し上下し、降下で頭を下げて下へ抜ける
     const float bob = std::sin(m_flightFlapPhase - 2.2f);
     const float dropProgress = std::clamp(
         m_flightDiveTime / (FLIGHT_DIVE_SECONDS + FLIGHT_WHITE_SECONDS), 0.0f, 1.0f);
@@ -5648,27 +5733,30 @@ void GameScene::UpdateDragonFlight(float deltaSeconds)
     const float pitch = 0.12f + 0.03f * bob - 1.15f * dive;   // 負で頭が下がる
     m_flightDragonSrt.rot = Vector3(PI * 0.5f + pitch, PI, 0.0f);
 
-    // カメラ: ドラゴンの進む先に置いて後ろ向きに飛ばし、夕日を背に遠くから迫ってくる姿を正面から映す。
-    // 距離を一定の速さで縮めるだけで、近づくほど速く大きくなって見える(遠近の効果)。
-    // 降下では、カメラはその場に残って見下ろす。ドラゴンだけが画面の下へ抜けていく。
+    // カメラ: ドラゴンの進む先に置いて後ろ向きに飛ばし、夕日を背に遠くから迫ってくる姿を正面から映す
+    // 距離を一定の速さで縮めるだけで、近づくほど速く大きくなって見える(遠近の効果)
+    // 降下では、カメラはその場に残って見下ろす。ドラゴンだけが画面の下へ抜けていく
     const Vector3 localCenter = (m_localEnemyMeshBounds.min + m_localEnemyMeshBounds.max) * 0.5f;
     const Vector3 focus = Vector3::Transform(localCenter, m_flightDragonSrt.GetMatrix());
     const Vector3 anchor = focus - drop;
     const float approach = std::clamp(m_flightTime / FLIGHT_APPROACH_SECONDS, 0.0f, 1.0f);
-    // 終わり際だけ少し緩めて、降下へ移るときに急に止まって見えないようにする。
+    // 終わり際だけ少し緩めて、降下へ移るときに急に止まって見えないようにする
     const float approachEased = 1.0f - std::pow(1.0f - approach, 1.4f);
     const float distance = FLIGHT_CAMERA_DISTANCE_START +
         (FLIGHT_CAMERA_DISTANCE_END - FLIGHT_CAMERA_DISTANCE_START) * approachEased;
-    // 少しだけ横へずらす。真正面だと平らに見える。
+    // 少しだけ横へずらす。真正面だと平らに見える
     const Vector3 cameraPosition = anchor + Vector3(distance * 0.12f, -6.0f + 34.0f * dive, distance);
     const Vector3 cruiseLook = anchor + Vector3(0.0f, 4.0f, 0.0f);
     const Vector3 lookAt = cruiseLook + (focus - cruiseLook) * (0.8f * dive);
     m_camera.SetCinematicView(cameraPosition, lookAt);
 }
 
+//----------------------------------------------------------------------------
+//! 飛来の場面の空・雲・竜と、画面の案内を描く
+//----------------------------------------------------------------------------
 void GameScene::DrawDragonFlight()
 {
-    // この場面に影は要らない(足元に地面が無い)。
+    // この場面に影は要らない(足元に地面が無い)
     Renderer::SetLightViewProjection(Matrix4x4::Identity, false);
     m_camera.Draw();
     m_flightBackdrop.DrawSky(m_camera.GetPosition());
@@ -5682,18 +5770,18 @@ void GameScene::DrawDragonFlight()
 
     m_flightBackdrop.DrawClouds();
 
-    // 画面に重ねるもの。上下の黒帯は登場演出と同じ高さにして、次の場面へ同じ構えのままつなぐ。
+    // 画面に重ねるもの。上下の黒帯は登場演出と同じ高さにして、次の場面へ同じ構えのままつなぐ
     ImGuiViewport* viewport = ImGui::GetMainViewport();
     ImDrawList* drawList = ImGui::GetForegroundDrawList(viewport);
     const ImVec2 min = viewport->WorkPos;
     const ImVec2 max(min.x + viewport->WorkSize.x, min.y + viewport->WorkSize.y);
     const float height = viewport->WorkSize.y;
-    // 帯は不透明にする。半透明だと、帯の向こうに太陽の光がにじんで見えた(撮影で確認)。
+    // 帯は不透明にする。半透明だと、帯の向こうに太陽の光がにじんで見えた(撮影で確認)
     drawList->AddRectFilled(min, ImVec2(max.x, min.y + height * 0.12f), IM_COL32(4, 6, 10, 255));
     drawList->AddRectFilled(ImVec2(min.x, max.y - height * 0.12f), max, IM_COL32(4, 6, 10, 255));
 
     const float white = std::clamp((m_flightDiveTime - FLIGHT_DIVE_SECONDS) / FLIGHT_WHITE_SECONDS, 0.0f, 1.0f);
-    // 読み込みの間は「NOW LOADING」、終わったら押すボタン(「PRESS ENTER」)。降下が始まると消える。
+    // 読み込みの間は「NOW LOADING」、終わったら押すボタン(「PRESS ENTER」)。降下が始まると消える
     const float captionFade = std::clamp(1.0f - m_flightDiveTime / 0.15f, 0.0f, 1.0f);
     if (!m_flightLoadFinished)
     {
@@ -5701,7 +5789,7 @@ void GameScene::DrawDragonFlight()
     }
     else if (!m_flightStartRequested || m_flightDiveTime < 0.15f)
     {
-        // 切り替わりで文字が飛び出さないよう、少しかけて浮かび上がらせる。
+        // 切り替わりで文字が飛び出さないよう、少しかけて浮かび上がらせる
         const float appear = std::clamp((m_flightTime - m_flightLoadFinishedTime) / 0.3f, 0.0f, 1.0f);
         DrawPressButtonCaption(
             GameInput::Get().GetButtonLabel(GameAction::Confirm),
@@ -5716,9 +5804,12 @@ void GameScene::DrawDragonFlight()
         drawList->AddRectFilled(min, max, IM_COL32(255, 248, 236, static_cast<int>(255.0f * white)));
 }
 
+//----------------------------------------------------------------------------
+//! 登場演出の間の上下の黒帯と、演出を飛ばすボタンの案内を描く
+//----------------------------------------------------------------------------
 void GameScene::DrawEnemyIntroOverlay()
 {
-    // 飛来の場面で雲へ突っ込んだ白が、落ちてくる場面の上から晴れていく。
+    // 飛来の場面で雲へ突っ込んだ白が、落ちてくる場面の上から晴れていく
     if (m_flightWhiteFade > 0.0f)
     {
         ImGuiViewport* whiteViewport = ImGui::GetMainViewport();
@@ -5744,7 +5835,7 @@ void GameScene::DrawEnemyIntroOverlay()
         IM_COL32(4, 6, 10, barAlpha));
     drawList->AddRectFilled(ImVec2(min.x, max.y - height * 0.12f), ImVec2(max.x, max.y),
         IM_COL32(4, 6, 10, barAlpha));
-    // 飛ばせることを下の帯の左端に小さく出す(帯の中なのでドラゴンを隠さない。右下は操作説明と重なる)。
+    // 飛ばせることを下の帯の左端に小さく出す(帯の中なのでドラゴンを隠さない。右下は操作説明と重なる)
     if (m_enemyIntroTime >= ENEMY_INTRO_SKIP_ALLOWED_AFTER)
     {
         char hint[64];
@@ -5756,11 +5847,14 @@ void GameScene::DrawEnemyIntroOverlay()
     }
 }
 
+//----------------------------------------------------------------------------
+//! 調整用のスローか停止が掛かっている間、その状態を画面に出す
+//----------------------------------------------------------------------------
 void GameScene::DrawDebugTimeOverlay()
 {
     if (!m_debugTimeFrozen && m_debugTimeScale >= 0.999f)
         return;
-    // 遅くしたまま忘れないよう、画面の上の中央に今の速さを出す。
+    // 遅くしたまま忘れないよう、画面の上の中央に今の速さを出す
     char text[96];
     if (m_debugTimeFrozen)
         sprintf_s(text, "停止中  F8: 再開 / F9: 1コマ進める  (速さ x%.2f)", m_debugTimeScale);
@@ -5776,6 +5870,9 @@ void GameScene::DrawDebugTimeOverlay()
     drawList->AddText(ImVec2(x, y), IM_COL32(255, 220, 120, 255), text);
 }
 
+//----------------------------------------------------------------------------
+//! 一時停止中に画面を少し暗くし、「一時停止」と再開のボタン名を出す
+//----------------------------------------------------------------------------
 void GameScene::DrawPauseOverlay()
 {
     if (!m_paused)
@@ -5784,7 +5881,7 @@ void GameScene::DrawPauseOverlay()
     ImDrawList* drawList = ImGui::GetForegroundDrawList(viewport);
     const ImVec2 min = viewport->WorkPos;
     const ImVec2 max(min.x + viewport->WorkSize.x, min.y + viewport->WorkSize.y);
-    // 止まった画面は見えたままにする(どこで止めたか分かるように)。
+    // 止まった画面は見えたままにする(どこで止めたか分かるように)
     drawList->AddRectFilled(min, max, IM_COL32(0, 0, 0, 140));
     const char* title = "一時停止";
     char hint[64];
@@ -5795,7 +5892,7 @@ void GameScene::DrawPauseOverlay()
     const ImVec2 hintExtent = ImGui::CalcTextSize(hint);
     const float centerX = (min.x + max.x) * 0.5f;
     const float centerY = (min.y + max.y) * 0.5f;
-    // 文字の後ろに板を敷く(明るい床やドラゴンの上でも読めるように)。
+    // 文字の後ろに板を敷く(明るい床やドラゴンの上でも読めるように)
     const float panelHalfWidth = std::max(titleExtent.x, hintExtent.x) * 0.5f + 48.0f;
     drawList->AddRectFilled(
         ImVec2(centerX - panelHalfWidth, centerY - titleExtent.y - 22.0f),
@@ -5812,20 +5909,22 @@ void GameScene::DrawPauseOverlay()
         IM_COL32(220, 222, 228, 230), hint);
 }
 
+//----------------------------------------------------------------------------
+//! 飛来の場面に必要なものを準備し、残りの読み込みを始める
+//----------------------------------------------------------------------------
 void GameScene::init()
 {
     LogStartup("game: init start");
-    // デバッグ表示は起動時の設定に従う。提出用映像を撮るときは devmode=0 / --nodebug で出さない。
-    // 以前はここで常に消していたため、devmode=1 でも倒されてやり直した2回目以降は出なかった
-    // (起動時に1回だけ出していて、作り直したシーンでは誰も出し直さなかった)。
+    // デバッグ表示は起動時の設定に従う。映像を撮るときは devmode=0 か --nodebug で出さない
+    // シーンは倒されてやり直すたびに作り直されるため、ここで設定し直さないと2回目以降に出なくなる
     DebugUI::SetVisible(DebugUI::IsGameplayDefaultVisible());
     DebugUI::SetCursorVisible(false);
     m_resultRequested = false;
     m_paused = false;
     SoundManager::StopBgm();
     // プレイヤーのモデル。騎士(購入アセット。リポジトリに入っていない)が置いてあればそれを使い、
-    // 無ければ Sword and Shield Pack。dev_settings.ini の player_model=paladin で Sword and Shield Pack に固定できる。
-    // どちらもモデルと同じリグのクリップを使うので、別キャラクターへのリターゲットは行わない。
+    // 無ければ Sword and Shield Pack。dev_settings.ini の player_model=paladin で Sword and Shield Pack に固定できる
+    // どちらもモデルと同じリグのクリップを使うので、別キャラクターへのリターゲットは行わない
     const CharacterModelProfile& playerProfile =
         SelectPlayerModelProfile(GetDevSetting("player_model", "knight"));
     std::cout << "[Player] model=" << playerProfile.displayName
@@ -5833,12 +5932,12 @@ void GameScene::init()
     g_loadmodel[0].meshid = getfilename(playerProfile.meshPath);
     g_loadmodel[0].filename = playerProfile.meshPath;
     g_loadmodel[0].texdirectoryname = playerProfile.textureDirectory;
-    // 敵のモデル。Wyvern(購入アセット。リポジトリに入っていない)が置いてあればそれを使い、無ければ Cethiel のドラゴン。
-    // dev_settings.ini の enemy_model=cethiel で Cethiel に固定できる(見比べる用)。
-    // enemy_scale は拡大率に掛ける倍率(大きさの調整用。既定1)。
+    // 敵のモデル。Wyvern(購入アセット。リポジトリに入っていない)が置いてあればそれを使い、無ければ Cethiel のドラゴン
+    // dev_settings.ini の enemy_model=cethiel で Cethiel に固定できる(見比べる用)
+    // enemy_scale は拡大率に掛ける倍率(大きさの調整用。既定1)
     m_enemyProfile = &SelectEnemyModelProfile(GetDevSetting("enemy_model", "wyvern"));
-    // タイトル・リザルトの間に裏で読んでいた敵のモデルを受け取る(読みかけなら待つ)。
-    // モデルの読み込み(AssimpPerse)は共有の作業領域を使うので、ほかのモデルを読む前に必ずここで受け取る。
+    // タイトル・リザルトの間に裏で読んでいた敵のモデルを受け取る(読みかけなら待つ)
+    // モデルの読み込み(AssimpPerse)は共有の作業領域を使うので、ほかのモデルを読む前に必ずここで受け取る
     m_enemyPreloaded = EnemyPreload::Take(*m_enemyProfile);
     {
         float scaleFactor = 1.0f;
@@ -5851,16 +5950,16 @@ void GameScene::init()
     g_loadmodel[1].meshid = m_enemyProfile->meshId;
     g_loadmodel[1].filename = m_enemyProfile->meshPath;
     g_loadmodel[1].texdirectoryname = m_enemyProfile->textureDirectory;
-    // 大型のモデルは、間合い・攻撃の届く距離・歩幅を同じ割合で伸ばす(Combat::EnemyReachScale)。
+    // 大型のモデルは、間合い・攻撃の届く距離・歩幅を同じ割合で伸ばす(Combat::EnemyReachScale)
     {
         const float referenceScale = m_enemyProfile->combatReferenceScale > 0.0f
             ? m_enemyProfile->combatReferenceScale
             : m_enemyProfile->modelScale;
         Combat::EnemyReachScale() = m_enemyModelScale / referenceScale;
     }
-    // 闘技場の広さと登場の位置は、敵の大きさの倍率から決める(倍率1で従来の半径300・位置-120)。
+    // 闘技場の広さと登場の位置は、敵の大きさの倍率から決める (倍率1で半径300・位置-120)
     // 広さは面積が大きさに比例するくらい(平方根)に抑える。倍率どおりに広げると壁が遠すぎて、
-    // 壁際へ誘う・壁を背にする立ち回りが成り立たなくなる。
+    // 壁際へ誘う・壁を背にする立ち回りが成り立たなくなる
     const float sizeRatio = Combat::EnemyReachScale();
     SetArenaRadius(300.0f * std::sqrt(sizeRatio));
     m_enemyIntroLandingPosition = Vector3(0.0f, 0.0f, -120.0f * std::sqrt(sizeRatio));
@@ -5869,12 +5968,12 @@ void GameScene::init()
     m_combat.Reset();
     m_playerStamina = PLAYER_MAX_STAMINA;
     ApplyDebugEnemyStartHp();
-    // 撮影・調整用: dev_settings.ini の enemy_invincible=1 / player_invincible=1 で最初から無敵にする。
-    // 当たって演出は出るが、体力だけ減らない。デバッグ表示の「戦闘」タブでも切り替えられる。
+    // 撮影・調整用: dev_settings.ini の enemy_invincible=1 / player_invincible=1 で最初から無敵にする
+    // 当たって演出は出るが、体力だけ減らない。デバッグ表示の「戦闘」タブでも切り替えられる
     m_combat.SetEnemyDebugInvincible(GetDevSetting("enemy_invincible", "0") == "1");
     m_combat.SetPlayerDebugInvincible(GetDevSetting("player_invincible", "0") == "1");
-    // 確認・撮影用: hit_shapes=1 で、部位ごとの当たり判定の形を最初から描く(当たり判定タブの「当たり判定の形を描く」と同じ)。
-    // hit_shapes=2 なら「物陰でも透けて見せる」も入れる(敵の体の下に入ったプレイヤーの形を見るため)。
+    // 確認・撮影用: hit_shapes=1 で、部位ごとの当たり判定の形を最初から描く(当たり判定タブの「当たり判定の形を描く」と同じ)
+    // hit_shapes=2 なら「物陰でも透けて見せる」も入れる(敵の体の下に入ったプレイヤーの形を見るため)
     {
         const std::string hitShapes = GetDevSetting("hit_shapes", "0");
         if (hitShapes == "1" || hitShapes == "2")
@@ -5882,32 +5981,31 @@ void GameScene::init()
         if (hitShapes == "2")
             m_drawAttackCollisionXray = true;
     }
-    // 比較用: enemy_foot_plant=0 で尾回転の足の固定を切る(前の、足が流れる回り方に戻る)。
+    // 比較用: enemy_foot_plant=0 で尾回転の足の固定を切り、足が流れる回り方と見比べられるようにする
     m_enemyFootPlantEnabled = GetDevSetting("enemy_foot_plant", "1") != "0";
     m_enemyTurnStepSeconds = std::stof(GetDevSetting("enemy_turn_step_seconds", "0.20"));
     m_enemyTurnStepDistance = std::stof(GetDevSetting("enemy_turn_step_distance", "0.42"));
-    // 調整用: time_scale=0.25 のように書くと、最初からゆっくり動かす(F7 で変えられる)。
+    // 調整用: time_scale=0.25 のように書くと、最初からゆっくり動かす(F7 で変えられる)
     try { m_debugTimeScale = std::clamp(std::stof(GetDevSetting("time_scale", "1")), 0.05f, 1.0f); }
     catch (...) { m_debugTimeScale = 1.0f; }
     m_debugTimeFrozen = false;
     m_debugStepRequested = false;
-    // カメラ(3D)の初期匁E
     // 剣の軌跡。刃のワールド座標だけを渡す作りなので、
-    // 武器やキャラクターのモデルが変わっても初期化はこのままでよい。
+    // 武器やキャラクターのモデルが変わっても初期化はこのままでよい
     m_playerWeaponTrail.Initialize();
     m_hitEffect.Initialize();
     m_enemyFireball.Initialize();
     m_enemyMotionFx.Initialize();
-    // 尾は回転で大きく弧を描くので、剣より長く残して通り道を読ませる。
+    // 尾は回転で大きく弧を描くので、剣より長く残して通り道を読ませる
     m_enemyTailTrail.Initialize(32, 0.24f);
     m_enemyHeadTrail.Initialize(24, 0.22f);
-    // 床。以前の床(厚さ0.6の箱を-0.59に置いたもの)と上面の高さをそろえる(-0.29)。
-    // 色は試遊での指摘(距離感が分かりにくい)を受けて、まずはトレーニングステージ風にする。
-    // デバッグ表示の「撮影・調整用」から石の色合いへ切り替えられる。
-    // 形は壁の多角形に合わせる(壁の外へはみ出さない)。
+    // 床の上面の高さは ARENA_FLOOR_TOP_Y (-0.29) にする
+    // 距離感が分かりやすいよう、色はトレーニングステージ風にする
+    // デバッグ表示の「撮影・調整用」から石の色合いへ切り替えられる
+    // 形は壁の多角形に合わせる(壁の外へはみ出さない)
     m_arenaFloor.Initialize(
         ARENA_RADIUS, ARENA_WALL_SEGMENTS, ARENA_WALL_DEPTH, ARENA_FLOOR_TOP_Y, ArenaFloor::TrainingPalette());
-    // 床の見た目(既定は砂+薄い線)。撮影・比較用に dev_settings.ini の floor=sand / grid でも選べる。
+    // 床の見た目(既定は砂+薄い線)。撮影・比較用に dev_settings.ini の floor=sand / grid でも選べる
     {
         const std::string floorSetting = GetDevSetting("floor", "sand_lines");
         if (floorSetting == "sand")
@@ -5916,34 +6014,33 @@ void GameScene::init()
             m_arenaFloor.SetSurface(ArenaFloor::Surface::Grid);
     }
 
-    // 大型の敵は、戦闘カメラを引いて注視点を上げ、頭が画面の上で切れないようにする。
+    // 大型の敵は、戦闘カメラを引いて注視点を上げ、頭が画面の上で切れないようにする
     // 倍率2(背丈がプレイヤーの約1.8倍)で距離1.5倍・注視点1.35倍がちょうど頭まで収まった(撮影で確認)ので、
-    // その間を倍率に比例させる。倍率1(Cethiel)は従来どおり。
+    // その間を倍率に比例させる。倍率1 (Cethiel) では引きも注視点の上げも無い
     {
         const float extra = std::max(Combat::EnemyReachScale() - 1.0f, 0.0f);
         m_camera.SetFramingScale(1.0f + 0.5f * extra, 1.0f + 0.35f * extra);
     }
     m_camera.Init();
-    // 壁の内面(円で近似すると多角形の内側に収まる)より手前。
-    // カメラの手前の描画範囲(ニア面の角まで約1.3)が壁にかからないだけの余白を残す。
+    // 壁の内面(円で近似すると多角形の内側に収まる)より手前
+    // カメラの手前の描画範囲(ニア面の角まで約1.3)が壁にかからないだけの余白を残す
     m_camera.SetBoundaryRadius(ARENA_RADIUS - ARENA_WALL_DEPTH * 0.5f - 2.0f);
-    // ロックオン中に壁を背にしたら横へ回り込むための円。UpdateArenaCameraCollision と同じ円を使う。
-    // dev_settings.ini の camera_wall_slide=0 で回り込みを切る(以前の「縮めるだけ」と見比べる用)。
+    // ロックオン中に壁を背にしたら横へ回り込むための円。UpdateArenaCameraCollision と同じ円を使う
+    // dev_settings.ini の camera_wall_slide=0 で回り込みを切る(壁際でカメラの距離を縮めるだけの動きと見比べる用)
     m_camera.SetWallSafeRadius(GetDevSetting("camera_wall_slide", "1") != "0" ? CAMERA_WALL_SAFE_RADIUS : 0.0f);
-    // 攻撃中の寄せは、この基準距離からの相対で決める。
-    // カメラ側の既定値を正としておくことで、片方だけ書き換えたときのズレを防ぐ。
+    // 攻撃中の寄せは、この基準距離からの相対で決める
+    // カメラ側の既定値を正としておくことで、片方だけ書き換えたときのズレを防ぐ
     m_cameraBaseDistance = m_camera.GetLookDistance();
     m_cameraDistanceCurrent = m_cameraBaseDistance;
     m_cameraBaseTargetHeight = m_camera.GetTargetHeight();
 
-    // ローカル軸表示用線蛛Eの初期匁E
+    // 古い物理のデバッグ表示で、ローカル軸を描く長さ100の線分
     m_segments[0] = std::make_unique<Segment>(Vector3(0, 0, 0), Vector3(100, 0, 0));
     m_segments[1] = std::make_unique<Segment>(Vector3(0, 0, 0), Vector3(0, 100, 0));
     m_segments[2] = std::make_unique<Segment>(Vector3(0, 0, 0), Vector3(0, 0, 100));
 
-    // シェーダを生戁E
-    // 登録済みの名前は登録し直されない(ResourceManager::Register)。登録済みならコンパイルも省く。
-    // シェーダーのコンパイルは読み込みの中で一番時間がかかる(1組で約0.3秒)。
+    // 登録済みの名前は登録し直されない(ResourceManager::Register)。登録済みならコンパイルも省く
+    // シェーダーのコンパイルは読み込みの中で一番時間がかかる(1組で約0.3秒)
     if (!ShaderManager::Contains("Shader3DSkin") || !ShaderManager::Contains("Shader3D"))
     {
         std::unique_ptr<CShader> shader{};
@@ -5955,10 +6052,8 @@ void GameScene::init()
         ShaderManager::Register<CShader>("Shader3D", std::move(shader));
 
         std::unique_ptr<CShader> skinShader = std::make_unique<CShader>();
-        // LBS/DQSハイブリッドスキニング。純粋なLBSは捻りで体積が潰れるため、
-        // 攻撃モーションで腕・胴を大きく回すと破綻していた。
-        // 純LBS版と比較したい場合は、TitleSceneの登録と合わせて vertexLightingOneSkinVSSafe.hlsl に戻す。
-        // 技術的な背景は docs/スキニング技術解説.md を参照。
+        // LBS と DQS を組み合わせたスキニング。LBS だけでは捻りで体積が潰れ、攻撃モーションで腕や胴を大きく回すと形が崩れる
+        // LBS だけの版と比べる場合は、TitleScene の登録と合わせて vertexLightingOneSkinVSSafe.hlsl を使う
         skinShader->Create(
             "shader/vertexLightingOneSkinVSHybrid.hlsl",
             "shader/vertexLightingSkinPS.hlsl"
@@ -5967,7 +6062,7 @@ void GameScene::init()
     }
 
     // 撮影・調整用の連続保存(dev_settings.ini の capture_dir / capture_start / capture_interval /
-    // capture_count / capture_exit)。詳しくは GameScene.h の CaptureFrameIfRequested を参照。
+    // capture_count / capture_exit)。保存の手順は CaptureFrameIfRequested にある
     {
         const std::string dir = GetDevSetting("capture_dir", "");
         if (!dir.empty())
@@ -5983,7 +6078,7 @@ void GameScene::init()
             m_captureHitFit = GetDevSetting("capture_hit_fit", "0") == "1";
         }
     }
-    // 戦闘記録と、回避中の攻撃入力の自動確認(GameScene.h の OpenCombatLog・UpdateInputProbe を参照)。
+    // 戦闘記録と、回避中の攻撃入力の自動確認(GameScene.h の OpenCombatLog・UpdateInputProbe を参照)
     OpenCombatLog();
     m_holdAttackBufferDuringDodge = GetDevSetting("dodge_attack_buffer_hold", "1") != "0";
     {
@@ -5995,7 +6090,7 @@ void GameScene::init()
         m_inputProbeAttackSent = false;
         if (m_inputProbeEnabled)
         {
-            // 既定は回避の前半・後半・終わった後。回避は0.50秒、予約は0.30秒。
+            // 既定は回避の前半・後半・終わった後。回避は0.50秒、予約は0.30秒
             std::string offsets = GetDevSetting("input_probe_offsets", "0.05,0.10,0.15,0.20,0.25,0.30,0.35,0.40,0.45,0.55");
             size_t begin = 0;
             while (begin < offsets.size())
@@ -6010,9 +6105,9 @@ void GameScene::init()
             }
         }
     }
-    // 敵の攻撃を1種類に固定する(dev_settings.iniの force_enemy_attack=slam|bite|sweep|spin|fireball|charge)。
-    // 3種類の構えを見比べるとき、通常の選択では狙った攻撃が出るまで待つことになるため。
-    // 未指定なら通常どおり敵AIが選ぶ。デバッグ表示のチェックボックスからも切り替えられる。
+    // 敵の攻撃を1種類に固定する(dev_settings.iniの force_enemy_attack=slam|bite|sweep|spin|fireball|charge)
+    // 3種類の構えを見比べるとき、通常の選択では狙った攻撃が出るまで待つことになるため
+    // 未指定なら通常どおり敵AIが選ぶ。デバッグ表示のチェックボックスからも切り替えられる
     {
         const std::string forced = GetDevSetting("force_enemy_attack", "");
         if (forced == "slam" || forced == "bite" || forced == "sweep" || forced == "spin" ||
@@ -6025,15 +6120,13 @@ void GameScene::init()
         }
     }
     // 技(コンボの各段・ダッシュ攻撃)のクリップと時間は、攻撃のタイムラインのファイルから読む
-    // (assets/data/attack_timeline.txt。ゲーム内のタイムラインエディター(F6)で編集・保存する)。
-    // ファイルが無ければ Combat::DefaultPlayerAttack() の既定値を使う。
-    // 以前は dev_settings.ini の weak1〜3・heavy1〜3・dash_attack でクリップを差し替えていたが、
-    // クリップを替えると判定の位置も見直す必要があり、iniでは時間を直せなかった。
-    // クリップの選択はエディターへ移した(クリップを替えて、その場で判定を合わせ直せる)。
+    // (assets/data/attack_timeline.txt。ゲーム内のタイムラインエディター(F6)で編集・保存する)
+    // ファイルが無ければ Combat::DefaultPlayerAttack() の既定値を使う
+    // クリップを替えると判定の時間も見直す必要があるため、クリップの選択もエディターで行い、その場で判定を合わせ直せるようにする
     // 読むのは起動して最初の1回だけ。リトライでこのシーンを作り直すたびに読み直すと、
-    // エディターで調整して保存していない値が、ファイルの値で上書きされて消えてしまう。
-    // 技の既定値とファイルはプレイヤーのモデルごとに分かれている(クリップの骨格が違うため)。
-    // 騎士は assets/data/attack_timeline_knight.txt(Combat::DefaultKnightAttack)。
+    // エディターで調整して保存していない値が、ファイルの値で上書きされて消えてしまう
+    // 技の既定値とファイルはプレイヤーのモデルごとに分かれている(クリップの骨格が違うため)
+    // 騎士は assets/data/attack_timeline_knight.txt(Combat::DefaultKnightAttack)
     static bool attackTimelineLoaded = false;
     if (!attackTimelineLoaded)
     {
@@ -6041,13 +6134,12 @@ void GameScene::init()
         attackTimelineLoaded = true;
     }
     LogStartup("game: shaders/settings done");
-    // 以前はドラゴンの静的メッシュ(CStaticMesh)も別に読んでいたが、使い道は大きさ(境界)を求めるだけで、
-    // アニメーション用メッシュと同じ頂点を持っている。Wyvern では2回読むだけで約2.7秒余計にかかっていたので、
-    // アニメーション用メッシュの頂点から求める(下の「敵のローカル境界球とモデル境界」)。
+    // 竜の大きさ (境界) は、静的メッシュを別に読まずにアニメーション用メッシュの頂点から求める (下の「敵のローカル境界球とモデル境界」)
+    // 同じ頂点のモデルを2回読むと、Wyvern では約2.7秒余計にかかる
     if (g_loadmodel[0].meshid.empty())
         g_loadmodel[0].meshid = getfilename(g_loadmodel[0].filename);
 
-    // タイトル・リザルトの間に裏で読んでおいたものがあれば受け取る(EnemyPreload)。無ければここで読む。
+    // タイトル・リザルトの間に裏で読んでおいたものがあれば受け取る(EnemyPreload)。無ければここで読む
     std::unique_ptr<EnemyPreloadData> preloaded = std::move(m_enemyPreloaded);
     if (preloaded && preloaded->mesh && preloaded->clips)
     {
@@ -6065,12 +6157,12 @@ void GameScene::init()
         LogStartup("game: enemy model loaded");
     }
     m_enemyAnimationMesh->SetUseAnimationScaleKeys(m_enemyProfile->useAnimationScaleKeys);
-    // 接地の計算(GetAnimatedLowestLocalHeight)は毎フレーム全頂点をスキニングし直す。
-    // Wyvern は頂点が多い(Cethiel の数十倍)ので、間引いた頂点で最下点を求める。
+    // 接地の計算(GetAnimatedLowestLocalHeight)は毎フレーム全頂点をスキニングし直す
+    // Wyvern は頂点が多い(Cethiel の数十倍)ので、間引いた頂点で最下点を求める
     m_enemyAnimationMesh->SetGroundingSampleBudget(8000);
     m_enemyBoneComb.Create();
-    // クリップはモデルの表から EnemyPreload::LoadEnemyClips が決まった名前で読んである。
-    // ファイルが無かったクリップは読まれていないので nullptr のままにする。
+    // クリップはモデルの表から EnemyPreload::LoadEnemyClips が決まった名前で読んである
+    // ファイルが無かったクリップは読まれていないので nullptr のままにする
     const auto loadEnemyClip = [this](const std::string& path, const char* name) -> aiAnimation*
     {
         if (path.empty() || !m_enemyAnimationData->HasAnimation(name))
@@ -6091,7 +6183,7 @@ void GameScene::init()
     m_enemyTurnRightAnimation = loadEnemyClip(m_enemyProfile->turnRightClip, "turn_right");
     m_enemyTailSpinAnimations[0] = loadEnemyClip(m_enemyProfile->tailSpinLeftClip, "tail_spin_left");
     m_enemyTailSpinAnimations[1] = loadEnemyClip(m_enemyProfile->tailSpinRightClip, "tail_spin_right");
-    // 左右どちらかしか無いと片方の向きだけ回り方が変わるので、両方そろったときだけ使う。
+    // 左右どちらかしか無いと片方の向きだけ回り方が変わるので、両方そろったときだけ使う
     if (m_enemyTailSpinAnimations[0] == nullptr || m_enemyTailSpinAnimations[1] == nullptr)
         m_enemyTailSpinAnimations[0] = m_enemyTailSpinAnimations[1] = nullptr;
     enemy::setTailSpinFromClip(m_enemyTailSpinAnimations[0] != nullptr);
@@ -6099,20 +6191,20 @@ void GameScene::init()
     m_enemyDamageAnimation = loadEnemyClip(m_enemyProfile->damageClip, "damage");
     m_enemyThreatAnimation = loadEnemyClip(m_enemyProfile->threatClip, "threat");
     m_enemyWeakWalkAnimation = loadEnemyClip(m_enemyProfile->weakWalkClip, "weak_walk");
-    // 怯みをクリップで見せるときは、手続きの前後の傾きを足さない(のけぞりはクリップにある)。
+    // 怯みをクリップで見せるときは、手続きの前後の傾きを足さない(のけぞりはクリップにある)
     enemy::setFlinchFromClip(m_enemyDamageAnimation != nullptr);
-    // 威嚇のクリップが無いモデルは威嚇しない(手続きの姿勢だけでは、ただ止まっているように見える)。
+    // 威嚇のクリップが無いモデルは威嚇しない(手続きの姿勢だけでは、ただ止まっているように見える)
     enemy::setThreatEnabled(m_enemyThreatAnimation != nullptr);
-    // 弱り具合は瀕死の歩き(crawl)と息づかいで見せる。全身を傾ける古い手続きの姿勢は重ねない。
+    // 弱り具合は瀕死の歩き(crawl)と息づかいで見せる。全身を傾ける古い手続きの姿勢は重ねない
     enemy::setConditionFromClip(m_enemyWeakWalkAnimation != nullptr);
-    // 足で立たせるために、足の骨から足の裏までの厚みを測っておく。
+    // 足で立たせるために、足の骨から足の裏までの厚みを測っておく
     MeasureEnemyFootClearance();
     // 足で立たせるモデルで、胸を動かしても前足を地面に残せる(胸の骨と前足首の骨がある)なら、
-    // 火球の反る・突き出す傾きを全身ではなく胸で見せる(全身を傾けると片側の2本が床から浮く)。
+    // 火球の反る・突き出す傾きを全身ではなく胸で見せる(全身を傾けると片側の2本が床から浮く)
     enemy::setAttackTiltOnChest(m_enemyFootClearance > 0.0f &&
         m_enemyProfile->HasBone(EnemyBone::BreathSpine) &&
         m_enemyProfile->HasBone(EnemyBone::FrontAnkleL) && m_enemyProfile->HasBone(EnemyBone::FrontAnkleR));
-    // 咆哮・攻撃の動きをクリップで見せるときは、敵の側で手続きの姿勢(全身の傾き・首やあごの構え)を足さない。
+    // 咆哮・攻撃の動きをクリップで見せるときは、敵の側で手続きの姿勢(全身の傾き・首やあごの構え)を足さない
     enemy::setClipDrivenPoses(
         m_enemyRoarAnimation != nullptr,
         std::any_of(m_enemyAttackClipAnimations.begin(), m_enemyAttackClipAnimations.end(),
@@ -6122,7 +6214,7 @@ void GameScene::init()
     m_enemyPreviousTimeDrivenClip = nullptr;
     m_enemyLocomotionPreviousValid = false;
     m_enemyLocomotionSpeed = 0.0f;
-    // 最初は立ち姿勢(待機の最初のコマ。4本の足がすべて地面に着いた構え)。
+    // 最初は立ち姿勢(待機の最初のコマ。4本の足がすべて地面に着いた構え)
     if (m_enemyWalkAnimation != nullptr || m_enemyIdleAnimation != nullptr)
     {
         m_enemyAnimationMesh->SetCurentAnimation(
@@ -6135,7 +6227,7 @@ void GameScene::init()
     }
     m_enemyBoneComb.Update();
 
-    // 敵のローカル境界球とモデル境界を作成する。
+    // 敵のローカル境界球とモデル境界を作成する
     {
         const CStaticMesh* mesh = m_enemyAnimationMesh.get();
         if (mesh == nullptr || mesh->GetVertices().empty())
@@ -6158,8 +6250,8 @@ void GameScene::init()
             m_localEnemyMeshBounds =
                 GM31::GE::Collision::BuildLocalAABBFromVertices(vs);
         }
-        // プレイヤーと押し合う球を胴の大きさにする(モデルの表に胴の球があるとき)。
-        // モデル全体を包む球のままだと、尾と翼まで含んで半径が100を超え、頭へ近づけない。
+        // プレイヤーと押し合う球を胴の大きさにする(モデルの表に胴の球があるとき)
+        // モデル全体を包む球のままだと、尾と翼まで含んで半径が100を超え、頭へ近づけない
         if (m_enemyProfile->bodyCollisionRadius > 0.0f)
         {
             m_localbsenemy = {
@@ -6171,13 +6263,13 @@ void GameScene::init()
 
     m_flightBackdrop.Initialize();
 
-    // 飛来の場面(ローディング画面)。タイトル・リザルトから来たときだけ流す。
-    // 本編だけで動かしているとき(gameloop=0・F1)は、調整のたびに待たされないよう流さない。
-    // 調整・撮影用: dev_settings.ini の flight_intro=1 でいつでも流せる。
+    // 飛来の場面(ローディング画面)。タイトル・リザルトから来たときだけ流す
+    // 本編だけで動かしているとき(gameloop=0・F1)は、調整のたびに待たされないよう流さない
+    // 調整・撮影用: dev_settings.ini の flight_intro=1 でいつでも流せる
     const bool playFlight = GameFlow::ConsumeFlightIntroRequest() || GetDevSetting("flight_intro", "0") == "1";
     if (playFlight && GetDevSetting("no_enemy", "0") != "1")
     {
-        // ドラゴンが飛んでいる間に、残りを裏のスレッドで読む。終わると UpdateDragonFlight が仕上げを呼ぶ。
+        // ドラゴンが飛んでいる間に、残りを裏のスレッドで読む。終わると UpdateDragonFlight が仕上げを呼ぶ
         m_flightActive = true;
         m_flightTime = 0.0f;
         m_flightDiveTime = 0.0f;
@@ -6191,39 +6283,35 @@ void GameScene::init()
     FinishSceneInit();
 }
 
-/**
- * @brief 裏のスレッドで読むもの。読み込みの大半(シェーダーのコンパイル・モデルとクリップのファイル解析)はここにある。
- *
- * ここで使ってよいのは「描画文脈(ID3D11DeviceContext)に触らないもの」だけ。
- * デバイス(ID3D11Device)はスレッドをまたいで使えるが、描画文脈はメインスレッドが描画に使っている。
- *   - CShader::Create … デバイスだけ
- *   - CStaticMesh::Load・CAnimationMesh::LoadWithoutRenderResources … ファイル解析とテクスチャの作成(デバイスだけ)
- *   - CMaterial::Create・CStaticMeshRenderer::Init は描画文脈を使うので、ここでは呼ばない(FinishSceneInit で呼ぶ)
- *
- * AssimpPerse はグローバル変数へ読み込むので、モデルの読み込みは同時に1つだけ。
- * これが動いている間、メインスレッドはモデルを読まない。
- */
+//----------------------------------------------------------------------------
+//! 裏のスレッドで、シェーダーのコンパイルとモデル・クリップのファイル解析を行う
+//! @detail ここで使ってよいのは、描画コンテキスト (ID3D11DeviceContext) に触らない処理だけです。
+//!         デバイス (ID3D11Device) はスレッドをまたいで使えますが、描画コンテキストはメインスレッドの描画に使われています。
+//!         CShader::Create と、CStaticMesh::Load・CAnimationMesh::LoadWithoutRenderResources はデバイスだけを使います。
+//!         CMaterial::Create・CStaticMeshRenderer::Init は描画コンテキストを使うため、ここでは呼ばず FinishSceneInit で呼びます。
+//!         AssimpPerse はグローバル変数へ読み込むため、モデルの読み込みは同時に1つだけで、この間メインスレッドではモデルを読みません。
+//----------------------------------------------------------------------------
 void GameScene::LoadPlayerAssetsOnWorker()
 {
     const CharacterModelProfile& playerProfile = GetPlayerModelProfile();
-    // クリップはモデルごとの表(CharacterModelProfile)から引く。iniのキーで差し替えられる。
+    // クリップのファイル名はモデルごとの表 (CharacterModelProfile) から読み出す。ini のキーで差し替えられる
     const auto locomotionClip = [&playerProfile](LocomotionClipSlot slot) {
         return playerProfile.locomotionClips[static_cast<size_t>(slot)];
     };
 
-    // 読むクリップ(ファイルと名前)を先に決めておく。読むかどうかの条件は、下で使うときと同じものをここで1回だけ見る。
+    // 読むクリップ(ファイルと名前)を先に決めておく。読むかどうかの条件は、下で使うときと同じものをここで1回だけ見る
     std::vector<std::pair<std::string, std::string>> clipLoads;
     clipLoads.emplace_back(locomotionClip(LocomotionClipSlot::WalkForward), "walk");
     clipLoads.emplace_back(locomotionClip(LocomotionClipSlot::RunForward), "run");
-    // 待機モーション。idleクリップは何種類かあるので、これもiniで差し替えられるようにする。
+    // 待機モーション。idleクリップは何種類かあるので、これもiniで差し替えられるようにする
     clipLoads.emplace_back(GetDevSetting("idle", playerProfile.idleClip), "idle");
     for (int index = 0; index < 3; ++index)
     {
         clipLoads.emplace_back(Combat::PlayerComboStepOf(false, index + 1).clipFile, "weak_attack_" + std::to_string(index + 1));
         clipLoads.emplace_back(Combat::PlayerComboStepOf(true, index + 1).clipFile, "heavy_attack_" + std::to_string(index + 1));
     }
-    // 移動のブレンドツリーの8本(左右が逆に見える場合は dev_settings.ini で差し替えられる。キーは LocomotionClipKey)。
-    // 無いクリップ(ファイル名が空)は読まない。同じ歩調の前向きクリップで代用される。
+    // 移動のブレンドツリーの8本(左右が逆に見える場合は dev_settings.ini で差し替えられる。キーは LocomotionClipKey)
+    // 無いクリップ(ファイル名が空)は読まない。同じ歩調の前向きクリップで代用される
     std::array<bool, static_cast<size_t>(LocomotionClipSlot::Count)> hasBlendClip{};
     for (size_t index = 0; index < hasBlendClip.size(); ++index)
     {
@@ -6233,38 +6321,38 @@ void GameScene::LoadPlayerAssetsOnWorker()
         if (hasBlendClip[index])
             clipLoads.emplace_back(file, std::string("blend_") + LocomotionClipKey(slot));
     }
-    // 被弾ののけぞり。手持ちのクリップにある「impact」を使う(新規アセットは追加しない)。
+    // 被弾ののけぞり。手持ちのクリップにある「impact」を使う(新規アセットは追加しない)
     const std::string impactFile = GetDevSetting("impact", playerProfile.impactClip);
     if (!impactFile.empty())
         clipLoads.emplace_back(impactFile, "impact");
-    // ダッシュ攻撃(走りながら弱攻撃)。モンハンの片手剣の突進斬りの役。
+    // ダッシュ攻撃 (走りながら弱攻撃) は、走りの勢いのまま踏み込んで斬る技
     clipLoads.emplace_back(Combat::PlayerDashAttackStep().clipFile, "dash_attack");
-    // 力尽きるモーション(決着の演出)。dev_settings.ini の death で差し替えて見比べられる。
-    // 騎士には力尽きるクリップが無いので、そのときは設定しない(立ったまま決着の演出になる)。
+    // 力尽きるモーション(決着の演出)。dev_settings.ini の death で差し替えて見比べられる
+    // 騎士には力尽きるクリップが無いので、そのときは設定しない(立ったまま決着の演出になる)
     const std::string deathFile = GetDevSetting("death", playerProfile.deathClip);
     if (!deathFile.empty())
         clipLoads.emplace_back(deathFile, "death");
-    // 回避の前転。クリップが無い(読めない)ときはプログラムで組んだ前転になる。
-    // dev_settings.ini の dodge で差し替えて見比べられる(dodge=none でプログラムの前転)。
+    // 回避の前転。クリップが無い(読めない)ときはプログラムで組んだ前転になる
+    // dev_settings.ini の dodge で差し替えて見比べられる(dodge=none でプログラムの前転)
     const std::string dodgeFile = GetDevSetting("dodge", playerProfile.dodgeClip);
     const bool hasDodgeClip = !dodgeFile.empty() && dodgeFile != "none" && std::filesystem::exists(dodgeFile);
     if (hasDodgeClip)
         clipLoads.emplace_back(dodgeFile, "dodge");
 
-    // シェーダー・クリップ・騎士のモデルは互いに使わないので、3本に分けて同時に読む。
-    // 保存ファイル(cache/)の無い初回(別のPCで最初に起動したときなど)は、順に読むとDebug版で約7秒かかっていた
-    // (シェーダー約1.7秒・モデル約3.7秒・クリップ17本約1.7秒)。
+    // シェーダー・クリップ・騎士のモデルは互いに使わないので、3本に分けて同時に読む
+    // 保存ファイル (cache/) の無い初回 (別の PC で最初に起動したときなど) は、順に読むと Debug 版で約7秒かかる
+    // (シェーダー約1.7秒・モデル約3.7秒・クリップ17本約1.7秒)
     // - クリップは CAnimationData が1つずつ自分の Assimp::Importer で読むので、モデルの読み込み(AssimpPerse の共有の
-    //   作業領域を LoadMutex で守っている)と同時に動いてよい(敵の先読み EnemyPreload も同じ形で読んでいる)。
-    // - m_playerAnimationData はクリップのスレッドだけが触り、受け取るまで(get)ほかからは触らない。
-    // - シェーダーと光のにじみ・モーションブラーの準備はデバイスしか使わない(ShaderBlobCache は中で排他している)。
+    //   作業領域を LoadMutex で守っている)と同時に動いてよい(敵の先読み EnemyPreload も同じ形で読んでいる)
+    // - m_playerAnimationData はクリップのスレッドだけが触り、受け取るまで(get)ほかからは触らない
+    // - シェーダーと光のにじみ・モーションブラーの準備はデバイスしか使わない(ShaderBlobCache は中で排他している)
     std::future<void> clipsLoaded = std::async(std::launch::async, [this, &clipLoads]() {
         for (const auto& [file, name] : clipLoads)
             m_playerAnimationData.LoadAnimation(file, name);
     });
     std::future<void> shadersLoaded = std::async(std::launch::async, [this]() {
-        // 影生成パス用の深度専用シェーダー。
-        // 本描画とは別に、ライトから見た深度だけを書き込むために使う。
+        // 影生成パス用の深度専用シェーダー
+        // 本描画とは別に、ライトから見た深度だけを書き込むために使う
         m_shadowDepthShader.Create(
             "shader/shadowDepthVS.hlsl",
             "shader/shadowDepthPS.hlsl");
@@ -6279,7 +6367,7 @@ void GameScene::LoadPlayerAssetsOnWorker()
                 m_motionBlur.SetStrength(std::stof(blurStrength));
         }
         m_motionBlur.SetDebugViewEnabled(GetDevSetting("motion_blur_debug", "0") == "1");
-        // エフェクトの光のにじみ。消すと光る板だけになる(見比べ用)。
+        // エフェクトの光のにじみ。消すと光る板だけになる(見比べ用)
         EffectGlow::Get().Init();
         EffectGlow::Get().SetEnabled(GetDevSetting("effect_glow", "1") != "0");
         {
@@ -6292,15 +6380,15 @@ void GameScene::LoadPlayerAssetsOnWorker()
     m_playerAnimationMesh = std::make_unique<CAnimationMesh>();
     m_playerAnimationMesh->LoadWithoutRenderResources(g_loadmodel[0].filename, g_loadmodel[0].texdirectoryname);
     m_playerAnimationMesh->ApplyModelProfile(playerProfile);
-    // 前転中と倒れている間は、接地を頂点の最下点(GetAnimatedLocalMinY)で求めるので、毎フレーム全頂点をCPUで変形する。
-    // 騎士は頂点が多く、Debugビルドでは前転の間ずっと1フレームに約39msかかり、前転のたびに止まっていた(実測)。
-    // 敵と同じく、間引いた頂点で最下点を求める(間引いた後は約4.5ms)。
+    // 前転中と倒れている間は、接地を頂点の最下点(GetAnimatedLocalMinY)で求めるので、毎フレーム全頂点をCPUで変形する
+    // 騎士は頂点が多く、Debug ビルドで全頂点を変形すると前転の間ずっと1フレームに約39ミリ秒かかり、前転のたびに止まる (実測)
+    // 敵と同じく、間引いた頂点で最下点を求める (間引いた後は約4.5ミリ秒)
     m_playerAnimationMesh->SetGroundingSampleBudget(8000);
     m_playerAnimator.Initialize(*m_playerAnimationMesh, playerProfile);
-    // 部位ごとの受ける形(頭・胴・腕・脚)を作る骨を、モデルの表から選んでおく。
+    // 部位ごとの受ける形(頭・胴・腕・脚)を作る骨を、モデルの表から選んでおく
     ResolvePlayerJointBones();
 
-    // ここから下はクリップを使うので、読み終わるのを待つ。
+    // ここから下はクリップを使うので、読み終わるのを待つ
     clipsLoaded.get();
     m_playerWalkAnimation = m_playerAnimationData.GetAnimation("walk", 0);
     aiAnimation* playerRunAnimation = m_playerAnimationData.GetAnimation("run", 0);
@@ -6316,10 +6404,10 @@ void GameScene::LoadPlayerAssetsOnWorker()
     aiAnimation* playerIdleAnimation = m_playerAnimationData.GetAnimation("idle", 0);
     m_playerAnimator.SetLocomotionAnimations(m_playerWalkAnimation, playerRunAnimation);
 
-    // 移動のブレンドツリー。前後左右 × 歩き/走り の8本を速度で混ぜる。
-    // どのクリップをどの方向へ使うかはモデルごとの表(CharacterModelProfile::locomotionClips)。
+    // 移動のブレンドツリー。前後左右 × 歩き/走り の8本を速度で混ぜる
+    // どのクリップをどの方向へ使うかはモデルごとの表(CharacterModelProfile::locomotionClips)
     {
-        // 並び順は CCharacterAnimator の [方向(前,右,後,左) x 2 + 歩調(歩き,走り)] に合わせる。
+        // 並び順は CCharacterAnimator の [方向(前,右,後,左) x 2 + 歩調(歩き,走り)] に合わせる
         std::array<aiAnimation*, 8> blendClips{};
         static_assert(std::tuple_size_v<decltype(blendClips)> == static_cast<size_t>(LocomotionClipSlot::Count));
         for (size_t index = 0; index < blendClips.size(); ++index)
@@ -6363,27 +6451,27 @@ void GameScene::LoadPlayerAssetsOnWorker()
     if (playerRunAnimation == nullptr)
         std::cout << "[Player] run animation not loaded" << std::endl;
     shadersLoaded.get();
-    // 飛来の場面の裏で読むときは、ここで読み込みが終わる(ローディングの長さを見るため)。
+    // 飛来の場面の裏で読むときは、ここで読み込みが終わる(ローディングの長さを見るため)
     LogStartup("game: worker assets loaded");
 }
 
-/**
- * @brief 読み込みの仕上げ。描画文脈を使う準備と、読み込んだものを使う初期化。メインスレッドで呼ぶ。
- * 飛来の場面の途中で動くので、時間のかかることはここへ置かない(裏のスレッドへ回す)。
- */
+//----------------------------------------------------------------------------
+//! 読み込みの仕上げとして、描画コンテキストを使う準備と読み込んだものを使う初期化をメインスレッドで行う
+//! @detail 飛来の場面の途中で動くため、時間のかかる処理はここへ置かず裏のスレッドで行います。
+//----------------------------------------------------------------------------
 void GameScene::FinishSceneInit()
 {
     const CharacterModelProfile& playerProfile = GetPlayerModelProfile();
     m_playerAnimationMesh->InitRenderResources();
 
-    // 攻撃のタイムラインエディター(F6)。クリップの読み込みとイベントの再生はこのシーンが受け持つ。
+    // 攻撃のタイムラインエディター(F6)。クリップの読み込みとイベントの再生はこのシーンが受け持つ
     m_timelineEditor.Initialize({
         [this](Combat::PlayerAttackSlot slot) { return ReloadAttackClip(slot); },
         [this](const Combat::TimelineEvent& event) { FireTimelineEvent(event); },
     });
     m_playerBoneComb.Create();
-    // 最初の描画前に立ち姿を適用する。
-    // 空の姿勢のままだと、更新が止まったフレームでモデルがTポーズになるためである。
+    // 最初の描画前に立ち姿を適用する
+    // 空の姿勢のままだと、更新が止まったフレームでモデルがTポーズになるためである
     m_playerAnimator.Update(
         *m_playerAnimationMesh,
         m_playerBoneComb,
@@ -6392,14 +6480,14 @@ void GameScene::FinishSceneInit()
     m_player = std::make_unique<player>(this);
     m_player->init();
     SRT playerModelSrt = m_player->getSRT();
-    // Fallen Paladinは小さい単位で作られているため、ゲーム内表示の基準倍率を10にする。
-    // 下で同じ頂点とSRTからOBBを作り直し、表示倍率と衝突寸法を一致させる。
+    // Fallen Paladinは小さい単位で作られているため、ゲーム内表示の基準倍率を10にする
+    // 下で同じ頂点とSRTからOBBを作り直し、表示倍率と衝突寸法を一致させる
     playerModelSrt.scale = playerProfile.modelScale;
     m_player->setSRT(playerModelSrt);
 
-    // 壁パネルを重ねて闘技場の外周を作る。
+    // 壁パネルを重ねて闘技場の外周を作る
     // 通常のm_wallsへ登録することで、プレイヤー移動、敵AI、回避距離、
-    // 衝突デバッグが同じ境界を共有する。
+    // 衝突デバッグが同じ境界を共有する
     m_walls.clear();
     m_walls.reserve(ARENA_WALL_SEGMENTS);
     for (int i = 0; i < ARENA_WALL_SEGMENTS; ++i)
@@ -6420,20 +6508,19 @@ void GameScene::FinishSceneInit()
         arenaWall->calcEqation();
         m_walls.push_back(std::move(arenaWall));
     }
-    // 見た目の石の壁。m_walls と同じ並び・大きさで作る(衝突は m_walls のまま)。
+    // 見た目の石の壁。m_walls と同じ並び・大きさで作る(衝突は m_walls のまま)
     m_arenaStoneWall.Initialize(ARENA_RADIUS, ARENA_WALL_SEGMENTS, ARENA_WALL_HEIGHT, ARENA_WALL_DEPTH);
 
     m_enemies.reserve(INITIAL_ENEMYNUM);
     for (int ecnt = 0; ecnt < INITIAL_ENEMYNUM; ecnt++) {       Vector3 enemyPos = m_enemyIntroLandingPosition;         float enemyRotY = 0.0f;         m_enemies.push_back(createEnemyObject(this, m_player.get(), enemyPos, enemyRotY, m_enemyModelScale));   }
-    // 調整用: dev_settings.ini の no_enemy=1 で敵を置かずに始める(素振りでモーションを確かめるため)。
-    // 敵の境界の計算にはモデルが要るので、敵は一度作ってから外す。
+    // 調整用: dev_settings.ini の no_enemy=1 で敵を置かずに始める(素振りでモーションを確かめるため)
+    // 敵の境界の計算にはモデルが要るので、敵は一度作ってから外す
     const bool startWithoutEnemy = GetDevSetting("no_enemy", "0") == "1";
     StartEnemyIntro();
-    // プレイヤーのローカル境界球とモデル境界を作成する。
+    // プレイヤーのローカル境界球とモデル境界を作成する
     {
-        // 以前は大きさを測るためだけに、同じモデルを静的メッシュ(CStaticMesh)としてもう1回読んでいた。
-        // 中身はアニメーション用メッシュと同じ頂点(どちらも頂点を変換せずに読む)で、
-        // 騎士では1回目の読み込みが約3.5秒(Debug版)長くなっていたので、アニメーション用メッシュの頂点から求める。
+        // 大きさは、同じモデルを静的メッシュとしてもう1回読まずに、アニメーション用メッシュの頂点から求める
+        // どちらも頂点を変換せずに読むため中身は同じ頂点で、騎士ではもう1回読むと読み込みが約3.5秒 (Debug 版) 長くなる
         const CStaticMesh* mesh = m_playerAnimationMesh.get();
         const std::vector<VERTEX_3D>& vertices = mesh->GetVertices();
 
@@ -6448,9 +6535,9 @@ void GameScene::FinishSceneInit()
             GM31::GE::Collision::BuildLocalAABBFromVertices(vs);
 
         // フィールドの高さはy=-0.3である。読み込んだモデルの原点が足元とは
-        // 限らないため、実頂点の最小Yから描画専用の持ち上げ量を求める。
+        // 限らないため、実頂点の最小Yから描画専用の持ち上げ量を求める
         // 物理のSRTはy=0のままにし、描画、剣の接続、見た目のOBBだけが
-        // getRenderSRT()を使うことで、足をフィールドへ正確に接地させる。
+        // getRenderSRT()を使うことで、足をフィールドへ正確に接地させる
         const float playerGroundY = playerProfile.groundY;
         const float playerScaleY = m_player->getSRT().scale.y;
         m_playerGroundY = playerGroundY;
@@ -6459,9 +6546,9 @@ void GameScene::FinishSceneInit()
         m_player->setVisualGroundOffsetY(m_playerStandingGroundOffsetY);
     }
 
-    // 敵は描画時にX軸へ+90度回転させている(ドラゴンのモデルが傾いた姿勢で作られているため)。
+    // 敵は描画時にX軸へ+90度回転させている(ドラゴンのモデルが傾いた姿勢で作られているため)
     // この回転ではローカルの+Zがワールドの-Yへ向くので、「一番低い点」は
-    // ローカルAABBのmin.yではなくmax.zで決まる。min.yで計算すると敵が地面から浮いて見える。
+    // ローカルAABBのmin.yではなくmax.zで決まる。min.yで計算すると敵が地面から浮いて見える
     {
         const CStaticMesh* enemyMesh = m_enemyAnimationMesh.get();
         if (enemyMesh != nullptr && !enemyMesh->GetVertices().empty())
@@ -6473,13 +6560,16 @@ void GameScene::FinishSceneInit()
     }
     if (startWithoutEnemy)
         m_enemies.clear();
-    // デバッグ表示はまとめて1つのウィンドウへ登録する。
-    // 個別に登録すると、それぞれが独立したウィンドウとして開いてしまう。
+    // デバッグ表示はまとめて1つのウィンドウへ登録する
+    // 個別に登録すると、それぞれが独立したウィンドウとして開いてしまう
     DebugUI::RedistDebugFunction([this]() {
         DrawDebugWindow();
         });
 }
 
+//----------------------------------------------------------------------------
+//! 調整用の設定があれば、敵を減らした体力から始めて弱り具合の見た目を確かめられるようにする
+//----------------------------------------------------------------------------
 void GameScene::ApplyDebugEnemyStartHp()
 {
     const std::string value = GetDevSetting("enemy_hp", "");
@@ -6491,15 +6581,18 @@ void GameScene::ApplyDebugEnemyStartHp()
     }
     catch (const std::exception&)
     {
-        // 数値でなければ無視して通常の体力で始める。
+        // 数値でなければ無視して通常の体力で始める
     }
 }
 
+//----------------------------------------------------------------------------
+//! デバッグ用のウィンドウと各タブを表示する
+//----------------------------------------------------------------------------
 void GameScene::DrawDebugWindow()
 {
-    // マルチビューポートが有効なので、ImGuiのウィンドウ位置は「画面全体の座標」である。
+    // マルチビューポートが有効なので、ImGuiのウィンドウ位置は「画面全体の座標」である
     // (10,120)のように小さな値を渡すと、ゲームウィンドウの外側に別のOSウィンドウとして
-    // 開いてしまう。ゲーム画面の左上を基準に置くこと。
+    // 開いてしまう。ゲーム画面の左上を基準に置くこと
     const ImGuiViewport* mainViewport = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(
         ImVec2(mainViewport->WorkPos.x + 10.0f, mainViewport->WorkPos.y + 120.0f),
@@ -6507,11 +6600,11 @@ void GameScene::DrawDebugWindow()
     ImGui::SetNextWindowSize(ImVec2(440.0f, 520.0f), ImGuiCond_FirstUseEver);
     // 位置をimgui.iniへ保存しない。位置は画面全体の座標で保存されるため、
     // 次に起動したときゲームウィンドウが別の場所に開くと、
-    // デバッグウィンドウだけが前回の場所(ゲーム画面の外)に取り残される。
-    // 起動のたびにゲーム画面の左上を基準に置き直す。起動中に動かすのは自由。
+    // デバッグウィンドウだけが前回の場所(ゲーム画面の外)に取り残される
+    // 起動のたびにゲーム画面の左上を基準に置き直す。起動中に動かすのは自由
     if (ImGui::Begin("デバッグ", nullptr, ImGuiWindowFlags_NoSavedSettings))
     {
-        // 動きをゆっくり・止めて見る(F7 / F8 / F9 と同じもの)。
+        // 動きをゆっくり・止めて見る(F7 / F8 / F9 と同じもの)
         ImGui::SetNextItemWidth(160.0f);
         ImGui::SliderFloat("速さ", &m_debugTimeScale, 0.05f, 1.0f, "x%.2f");
         ImGui::SameLine();
@@ -6542,15 +6635,18 @@ void GameScene::DrawDebugWindow()
     }
     ImGui::End();
 
-    // 3D空間へ重ねるラベルは、当たり判定タブを開いていなくても描く。
-    // 見たいのは画面の中のキャラクターであって、タブの中身ではないため。
+    // 3D空間へ重ねるラベルは、当たり判定タブを開いていなくても描く
+    // 見たいのは画面の中のキャラクターであって、タブの中身ではないため
     DrawCollisionWorldLabels();
 }
-    
+
+//----------------------------------------------------------------------------
+//! シーンを抜けるときに、読み込みの待ち合わせと記録のファイルの後始末をする
+//----------------------------------------------------------------------------
 void GameScene::dispose()
 {
-    // 読み込みの途中でシーンを抜けるときは、裏のスレッドが終わるのを待つ。
-    // 待たないと、このシーンのメンバーへ書き込み続けたまま破棄してしまう。
+    // 読み込みの途中でシーンを抜けるときは、裏のスレッドが終わるのを待つ
+    // 待たないと、このシーンのメンバーへ書き込み続けたまま破棄してしまう
     if (m_loadFuture.valid())
         m_loadFuture.wait();
     m_playerAnimationMesh.reset();
@@ -6567,7 +6663,9 @@ void GameScene::dispose()
 }
 
 
-// 壁パラメータ調整
+//----------------------------------------------------------------------------
+//! デバッグ画面に壁の配置を調整するタブを表示する
+//----------------------------------------------------------------------------
 void GameScene::DebugWalls()
 {
     static int selected_model = 0;
@@ -6599,36 +6697,33 @@ void GameScene::DebugWalls()
 
     selected_model = std::clamp(selected_model, 0, static_cast<int>(m_walls.size()) - 1);
 
-    // 1. ドロチE・ダウンのプレビュー名を現在の selected_model から作諱E
+    // 壁の名前は Wall_ に3桁の番号を付けた形にし、一覧の並びと番号を対応させる
     std::string preview_str = std::to_string(selected_model);
     if (preview_str.length() < 3) {
         preview_str.insert(0, 3 - preview_str.length(), '0');
     }
     std::string preview_name = "Wall_" + preview_str;
 
-    // BeginComboを使ってドロチE・ダウンを作諱E
     if (ImGui::BeginCombo("対象の壁", preview_name.c_str()))
     {
         for (int i = 0; i < static_cast<int>(m_walls.size()); ++i)
         {
             const bool is_selected = (selected_model == i);
 
-            // 【修正】リスト縺E頁E岼名縺E selected_model ではなぁEi を使ぁE
+            // 一覧の各項目の名前は、選んでいる壁ではなく項目の番号 i から作る
             std::string str = std::to_string(i);
             if (str.length() < 3) {
-                // 3桁に足りなぁE・だけ、蛛E頭に '0' を挿入する
                 str.insert(0, 3 - str.length(), '0');
             }
 
             std::string item_name = std::string("Wall_") + str;
 
-            // リスト縺E吁EいイチEΒを描画し、クリチEけされたか判宁E
             if (ImGui::Selectable(item_name.c_str(), is_selected))
             {
                 selected_model = i;
             }
 
-            // ドロチE・ダウンを開ぁE◆時、現在選択されてぁEｋアイチEΒにフォーカスを合わせめE
+            // 一覧を開いたときに、選んでいる壁の項目へキーボードの操作が始まるようにする
             if (is_selected)
             {
                 ImGui::SetItemDefaultFocus();
@@ -6657,8 +6752,6 @@ void GameScene::DebugWalls()
 
     selected_model = std::clamp(selected_model, 0, static_cast<int>(m_walls.size()) - 1);
 
-    // 2. 選択されてぁEｋ壁縺Eインスタンスを取征E
-    // ※ m_walls は壁を管琁E＠てぁEｋ配蛛EめEstd::vector を想定してぁE∪す。実際の変数名に合わせてください、E
     auto& currentWall = m_walls[selected_model];
     if (!currentWall)
     {
@@ -6666,25 +6759,22 @@ void GameScene::DebugWalls()
         return;
     }
 
-    // 3. 選択中の壁から【現在の値】を取得し、スライダー用の変数にセチEヨ
+    // スライダーには選んでいる壁の今の値を入れ、操作で変わった値だけを壁へ戻す
     SRT srt = currentWall->getSRT();
-    float wallheight = currentWall->getheight();    // ※getterが存在すると仮宁E
-    float wallwidth = currentWall->getwidth();      // ※getterが存在すると仮宁E
+    float wallheight = currentWall->getheight();
+    float wallwidth = currentWall->getwidth();
     float wallrotationy = srt.rot.y;
     Vector3 wallposition = srt.pos;
 
     bool isChanged = false;
 
-    // スライダーが操作されて値が変わった場合、isChanged ぁEtrue になめE
     isChanged |= ImGui::SliderFloat("高さ", &wallheight, 1.0f, 500.0f);
     isChanged |= ImGui::SliderFloat("幅", &wallwidth, 1.0f, 1000.0f);
     isChanged |= ImGui::SliderFloat("Y軸の回転", &wallrotationy, -PI, PI);
     isChanged |= ImGui::SliderFloat3("位置", &wallposition.x, -1000.0f, 1000.0f);
 
-    // 4. パラメータに変更があった場合縺Eみ、E∈択中の壁に変更を反映
     if (isChanged)
     {
-        // 【修正】g_wall... ではなく、ImGuiで操作したローカル変数を使用する
         srt.pos = wallposition;
         srt.rot.y = wallrotationy;
 
@@ -6692,36 +6782,42 @@ void GameScene::DebugWalls()
         currentWall->setwidth(wallwidth);
         currentWall->setheight(wallheight);
 
-        currentWall->calcEqation(); // 変更があった縺Eで平面の方程式を再計算すめE
+        currentWall->calcEqation(); // 当たり判定に使う平面の式を、変えた位置と向きで求め直す
     }
 
     ImGui::EndTabItem();
 }
 
+//----------------------------------------------------------------------------
+//! 攻撃ごとの構えの回転を、前のフレームの分を取り消してからクリップの姿勢へ重ねる
+//----------------------------------------------------------------------------
 void GameScene::ApplyEnemyTellPose(const Combat::EnemyTellPose& tell)
 {
     if (!m_enemyAnimationMesh)
         return;
-    // 構えが無いときも必ず呼ぶ。前のフレームで重ねた回転を取り消すのは、この呼び出しの中だからである。
+    // 構えが無いときも必ず呼ぶ。前のフレームで重ねた回転を取り消すのは、この呼び出しの中だからである
     // 早く抜けてしまうと、再生中のクリップにキーが無い骨(待機クリップには首の2番目のキーが無い)に
-    // 回転が残り続け、次に重ねたときに積み上がってしまう。
+    // 回転が残り続け、次に重ねたときに積み上がってしまう
     std::unordered_map<std::string, Matrix4x4> rotations = BuildEnemyTellRotations(tell);
-    // 落下中は翼を広げている(飛来の場面の続き)。構えと翼で同じ骨は使わないので、そのまま足す。
+    // 落下中は翼を広げている(飛来の場面の続き)。構えと翼で同じ骨は使わないので、そのまま足す
     if (m_enemyFallWingOpen > 0.0f)
         rotations.merge(BuildEnemyWingRotations(m_flightFlapPhase, m_enemyFallWingOpen));
     if (m_enemyAnimationMesh->AddBoneLocalRotations(rotations))
         m_enemyAnimationMesh->RefreshBoneMatrices(m_enemyBoneComb);
 }
 
+//----------------------------------------------------------------------------
+//! 敵の口と下あごの縁の位置を、確定した骨の姿勢から求め直す
+//----------------------------------------------------------------------------
 void GameScene::UpdateEnemyMouthPosition()
 {
     m_enemyMouthValid = false;
     if (!m_enemyAnimationMesh || m_enemies.empty() || !m_enemies.front())
         return;
-    // 上あごの骨は口の付け根(あごの蝶番)にあり、鼻先はそれより前にある。
+    // 上あごの骨は口の付け根(あごの蝶番)にあり、鼻先はそれより前にある
     // 首の先(MouthFrom)から上あご(MouthTo)への向きを頭の向きとみなし、その先へ延ばした点を口先とする
-    // (延ばす長さはモデルの表の mouthExtend)。
-    // 骨から求めるので、首を持ち上げる構え(EnemyTellPose)を重ねた後の位置になる。
+    // (延ばす長さはモデルの表の mouthExtend)
+    // 骨から求めるので、首を持ち上げる構え(EnemyTellPose)を重ねた後の位置になる
     Vector3 jaw{};
     if (!m_enemyAnimationMesh->GetBoneModelPosition(m_enemyProfile->Bone(EnemyBone::MouthTo), jaw))
         return;
@@ -6734,9 +6830,8 @@ void GameScene::UpdateEnemyMouthPosition()
     m_enemyMouthValid = true;
 
     // 下あごの先(よだれが垂れる所)。休止姿勢で「蝶番(下あごの骨)から鼻先へ LIP_FORWARD だけ進み、
-    // 少し下がった所」を下あごの骨から見た位置として控え、毎回いまの下あごの骨で動かす。
-    // 以前は鼻先の少し下(宙)から垂らし、垂れている間もその場に留めていたので、
-    // 頭が動くと口から離れて浮いて見えた(ユーザーから「エネミーから出てる感じがしない」)。
+    // 少し下がった所」を下あごの骨から見た位置として控え、毎回いまの下あごの骨で動かす
+    // 鼻先の少し下の宙から垂らしてその場に留めると、頭が動いたときに口から離れて浮いて見える
     m_enemyLipValid = false;
     const std::string& jawName = m_enemyProfile->Bone(EnemyBone::JawLower);
     if (m_enemyLipLocalState == 0)
@@ -6755,7 +6850,7 @@ void GameScene::UpdateEnemyMouthPosition()
             const Vector3 nose = head + (head - restNeck.Translation()) * m_enemyProfile->mouthExtend;
             const Vector3 reach = nose - hinge;
             // 「下」はモデルの空間の向き。敵のモデルは描画で起こしているので、頭から蝶番へ向かう向きのうち、
-            // 鼻先への向きと直交する成分を下とみなす(蝶番は上あごより下にある)。
+            // 鼻先への向きと直交する成分を下とみなす(蝶番は上あごより下にある)
             Vector3 down = hinge - head;
             down -= reach * (down.Dot(reach) / std::max(reach.LengthSquared(), 1e-6f));
             if (down.LengthSquared() > 1e-8f)
@@ -6777,6 +6872,9 @@ void GameScene::UpdateEnemyMouthPosition()
     }
 }
 
+//----------------------------------------------------------------------------
+//! 敵の正面から曲げられる角度の範囲で、プレイヤーの足元へ火球を吐く
+//----------------------------------------------------------------------------
 void GameScene::LaunchEnemyFireball(const enemy& source)
 {
     if (!m_player)
@@ -6784,14 +6882,14 @@ void GameScene::LaunchEnemyFireball(const enemy& source)
     const SRT srt = source.getSRT();
     const float yaw = srt.rot.y;
     const Vector3 forward(-std::sinf(yaw), 0.0f, -std::cosf(yaw));
-    // 口の位置が取れないとき(モデルが読めていない)は、体の前の高いところから吐く。
+    // 口の位置が取れないとき(モデルが読めていない)は、体の前の高いところから吐く
     const Vector3 mouth = m_enemyMouthValid
         ? m_enemyMouthPosition
         : srt.pos + forward * 28.0f + Vector3(0.0f, 30.0f, 0.0f);
 
-    // 狙いは吐いた瞬間のプレイヤーの足元。飛んでいる間は追いかけない。
-    // ただし敵の正面から曲げられる角度には限りがある(首より外へ曲がると口と関係ない向きへ飛んで見える)。
-    // 予兆の終わり際で向き直りを止めているので、そこから横へ動いた分だけ狙いが逸れる。
+    // 狙いは吐いた瞬間のプレイヤーの足元。飛んでいる間は追いかけない
+    // ただし敵の正面から曲げられる角度には限りがある(首より外へ曲がると口と関係ない向きへ飛んで見える)
+    // 予兆の終わり際で向き直りを止めているので、そこから横へ動いた分だけ狙いが逸れる
     Vector3 flat = m_player->getSRT().pos - mouth;
     flat.y = 0.0f;
     const float distance = std::max(flat.Length(), 10.0f);
@@ -6811,11 +6909,14 @@ void GameScene::LaunchEnemyFireball(const enemy& source)
     m_enemyFireball.Launch(mouth, target);
 }
 
+//----------------------------------------------------------------------------
+//! 火球を進め、着弾したら爆発・ダメージ・吹き飛ばしを出す
+//----------------------------------------------------------------------------
 void GameScene::UpdateEnemyFireballs(float deltaSeconds, bool playerInvincible)
 {
     if (!m_player)
         return;
-    // 口に溜まる火。予兆の進み具合で大きくなり、吐いたら消える。
+    // 口に溜まる火。予兆の進み具合で大きくなり、吐いたら消える
     float charge = 0.0f;
     if (!m_enemies.empty() && m_enemies.front() && m_enemyMouthValid)
     {
@@ -6840,17 +6941,17 @@ void GameScene::UpdateEnemyFireballs(float deltaSeconds, bool playerInvincible)
 
     for (const EnemyFireball::Impact& impact : impacts)
     {
-        // 爆発の火花。上へ向けて大きく散らす。
+        // 爆発の火花。上へ向けて大きく散らす
         m_hitEffect.Spawn(impact.position + Vector3(0.0f, 2.0f, 0.0f), Vector3(0.0f, 1.0f, 0.0f), 24, 1.7f,
             HitEffect::Kind::Impact);
-        // 地面で爆発したときは、爆風で土煙が輪になって広がる。
+        // 地面で爆発したときは、爆風で土煙が輪になって広がる
         if (impact.position.y < ARENA_FLOOR_TOP_Y + 6.0f)
         {
             const Vector3 ground(impact.position.x, ARENA_FLOOR_TOP_Y, impact.position.z);
             m_enemyMotionFx.SpawnGroundRing(ground, 26.0f, 0.40f, 0.40f);
             m_enemyMotionFx.SpawnDust(ground, Vector3(0.0f, 0.0f, 0.0f), 10, 38.0f, 9.0f, 1.0f, 0.35f);
         }
-        // 近くで爆発したほど強く揺らす。外れても「すぐそばに落ちた」ことが伝わるように。
+        // 近くで爆発したほど強く揺らす。外れても「すぐそばに落ちた」ことが伝わるように
         const float closeness =
             std::clamp(1.0f - (impact.position - playerFeet).Length() / 120.0f, 0.0f, 1.0f);
         if (closeness > 0.0f)
@@ -6863,7 +6964,7 @@ void GameScene::UpdateEnemyFireballs(float deltaSeconds, bool playerInvincible)
         {
             continue;
         }
-        // 被弾の手応えは近接攻撃と同じものを出す。飛ばす向きは爆発の中心から離れる向き。
+        // 被弾の手応えは近接攻撃と同じものを出す。飛ばす向きは爆発の中心から離れる向き
         m_camera.TriggerShake(2.6f, 0.35f);
         m_playerDamageFlashTime = 0.45f;
         Vector3 away = playerFeet - impact.position;
@@ -6879,27 +6980,33 @@ void GameScene::UpdateEnemyFireballs(float deltaSeconds, bool playerInvincible)
     }
 }
 
+//----------------------------------------------------------------------------
+//! 壁にぶつかった突進をよろめきへ移し、攻撃を取り消して破片と土煙を出す
+//----------------------------------------------------------------------------
 void GameScene::OnEnemyChargeHitWall(enemy& e, const Vector3& headPosition, const Vector3& forward)
 {
     if (!e.notifyChargeBlocked())
         return;
-    // 走りを打ち切ったので、戦闘側の攻撃も取り消す(よろめいている敵から当たらないように)。
+    // 走りを打ち切ったので、戦闘側の攻撃も取り消す(よろめいている敵から当たらないように)
     m_combat.CancelEnemyAttack();
     m_camera.TriggerShake(2.4f, 0.40f);
-    // 頭が壁にぶつかった場所から破片を飛ばす。
+    // 頭が壁にぶつかった場所から破片を飛ばす
     m_hitEffect.Spawn(
         headPosition + Vector3(0.0f, 14.0f, 0.0f),
         -forward + Vector3(0.0f, 0.6f, 0.0f),
         30,
         1.8f,
         HitEffect::Kind::Impact);
-    // 壁の根元から土煙が噴き上がる。
+    // 壁の根元から土煙が噴き上がる
     Vector3 wallFoot = headPosition;
     wallFoot.y = ARENA_FLOOR_TOP_Y;
     m_enemyMotionFx.SpawnDust(wallFoot, -forward * 30.0f + Vector3(0.0f, 20.0f, 0.0f),
         22, 40.0f, 13.0f, 1.4f, 0.45f);
 }
 
+//----------------------------------------------------------------------------
+//! 骨の位置に置いた球の集まりが壁にめり込んでいたら、敵の体ごと内側へ押し戻す
+//----------------------------------------------------------------------------
 void GameScene::PushEnemyBodyOutOfWalls()
 {
     m_enemyWallPush = Vector3(0.0f, 0.0f, 0.0f);
@@ -6907,13 +7014,11 @@ void GameScene::PushEnemyBodyOutOfWalls()
         return;
     enemy& e = *m_enemies.front();
 
-    // 体の形を、骨の位置を中心にした球の集まりで表す(骨と半径はモデルの表の bodySpheres)。
-    // 骨から取るので、首を伸ばす・尾を振る・体を回すといった姿勢の変化にもそのまま付いてくる。
-    // 尾の中ほどから先(Tail2・Tail3 の骨と尾の先)は別に分け、体を押す代わりに尾を曲げて壁から離す。
-    // 尾の先まで体を押す球に含めていた頃は、壁際で向き直ったり尾を振ったりするたびに、
-    // 尾の先が壁に触れただけで体ごと毎秒100〜700ほど押され、足が床を大きく滑っていた
-    // (ユーザーから「壁付近で攻撃しようとすると壁に押されてすごく滑る」と指摘)。
-    // 3つめの値は、その点を動かす尾の骨の数(Tail2の骨=1: Tail1だけ、Tail3の骨=2、尾の先=3)。
+    // 体の形を、骨の位置を中心にした球の集まりで表す(骨と半径はモデルの表の bodySpheres)
+    // 骨から取るので、首を伸ばす・尾を振る・体を回すといった姿勢の変化にもそのまま付いてくる
+    // 尾の中ほどから先(Tail2・Tail3 の骨と尾の先)は別に分け、体を押す代わりに尾を曲げて壁から離す
+    // 尾の先まで体を押す球に含めると、壁際で向き直ったり尾を振ったりするたびに、尾の先が壁に触れただけで体ごと毎秒100〜700ほど押され、足が床を大きく滑る
+    // 3つめの値は、その点を動かす尾の骨の数(Tail2の骨=1: Tail1だけ、Tail3の骨=2、尾の先=3)
     struct TailSphere { Vector3 center; float radius; int bones; };
     const bool bendTail = m_enemyProfile->HasBone(EnemyBone::Tail1) &&
         m_enemyProfile->HasBone(EnemyBone::Tail2) && m_enemyProfile->HasBone(EnemyBone::Tail3);
@@ -6938,7 +7043,7 @@ void GameScene::PushEnemyBodyOutOfWalls()
         else
             spheres.emplace_back(position, radius);
     }
-    // 骨の無い先端(口先・尾の先)も足す。尾の先は最後の骨よりさらに先にある。
+    // 骨の無い先端(口先・尾の先)も足す。尾の先は最後の骨よりさらに先にある
     if (m_enemyMouthValid)
         spheres.emplace_back(m_enemyMouthPosition, m_enemyProfile->mouthRadius * Combat::EnemyReachScale());
     Vector3 tail2{}, tail3{};
@@ -6954,9 +7059,9 @@ void GameScene::PushEnemyBodyOutOfWalls()
     if (spheres.empty())
         return;
 
-    // 闘技場は凸の多角形なので、壁ごとに「一番深くめり込んだ部分」の分だけ内側へ押せば外に出せる。
-    // 角では2枚の壁に同時にめり込むので、押した後の位置でもう一度見る。
-    // 壁の当たり面は見た目の厚み(ARENA_WALL_DEPTH)の内側の面に合わせる。
+    // 闘技場は凸の多角形なので、壁ごとに「一番深くめり込んだ部分」の分だけ内側へ押せば外に出せる
+    // 角では2枚の壁に同時にめり込むので、押した後の位置でもう一度見る
+    // 壁の当たり面は見た目の厚み(ARENA_WALL_DEPTH)の内側の面に合わせる
     Vector3 push(0.0f, 0.0f, 0.0f);
     for (int pass = 0; pass < 2; ++pass)
     {
@@ -6969,7 +7074,7 @@ void GameScene::PushEnemyBodyOutOfWalls()
                 continue;
             normal /= length;
             const float planeD = pi.plane.d / length;
-            // 闘技場の中心(原点)がある側を内側とする。法線の向きに頼らない。
+            // 闘技場の中心(原点)がある側を内側とする。法線の向きに頼らない
             const float inside = planeD >= 0.0f ? 1.0f : -1.0f;
             float deepest = 0.0f;
             for (const auto& [center, radius] : spheres)
@@ -6984,7 +7089,7 @@ void GameScene::PushEnemyBodyOutOfWalls()
     }
     push.y = 0.0f;
 
-    // 尾が壁にめり込んでいたら、めり込んだ分だけ尾を壁から離す向きへ曲げる(次のフレームの姿勢から効く)。
+    // 尾が壁にめり込んでいたら、めり込んだ分だけ尾を壁から離す向きへ曲げる(次のフレームの姿勢から効く)
     float tailDepth = -1.0e9f;     // 一番深いめり込み(負なら壁から離れている距離)
     Vector3 tailInward{};          // そのときの壁の内向きの法線
     const TailSphere* tailHit = nullptr;
@@ -7011,15 +7116,15 @@ void GameScene::PushEnemyBodyOutOfWalls()
         }
     }
     // 壁から少し(尾の先の太さ程度)離れるまでは「触れている」とみなし、曲げを戻さない
-    // (戻してはまた当たって曲げる、を毎フレーム繰り返すと尾が震える)。
+    // (戻してはまた当たって曲げる、を毎フレーム繰り返すと尾が震える)
     const float touchMargin = m_enemyProfile->tailTipRadius * Combat::EnemyReachScale();
     m_enemyTailTouchingWall = tailHit != nullptr && tailDepth > -touchMargin;
     if (tailHit != nullptr && tailDepth > 0.0f)
     {
-        // tailYaw を1ラジアン増やしたとき、めり込んだ点がワールドでどちらへどれだけ動くか。
+        // tailYaw を1ラジアン増やしたとき、めり込んだ点がワールドでどちらへどれだけ動くか
         // BuildEnemyTellRotations と同じく、尾の骨(Tail1・Tail2・Tail3 へ 4:3.5:2.5 で分ける)を、
-        // 骨のローカルで「モデルの上(upModel)」に当たる軸まわりに回したときの動きを、骨の行列から求める。
-        // 骨の行列や描画の行列に裏返しが入っていても、向きを取り違えない。
+        // 骨のローカルで「モデルの上(upModel)」に当たる軸まわりに回したときの動きを、骨の行列から求める
+        // 骨の行列や描画の行列に裏返しが入っていても、向きを取り違えない
         const Vector3 upModel(0.0f, 0.0f, -1.0f);
         const Matrix4x4 world = e.getRenderSRT().GetMatrix();
         const Vector3 pointModel = Vector3::Transform(tailHit->center, world.Invert());
@@ -7039,15 +7144,15 @@ void GameScene::PushEnemyBodyOutOfWalls()
             if (axisLocal.LengthSquared() < 0.000001f)
                 continue;
             axisLocal.Normalize();
-            // 回転の行列(行ベクトル)では、軸 a まわりに少し回すと点 p は a×p の向きへ動く。
+            // 回転の行列(行ベクトル)では、軸 a まわりに少し回すと点 p は a×p の向きへ動く
             const Vector3 pointLocal = Vector3::Transform(pointModel, global.Invert());
             const Vector3 motionModel = Vector3::TransformNormal(axisLocal.Cross(pointLocal), global);
             motion += Vector3::TransformNormal(motionModel, world) * shares[i].second;
         }
         motion.y = 0.0f;
         float gain = motion.Dot(tailInward);
-        // 尾がほぼ壁へまっすぐ向いているときは、横へ曲げても壁から離れにくい。
-        // 曲げると尾の届く長さが縮むので、今曲げている側(なければ壁から離れる側)へ大きめに曲げる。
+        // 尾がほぼ壁へまっすぐ向いているときは、横へ曲げても壁から離れにくい
+        // 曲げると尾の届く長さが縮むので、今曲げている側(なければ壁から離れる側)へ大きめに曲げる
         const float minGain = motion.Length() * 0.3f;
         if (std::abs(gain) < minGain)
         {
@@ -7055,13 +7160,13 @@ void GameScene::PushEnemyBodyOutOfWalls()
                 : (gain >= 0.0f ? 1.0f : -1.0f);
             gain = side * minGain;
         }
-        // 壁の面ちょうどで止めると、回り込みで体が向きを変えるたびにまためり込むので、少し(尾の先の太さの3割)離す。
+        // 壁の面ちょうどで止めると、回り込みで体が向きを変えるたびにまためり込むので、少し(尾の先の太さの3割)離す
         constexpr float TAIL_WALL_BEND_LIMIT = 1.4f;
         if (std::abs(gain) > 0.0001f)
             m_enemyTailWallBend = std::clamp(m_enemyTailWallBend + (tailDepth + touchMargin * 0.3f) / gain,
                 -TAIL_WALL_BEND_LIMIT, TAIL_WALL_BEND_LIMIT);
         // 曲げ切っても尾の先の太さより深くめり込むとき(壁へまっすぐ尾を振り込んだときなど)だけ、
-        // 超えた分を体で押す。尾が壁を大きく突き抜けて見えないように。
+        // 超えた分を体で押す。尾が壁を大きく突き抜けて見えないように
         if (std::abs(m_enemyTailWallBend) >= TAIL_WALL_BEND_LIMIT - 0.0001f && tailDepth > touchMargin)
             push += tailInward * (tailDepth - touchMargin);
     }
@@ -7075,9 +7180,9 @@ void GameScene::PushEnemyBodyOutOfWalls()
         m_enemyMouthPosition += push;
     m_enemyWallPush = push;
 
-    // 突進の頭が壁に当たって押し戻されたら、壁にぶつかったよろめきに入る。
-    // 体で押し戻すようになると、位置の球はもう壁に届かず、球だけの判定ではよろめかなくなるため。
-    // 走る向きへ進んだ量の4割以上を押し返されたときだけにして、壁沿いにかすっただけでは止めない。
+    // 突進の頭が壁に当たって押し戻されたら、壁にぶつかったよろめきに入る
+    // 体で押し戻すようになると、位置の球はもう壁に届かず、球だけの判定ではよろめかなくなるため
+    // 走る向きへ進んだ量の4割以上を押し返されたときだけにして、壁沿いにかすっただけでは止めない
     if (e.isChargeRunning())
     {
         const float yaw = srt.rot.y;
@@ -7092,6 +7197,9 @@ void GameScene::PushEnemyBodyOutOfWalls()
     }
 }
 
+//----------------------------------------------------------------------------
+//! 体が回る間、地面に着いた足を留め、離れすぎた足を持ち上げて踏み替えさせる
+//----------------------------------------------------------------------------
 void GameScene::ApplyEnemyFootPlant(
     bool active, bool frontAirborne, float hopProgress, bool turnInPlace, float deltaSeconds)
 {
@@ -7103,20 +7211,20 @@ void GameScene::ApplyEnemyFootPlant(
     m_enemyPrevModelToWorld = modelToWorld;
     m_enemyPrevModelToWorldValid = true;
 
-    // 固定の抜け(足を元の位置へ戻した後)の速さ。
+    // 固定の抜け(足を元の位置へ戻した後)の速さ
     constexpr float PLANT_FADE_OUT_SECONDS = 0.12f;
-    // 回り終わって足を戻しきれなくても、これを過ぎたら固定を外す。
+    // 回り終わって足を戻しきれなくても、これを過ぎたら固定を外す
     constexpr float PLANT_RELEASE_LIMIT_SECONDS = 0.45f;
     struct Leg { EnemyBone upper, lower, ankle, toe; };
-    // ENEMY_FOOT_BONES と同じ並び(前左・前右・後左・後右)。
+    // ENEMY_FOOT_BONES と同じ並び(前左・前右・後左・後右)
     static constexpr Leg LEGS[4] = {
         { EnemyBone::FrontUpperL, EnemyBone::FrontLowerL, EnemyBone::FrontAnkleL, EnemyBone::FrontFootL },
         { EnemyBone::FrontUpperR, EnemyBone::FrontLowerR, EnemyBone::FrontAnkleR, EnemyBone::FrontFootR },
         { EnemyBone::BackUpperL, EnemyBone::BackLowerL, EnemyBone::BackAnkleL, EnemyBone::BackFootL },
         { EnemyBone::BackUpperR, EnemyBone::BackLowerR, EnemyBone::BackAnkleR, EnemyBone::BackFootR },
     };
-    // 足の今の位置(ワールド)を控える。固定を始めるときは、この「前の更新で足があった場所」に留める。
-    // 今の更新の位置で留めると、溜めに入った瞬間に姿勢が切り替わって足が飛んだ分(記録で1更新に約7)がそのまま見えた。
+    // 足の今の位置(ワールド)を控える。固定を始めるときは、この「前の更新で足があった場所」に留める
+    // 今の更新の位置で留めると、溜めに入った瞬間に姿勢が切り替わって足が飛んだ分(記録で1更新に約7)がそのまま見えた
     const auto rememberFeet = [&]()
     {
         for (int i = 0; i < 4; ++i)
@@ -7126,7 +7234,7 @@ void GameScene::ApplyEnemyFootPlant(
                 m_enemyAnimationMesh->GetBoneModelPosition(m_enemyProfile->Bone(LEGS[i].toe), toeModel);
             if (m_enemyFootLastWorldValid[i])
                 m_enemyFootLastWorld[i] = Vector3::Transform(toeModel, modelToWorld);
-            // 足の向きも控える(固定を始めた更新で向きだけ今の姿勢にすると、かかとが飛んだ。記録で毎秒150)。
+            // 足の向きも控える(固定を始めた更新で向きだけ今の姿勢にすると、かかとが飛んだ。記録で毎秒150)
             m_enemyFootLastRotValid[i] = false;
             if (m_enemyProfile->HasBone(LEGS[i].ankle))
             {
@@ -7142,7 +7250,7 @@ void GameScene::ApplyEnemyFootPlant(
         }
     };
 
-    // 入りはすぐ効かせる(留める場所が前の更新の足の位置なので、効かせても足は飛ばない)。
+    // 入りはすぐ効かせる(留める場所が前の更新の足の位置なので、効かせても足は飛ばない)
     const bool starting = active && m_enemyFootPlantWeight <= 0.0f;
     if (active)
     {
@@ -7164,9 +7272,9 @@ void GameScene::ApplyEnemyFootPlant(
     if (starting)
     {
         // 始めた時に宙にある足(歩きの途中から入ると、運んでいる足が上がっている)は地面に留めず、
-        // 踏み出している途中として扱って、そのまま下ろして着かせる。
+        // 踏み出している途中として扱って、そのまま下ろして着かせる
         // 宙の足まで留めると、体の高さは「留めた足のうち一番低い足」で決めるので、地面の足が踏み出した瞬間に
-        // 宙の足に合わせて体が約4下がり、次に着いた足でまた上がった(向き直りの入りの記録)。
+        // 宙の足に合わせて体が約4下がり、次に着いた足でまた上がった(向き直りの入りの記録)
         constexpr float START_AIRBORNE_HEIGHT = 1.5f;
         float lowestFoot = (std::numeric_limits<float>::max)();
         for (int i = 0; i < 4; ++i)
@@ -7200,45 +7308,45 @@ void GameScene::ApplyEnemyFootPlant(
             }
         }
     }
-    // 踏み出すのは、クリップの足の位置から脚の長さのこの割合だけ離れたとき。
-    // 回っている間は大きめにして、着いた足がしばらく留まって見えるようにする(軸足で踏ん張る)。
-    // 回り終わった後は小さくして、ずれた足を元の位置まで踏み戻す。
+    // 踏み出すのは、クリップの足の位置から脚の長さのこの割合だけ離れたとき
+    // 回っている間は大きめにして、着いた足がしばらく留まって見えるようにする(軸足で踏ん張る)
+    // 回り終わった後は小さくして、ずれた足を元の位置まで踏み戻す
     constexpr float STEP_DISTANCE_SPINNING = 0.30f;
     constexpr float STEP_DISTANCE_SETTLING = 0.08f;
-    // これより離れたら、ほかの足が踏み出していても踏み出す(脚が伸びきって突っ張らないように)。
+    // これより離れたら、ほかの足が踏み出していても踏み出す(脚が伸びきって突っ張らないように)
     constexpr float STEP_DISTANCE_FORCED = 0.60f;
     // 股から留めた場所までがこの割合(脚の長さに対する)を超えたら踏み出す。IKは伸びきる手前(0.985)から
-    // 足を届かせなくなるので、その少し手前。
+    // 足を届かせなくなるので、その少し手前
     constexpr float STEP_REACH_LIMIT = 0.86f;
-    // 同時に持ち上げる足の数(4本のうち2本は必ず地面で体を支える)。
+    // 同時に持ち上げる足の数(4本のうち2本は必ず地面で体を支える)
     constexpr int MAX_STEPPING_FEET = 2;
-    // 足を持ち上げる高さ(脚の長さに対する割合と、上限のワールドの長さ)。
-    // 前脚(翼の腕)は脚が長く、割合だけだと床から17も上がって、足踏みではなく腕を振り上げて見えた。
-    // 歩きで足が上がるのは床から約8まで(撮影の記録)なので、それより低く抑える。
-    // 後脚は短いので割合だけだと約3しか上がらず、床すれすれを運んで滑って見えた。下限も決める。
+    // 足を持ち上げる高さ(脚の長さに対する割合と、上限のワールドの長さ)
+    // 前脚(翼の腕)は脚が長く、割合だけだと床から17も上がって、足踏みではなく腕を振り上げて見えた
+    // 歩きで足が上がるのは床から約8まで(撮影の記録)なので、それより低く抑える
+    // 後脚は短いので割合だけだと約3しか上がらず、床すれすれを運んで滑って見えた。下限も決める
     constexpr float STEP_LIFT = 0.15f;
     constexpr float STEP_LIFT_MIN = 4.0f;
     constexpr float STEP_LIFT_MAX = 5.0f;
-    // 着く場所を、体が回り続ける分だけ先へ置く時間(着いた後も長く留まれるように)。上限は脚の長さの割合。
+    // 着く場所を、体が回り続ける分だけ先へ置く時間(着いた後も長く留まれるように)。上限は脚の長さの割合
     constexpr float STEP_LEAD_SECONDS = 0.10f;
-    // 先へ置きすぎると、着いた瞬間から脚が届かず足が引きずられた(着地直後に毎秒100ほど流れた)。
+    // 先へ置きすぎると、着いた瞬間から脚が届かず足が引きずられる (着地直後に毎秒100ほど流れる)
     constexpr float STEP_LEAD_LIMIT = 0.2f;
-    // 回る間に前足を浮かせる高さ(ワールドの長さ)と、浮かせる・下ろす速さ。
+    // 回る間に前足を浮かせる高さ(ワールドの長さ)と、浮かせる・下ろす速さ
     constexpr float FRONT_AIR_HEIGHT = 6.0f;
     constexpr float FRONT_AIR_RISE_SECONDS = 0.07f;
     constexpr float FRONT_AIR_DROP_SECONDS = 0.09f;
 
-    // 足の高さは、クリップ(立ち姿勢)の足の高さのまま使い、留めるのは横の位置だけにする。
+    // 足の高さは、クリップ(立ち姿勢)の足の高さのまま使い、留めるのは横の位置だけにする
     // ワールドの床の高さへ合わせると、脚が伸びきりかけたときにIKが足を届かせきれず、
-    // そのぶん接地が体を下げ、次の更新でまた届かず…と毎更新少しずつ体が沈み、首や尾が床へ入った。
+    // そのぶん接地が体を下げ、次の更新でまた届かず…と毎更新少しずつ体が沈み、首や尾が床へ入った
     const Matrix4x4 worldToModel = modelToWorld.Invert();
     // ただし浮かせた前足は床から測って持ち上げる。回り出しで体が前へのめると、立ち姿勢の前足の高さは床より下になり、
-    // そこから持ち上げても床の高さにしか来ず、浮かせたつもりの前足が床の上を体と一緒に流れていた。
+    // そこから持ち上げても床の高さにしか来ず、浮かせたつもりの前足が床の上を体と一緒に流れる
     // (床の高さ = 接地の計算で一番低い足の骨を合わせる高さ。地面 -0.3 の上 m_enemyFootClearance)
     const float groundBoneY = -0.3f + (m_enemyFootClearance + 0.01f) * m_enemyModelScale;
 
-    // 足(足首)の向き。クリップのままの向きをワールドで求め、留めた向きをモデル空間へ戻してIKへ渡す。
-    // クリップの足首の向きはモデル空間のものなので、そのまま使うと体が回った分だけ足も回る。
+    // 足(足首)の向き。クリップのままの向きをワールドで求め、留めた向きをモデル空間へ戻してIKへ渡す
+    // クリップの足首の向きはモデル空間のものなので、そのまま使うと体が回った分だけ足も回る
     const auto& boneGlobals = m_enemyAnimationMesh->GetDebugBoneMatrices();
     Matrix4x4 worldToModelRotation = worldToModel;
     worldToModelRotation._41 = 0.0f;
@@ -7253,19 +7361,19 @@ void GameScene::ApplyEnemyFootPlant(
         Vector3 translation{};
         return world.Decompose(scale, rotation, translation);
     };
-    // 向きの差(ラジアン)。
+    // 向きの差(ラジアン)
     const auto rotationAngle = [](const Quaternion& a, const Quaternion& b)
     {
         return 2.0f * std::acos(std::clamp(std::abs(a.Dot(b)), 0.0f, 1.0f));
     };
-    // 体の向きと足の向きがこれ以上ずれたら踏み替える(足首がねじれすぎないように)。
+    // 体の向きと足の向きがこれ以上ずれたら踏み替える(足首がねじれすぎないように)
     constexpr float STEP_TWIST_LIMIT = 0.70f; // 約40°
-    // 跳んでいる間に後ろ足を体へ引き寄せる高さ(ワールドの長さ)。
+    // 跳んでいる間に後ろ足を体へ引き寄せる高さ(ワールドの長さ)
     constexpr float HOP_TUCK_HEIGHT = 3.0f;
 
     for (bool& valid : m_enemyFootClipModelValid)
         valid = false;
-    // クリップのままの足の高さ(ワールド)。向き直りで、体を支える足が無くなる踏み出しを止めるのに使う。
+    // クリップのままの足の高さ(ワールド)。向き直りで、体を支える足が無くなる踏み出しを止めるのに使う
     float clipFootY[4]{};
     bool clipFootValid[4]{};
     float lowestClipFootY = (std::numeric_limits<float>::max)();
@@ -7279,17 +7387,17 @@ void GameScene::ApplyEnemyFootPlant(
         clipFootY[i] = Vector3::Transform(toeModel, modelToWorld).y;
         lowestClipFootY = std::min(lowestClipFootY, clipFootY[i]);
     }
-    // この高さ(一番低い足から)までの足は、体を支えている(体の高さを決めている)とみなす。
+    // この高さ(一番低い足から)までの足は、体を支えている(体の高さを決めている)とみなす
     constexpr float SUPPORT_HEIGHT = 1.0f;
-    // 踏み替え1歩にかける時間。向き直りは尾回転より遅く回るので、大きくゆっくり踏む。
+    // 踏み替え1歩にかける時間。向き直りは尾回転より遅く回るので、大きくゆっくり踏む
     // 向き直りが終わって固定を外していく間も同じ時間で運ぶ(尾回転の短い時間に戻すと、運んでいる途中の足が
-    // 「もう着く時間を過ぎた」ことになって1フレームで下りた。記録で足が1フレームに約4飛んだ)。
+    // 「もう着く時間を過ぎた」ことになって1フレームで下りた。記録で足が1フレームに約4飛んだ)
     const float stepSeconds =
         turnInPlace || m_enemyFootPlantTurnRelease ? m_enemyTurnStepSeconds : ENEMY_FOOT_STEP_SECONDS;
     int steppingCount = 0;
     for (const EnemyPlantedFoot& foot : m_enemyPlantedFeet)
         steppingCount += foot.stepping ? 1 : 0;
-    // 前足を浮かせている間は後ろ足2本で立っているので、踏み出すのは1本ずつ(もう1本を軸足に残す)。
+    // 前足を浮かせている間は後ろ足2本で立っているので、踏み出すのは1本ずつ(もう1本を軸足に残す)
     const int maxSteppingFeet = frontAirborne && active ? 1 : MAX_STEPPING_FEET;
     bool allHome = true;
     bool solved = false;
@@ -7308,7 +7416,7 @@ void GameScene::ApplyEnemyFootPlant(
             continue;
         m_enemyFootClipModel[i] = toeModel;
         m_enemyFootClipModelValid[i] = true;
-        // クリップのままの足の位置(ワールド)と、体の回転・移動だけでその位置が動く速さ(クリップの足運びは含めない)。
+        // クリップのままの足の位置(ワールド)と、体の回転・移動だけでその位置が動く速さ(クリップの足運びは含めない)
         const Vector3 natural = Vector3::Transform(toeModel, modelToWorld);
         Vector3 carried = (natural - Vector3::Transform(toeModel, prevModelToWorld)) / dt;
         carried.y = 0.0f;
@@ -7318,17 +7426,17 @@ void GameScene::ApplyEnemyFootPlant(
         if (legLength < 0.001f)
             continue;
 
-        // 前足(並びの0・1)は、勢いよく回っている間は地面から浮かせて体についていかせる。
+        // 前足(並びの0・1)は、勢いよく回っている間は地面から浮かせて体についていかせる
         const bool frontFoot = i < 2;
         Quaternion naturalRot{};
         Vector3 footScale{};
         const bool hasRot = footWorldRotation(leg.ankle, naturalRot, footScale);
-        // 前の更新で足に与えた向き(浮かせ始め・跳び始めはここから体についていく向きへ移す)。
+        // 前の更新で足に与えた向き(浮かせ始め・跳び始めはここから体についていく向きへ移す)
         const Quaternion previousRot = foot.hasRot ? foot.lastRot : naturalRot;
-        // 固定を始めた更新は、足の向きを今の向きで留める。
+        // 固定を始めた更新は、足の向きを今の向きで留める
         if (foot.planted && !foot.hasRot && hasRot)
             foot.plantRot = naturalRot;
-        // 足を goal(ワールド)へ、向きを rotation(ワールド)にして脚を解く。
+        // 足を goal(ワールド)へ、向きを rotation(ワールド)にして脚を解く
         const auto solveFoot = [&](const Vector3& goal, const Quaternion& rotation)
         {
             foot.lastGoal = goal;
@@ -7358,7 +7466,7 @@ void GameScene::ApplyEnemyFootPlant(
         {
             if (foot.air <= 0.0f)
             {
-                // 浮かせ始め。今いる場所(着いている場所か、運んでいる途中の場所)から体についていく位置へ移す。
+                // 浮かせ始め。今いる場所(着いている場所か、運んでいる途中の場所)から体についていく位置へ移す
                 foot.airFrom = foot.hasLastGoal ? foot.lastGoal : natural;
                 foot.airFromRot = previousRot;
                 foot.airReach = 0.0f;
@@ -7384,11 +7492,11 @@ void GameScene::ApplyEnemyFootPlant(
             allHome = false;
             continue;
         }
-        // 下ろしきったら、そこで地面に着く(下の処理で今の位置に留める)。
+        // 下ろしきったら、そこで地面に着く(下の処理で今の位置に留める)
         foot.airReach = 0.0f;
 
-        // 尾回転の速い所では後ろ足も地面から離す(軽く跳ぶ)。体は接地の側で持ち上げる。
-        // 跳び始めの場所から体についていく場所へ運び、跳びの真ん中では体へ少し引き寄せ、下りるときに体の下へ着く。
+        // 尾回転の速い所では後ろ足も地面から離す(軽く跳ぶ)。体は接地の側で持ち上げる
+        // 跳び始めの場所から体についていく場所へ運び、跳びの真ん中では体へ少し引き寄せ、下りるときに体の下へ着く
         if (!frontFoot && active && hopProgress >= 0.0f)
         {
             if (!foot.hopping)
@@ -7401,8 +7509,8 @@ void GameScene::ApplyEnemyFootPlant(
             }
             const float r = std::clamp(hopProgress / 0.6f, 0.0f, 1.0f);
             const float reach = r * r * (3.0f - 2.0f * r);
-            // 着く場所は「跳び終わるときの体の下」(今の体の動きのまま進んだ先)。
-            // 今の体の下へ合わせ続けると、下りてくる間も足が体と一緒に横へ動き、床すれすれで流れた(記録で着地の瞬間に毎秒100)。
+            // 着く場所は「跳び終わるときの体の下」(今の体の動きのまま進んだ先)
+            // 今の体の下へ合わせ続けると、下りてくる間も足が体と一緒に横へ動き、床すれすれで流れた(記録で着地の瞬間に毎秒100)
             const float hopRemainSeconds = (1.0f - hopProgress) *
                 (Combat::Tuning::ENEMY_SPIN_HOP_END - Combat::Tuning::ENEMY_SPIN_HOP_START) *
                 Combat::Tuning::ENEMY_SPIN_HALF_TURN_SECONDS;
@@ -7416,7 +7524,7 @@ void GameScene::ApplyEnemyFootPlant(
             allHome = false;
             continue;
         }
-        // 跳び終わったら、下りてきた場所にそのまま着く(体の下へ引き直すと着いた瞬間に足が動く)。
+        // 跳び終わったら、下りてきた場所にそのまま着く(体の下へ引き直すと着いた瞬間に足が動く)
         if (foot.hopping)
         {
             foot.hopping = false;
@@ -7437,29 +7545,29 @@ void GameScene::ApplyEnemyFootPlant(
         const float stepDistance =
             (active ? (turnInPlace ? m_enemyTurnStepDistance : STEP_DISTANCE_SPINNING) : STEP_DISTANCE_SETTLING) *
             legLength;
-        // 留めた場所が股から脚の届く長さ近くまで離れたら踏み出す(届かない分は足が引きずられて滑る)。
+        // 留めた場所が股から脚の届く長さ近くまで離れたら踏み出す(届かない分は足が引きずられて滑る)
         const Vector3 hipWorld = Vector3::Transform(upperModel, modelToWorld);
-        // IKが届かせるのは足首なので、留めた場所に足を置いたときの足首の位置で測る。
+        // IKが届かせるのは足首なので、留めた場所に足を置いたときの足首の位置で測る
         const Vector3 ankleOffset = Vector3::Transform(ankleModel, modelToWorld) - natural;
         const Vector3 plantedAnkle = Vector3(foot.plantWorld.x, natural.y, foot.plantWorld.z) + ankleOffset;
         const bool outOfReach = (plantedAnkle - hipWorld).Length() > STEP_REACH_LIMIT * legLength;
-        // 足の向きが体の向きからずれすぎた(足首がねじれた)ら、向きを直すために踏み替える。
-        // 回り終わった後は小さいずれでも踏み直して、元の向きへ戻してから固定を外す(外すときに足が床の上で回らないように)。
+        // 足の向きが体の向きからずれすぎた(足首がねじれた)ら、向きを直すために踏み替える
+        // 回り終わった後は小さいずれでも踏み直して、元の向きへ戻してから固定を外す(外すときに足が床の上で回らないように)
         const float twistLimit = active ? STEP_TWIST_LIMIT : STEP_TWIST_LIMIT * 0.3f;
         const bool twisted = foot.planted && hasRot &&
             rotationAngle(foot.plantRot, naturalRot) > twistLimit;
-        // 向き直りでは、前足どうし・後ろ足どうしを同時に持ち上げない(対角の足で踏み替える)。
-        // 2本ずつ上げてよいだけだと、前足2本・後ろ足2本がそろって浮くコマが多く(記録で向き直りの59%)、跳ねて見えた。
+        // 向き直りでは、前足どうし・後ろ足どうしを同時に持ち上げない(対角の足で踏み替える)
+        // 2本ずつ上げてよいだけだと、前足2本・後ろ足2本がそろって浮くコマが多く(記録で向き直りの59%)、跳ねて見えた
         const bool partnerStepping = turnInPlace && m_enemyPlantedFeet[i ^ 1].stepping;
         // 向き直りでは、着いた足は少しの間地面に置いておく(着いた次のフレームにまた持ち上げると、
-        // 床をつま先でたたいたように見えた。記録で足が1フレームに約4上下した)。
+        // 床をつま先でたたいたように見えた。記録で足が1フレームに約4上下した)
         constexpr float TURN_MIN_PLANT_SECONDS = 0.12f;
         if (foot.planted)
             foot.plantedTime += dt;
         const bool justLanded = turnInPlace && foot.plantedTime < TURN_MIN_PLANT_SECONDS;
-        // 向き直りでは、体を支えている足(一番低い足)は、ほかに地面で支える足があるときだけ踏み出す。
-        // 向き直りの入りは歩きから立ち姿勢へつないでいる途中で、ほかの足はまだ姿勢の上で宙にある。
-        // そこで一番低い足を持ち上げると、4本とも床から浮いた(記録で向き直りの15%のコマ)。
+        // 向き直りでは、体を支えている足(一番低い足)は、ほかに地面で支える足があるときだけ踏み出す
+        // 向き直りの入りは歩きから立ち姿勢へつないでいる途中で、ほかの足はまだ姿勢の上で宙にある
+        // そこで一番低い足を持ち上げると、4本とも床から浮いた(記録で向き直りの15%のコマ)
         bool keepsSupport = false;
         if (turnInPlace && clipFootValid[i] && clipFootY[i] - lowestClipFootY <= SUPPORT_HEIGHT)
         {
@@ -7471,7 +7579,7 @@ void GameScene::ApplyEnemyFootPlant(
                     keepsSupport = false;
             }
         }
-        // 向き直りの終わりは踏み戻さない(固定を外していく間に足を持ち上げると、攻撃の構えの途中で足が浮く)。
+        // 向き直りの終わりは踏み戻さない(固定を外していく間に足を持ち上げると、攻撃の構えの途中で足が浮く)
         const bool releasingTurn = !active && m_enemyFootPlantTurnRelease;
         if (foot.planted && !releasingTurn &&
             (drift > STEP_DISTANCE_FORCED * legLength ||
@@ -7493,20 +7601,20 @@ void GameScene::ApplyEnemyFootPlant(
         {
             foot.stepTime += dt;
             const float t = std::clamp(foot.stepTime / stepSeconds, 0.0f, 1.0f);
-            // 着く場所: 着くまでの残りの時間と、さらに少し先まで体が回る分だけ、クリップの足の位置より先へ置く。
+            // 着く場所: 着くまでの残りの時間と、さらに少し先まで体が回る分だけ、クリップの足の位置より先へ置く
             Vector3 lead = active
                 ? carried * (stepSeconds * (1.0f - t) + STEP_LEAD_SECONDS)
                 : Vector3(0.0f, 0.0f, 0.0f);
             const float leadLength = lead.Length();
             if (leadLength > STEP_LEAD_LIMIT * legLength)
                 lead *= STEP_LEAD_LIMIT * legLength / leadLength;
-            // 足を素早く上げながら運び始め、運び終えてから下ろす(地面すれすれで足を横へ動かすと滑って見える)。
-            // 上げきるまで元の場所に置いておくと、脚が届かなくなって踏み出した足は、その間体に引きずられて床の上を流れた。
+            // 足を素早く上げながら運び始め、運び終えてから下ろす(地面すれすれで足を横へ動かすと滑って見える)
+            // 上げきるまで元の場所に置いておくと、脚が届かなくなって踏み出した足は、その間体に引きずられて床の上を流れる
             const float carry = std::clamp((t - 0.05f) / 0.75f, 0.0f, 1.0f);
-            // 着く場所は運んでいる間だけ体についていかせ、運び終えたら決める。
-            // 下ろしている間も体と一緒に動かしていたので、着地の瞬間に足が床すれすれを流れていた(撮影の記録で毎秒200)。
-            // 向き直りが終わって固定を外していく間は、着く場所を決めたまま動かさない(体はもう回らないので、
-            // 回り続ける分だけ先へ置いていた分が急に消え、運んでいる足が1フレームで約4飛んだ)。
+            // 着く場所は運んでいる間だけ体についていかせ、運び終えたら決める
+            // 下ろしている間も体と一緒に動かすと、着地の瞬間に足が床すれすれを流れる (撮影の記録で毎秒200)
+            // 向き直りが終わって固定を外していく間は、着く場所を決めたまま動かさない。体はもう回らないため、
+            // 回り続ける分だけ先へ置いていた分が急に消え、運んでいる足が1フレームで約4飛ぶ
             if (carry < 1.0f && !releasingTurn)
             {
                 foot.landWorld = natural + lead;
@@ -7515,11 +7623,11 @@ void GameScene::ApplyEnemyFootPlant(
             const Vector3 land = foot.landWorld;
             const float s = carry * carry * (3.0f - 2.0f * carry);
             target = foot.stepFrom + (land - foot.stepFrom) * s;
-            // 向きも運ぶ間に変える(着いた後は着いた向きのまま留める)。
+            // 向きも運ぶ間に変える(着いた後は着いた向きのまま留める)
             rotation = Quaternion::Slerp(foot.stepFromRot, foot.landRot, s);
-            // 持ち上げは速く、下ろしは運び終えてから(平方根で山の両肩を立てる)。
+            // 持ち上げは速く、下ろしは運び終えてから(平方根で山の両肩を立てる)
             // 持ち上げる高さは床から測る。溜めで体が前へのめると、クリップの足の高さが床より下になり、
-            // そこから持ち上げても床すれすれにしか上がらず、運ぶ足が床の上を流れた(記録で毎秒120)。
+            // そこから持ち上げても床すれすれにしか上がらず、運ぶ足が床の上を流れた(記録で毎秒120)
             lift = std::sqrt(std::max(0.0f, std::sin(t * 3.14159265f))) *
                 (std::clamp(STEP_LIFT * legLength, STEP_LIFT_MIN, STEP_LIFT_MAX) +
                     std::max(0.0f, groundBoneY - natural.y));
@@ -7544,7 +7652,7 @@ void GameScene::ApplyEnemyFootPlant(
     if (solved)
         m_enemyAnimationMesh->RefreshBoneMatrices(m_enemyBoneComb);
     rememberFeet();
-    // 撮影の記録用: 地面に留めた足が、留めた場所からどれだけずれたか(IKが届かなかった分)。
+    // 撮影の記録用: 地面に留めた足が、留めた場所からどれだけずれたか(IKが届かなかった分)
     if (!m_captureDir.empty())
     {
         for (int i = 0; i < 4; ++i)
@@ -7562,10 +7670,10 @@ void GameScene::ApplyEnemyFootPlant(
         }
     }
 
-    // 回り終わったら、足を元の位置まで踏み戻してから固定を外す。
-    // 向き直りの後は踏み戻しを待たずに、すぐ少しずつ外して次の攻撃のモーションへ足を渡す。
+    // 回り終わったら、足を元の位置まで踏み戻してから固定を外す
+    // 向き直りの後は踏み戻しを待たずに、すぐ少しずつ外して次の攻撃のモーションへ足を渡す
     // 踏み戻すまで留めていると、構えで体を起こすモーションと足の固定が引っ張り合い、体が沈みの上限まで
-    // 下がったまま0.35秒ほど止まり、外れた瞬間に約2.7落ちた(叩きつけの構えの記録)。
+    // 下がったまま0.35秒ほど止まり、外れた瞬間に約2.7落ちた(叩きつけの構えの記録)
     constexpr float TURN_RELEASE_SECONDS = 0.20f;
     if (!active && m_enemyFootPlantTurnRelease)
         m_enemyFootPlantWeight = std::max(0.0f, m_enemyFootPlantWeight - dt / TURN_RELEASE_SECONDS);
@@ -7575,19 +7683,25 @@ void GameScene::ApplyEnemyFootPlant(
         m_enemyFootPlantTurnRelease = false;
 }
 
+//----------------------------------------------------------------------------
+//! つなぎを始めるときに、いま画面に出ている姿勢をつなぎ元として控える
+//----------------------------------------------------------------------------
 void GameScene::CaptureEnemyBlendFromPose()
 {
-    // 直前に描いた姿勢があれば、それをつなぎ元にする(つなぎの途中なら混ざった姿勢のまま)。
-    // 無いとき・使えないときは、従来どおりつなぎ元のクリップのコマから作る。
+    // 直前に描いた姿勢があれば、それをつなぎ元にする(つなぎの途中なら混ざった姿勢のまま)
+    // 無いときと使えないときは、つなぎ元のクリップのコマから作る
     m_enemyAttackBlendFromPoseValid = m_enemyLastPoseUsableAsBlendFrom && m_enemyAnimationMesh &&
         !m_enemyAnimationMesh->GetLastSampledPose().empty();
     if (m_enemyAttackBlendFromPoseValid)
         m_enemyAttackBlendFromPose = m_enemyAnimationMesh->GetLastSampledPose();
-    // 尾回転を途中で抜けたつなぎの途中で次のつなぎが始まった。つなぎ元に残っている体の回転の割合を引き継ぐ。
+    // 尾回転を途中で抜けたつなぎの途中で次のつなぎが始まった。つなぎ元に残っている体の回転の割合を引き継ぐ
     if (m_enemySpinExitBlend)
         m_enemySpinExitYawScale = m_enemyAttackBlendFromPoseValid ? m_enemySpinExitYawWeightLast : 0.0f;
 }
 
+//----------------------------------------------------------------------------
+//! 撮影の記録用に、地面に着いている足がワールドで動いた速さを測る
+//----------------------------------------------------------------------------
 void GameScene::MeasureEnemyFootSlide(float deltaSeconds)
 {
     if (m_captureDir.empty() || deltaSeconds <= 0.0f)
@@ -7603,10 +7717,10 @@ void GameScene::MeasureEnemyFootSlide(float deltaSeconds)
             valid = false;
             continue;
         }
-        // 足首(かかと)も測る。つま先の点だけ留まっていても、足が床の上で向きを変えると足首が横へ動く。
+        // 足首(かかと)も測る。つま先の点だけ留まっていても、足が床の上で向きを変えると足首が横へ動く
         Vector3 ankle = foot;
         GetEnemyBoneWorld(ANKLES[i], ankle);
-        // 地面に着いている(前後の更新とも床から踏んだとみなす高さより下)足が、横へ動いた速さ。
+        // 地面に着いている(前後の更新とも床から踏んだとみなす高さより下)足が、横へ動いた速さ
         const Vector3 previous = m_enemyFootPrevWorld[i];
         const Vector3 previousAnkle = m_enemyAnklePrevWorld[i];
         m_enemyFootPrevWorld[i] = foot;
@@ -7630,6 +7744,9 @@ void GameScene::MeasureEnemyFootSlide(float deltaSeconds)
     m_enemyFootPrevValid = valid;
 }
 
+//----------------------------------------------------------------------------
+//! 名前で指定した敵の骨の、描画している姿勢でのワールド座標を求める
+//----------------------------------------------------------------------------
 bool GameScene::GetEnemyBoneWorld(const char* bone, Vector3& out) const
 {
     if (!m_enemyAnimationMesh || m_enemies.empty() || !m_enemies.front())
@@ -7641,6 +7758,9 @@ bool GameScene::GetEnemyBoneWorld(const char* bone, Vector3& out) const
     return true;
 }
 
+//----------------------------------------------------------------------------
+//! 役割で指定した敵の骨の、描画している姿勢でのワールド座標を求める
+//----------------------------------------------------------------------------
 bool GameScene::GetEnemyBoneWorld(EnemyBone role, Vector3& out) const
 {
     if (!m_enemyProfile->HasBone(role))
@@ -7648,12 +7768,15 @@ bool GameScene::GetEnemyBoneWorld(EnemyBone role, Vector3& out) const
     return GetEnemyBoneWorld(m_enemyProfile->BoneName(role), out);
 }
 
+//----------------------------------------------------------------------------
+//! 敵の攻撃に使う部位 (爪・頭・尾) の根元と先端のワールド座標を求める
+//----------------------------------------------------------------------------
 bool GameScene::GetEnemyStrikeSegment(EnemyStrikePart part, Vector3& root, Vector3& tip) const
 {
     switch (part)
     {
     case EnemyStrikePart::RightClaw:
-        // 前脚の脛から爪の先まで。
+        // 前脚の脛から爪の先まで
         return GetEnemyBoneWorld(EnemyBone::FrontLowerR, root) && GetEnemyBoneWorld(EnemyBone::RightClaw, tip);
     case EnemyStrikePart::Tail:
     {
@@ -7677,11 +7800,18 @@ bool GameScene::GetEnemyStrikeSegment(EnemyStrikePart part, Vector3& root, Vecto
 
 namespace
 {
-    /**
-     * 頭を、太い後ろ(頭蓋)と細い前(鼻先)の2つのカプセルにして足す。受ける形と噛みつきの攻撃する形で共通。
-     * 鼻先の芯は口先から半径の分だけ手前で止め、丸い端がちょうど口先に来るようにする
-     * (芯を口先まで伸ばすと、半径の分だけ口の先の何も無い所まで判定が出る)。
-     */
+    //----------------------------------------------------------------------------
+    //! 竜の頭を、太い後ろ (頭蓋) と細い前 (鼻先) の2つのカプセルにして足す
+    //! @param  [in,out] shapes      カプセルを末尾へ足す一覧
+    //! @param  [in]     neckTip     首の先 (頭の根元) のワールド座標
+    //! @param  [in]     mouth       口先のワールド座標
+    //! @param  [in]     skullRadius 頭蓋のカプセルの半径
+    //! @param  [in]     snoutRadius 鼻先のカプセルの半径
+    //! @param  [in]     split       首の先から口先までのうち、頭蓋と鼻先を分ける位置の割合 (0〜1)
+    //! @param  [in]     snoutReach  鼻先の丸い端を口先から前へ出す長さ。負なら手前で止める
+    //! @detail 受ける形と、噛みつきの攻撃する形で共通に使います。
+    //!         鼻先の芯は口先から半径の分だけ手前で止め、丸い端がちょうど口先に来るようにします。芯を口先まで伸ばすと、半径の分だけ口の先の何も無い所まで判定が出ます。
+    //----------------------------------------------------------------------------
     void AppendEnemyHeadCapsules(
         Combat::HitShapeList& shapes,
         const Vector3& neckTip,
@@ -7700,13 +7830,16 @@ namespace
         }
         const Vector3 direction = axis / length;
         const Vector3 middle = neckTip + axis * std::clamp(split, 0.0f, 1.0f);
-        // 鼻先の芯の先。丸い端が「口先 + snoutReach」で止まる位置。分け目より手前にはしない(短い頭でも鼻先の形を残す)。
+        // 鼻先の芯の先。丸い端が「口先 + snoutReach」で止まる位置。分け目より手前にはしない(短い頭でも鼻先の形を残す)
         const float snoutEndAlong = (std::max)(length * split, length + snoutReach - snoutRadius);
         shapes.push_back({ neckTip, middle, skullRadius, Combat::HitPart::Head });
         shapes.push_back({ middle, neckTip + direction * snoutEndAlong, snoutRadius, Combat::HitPart::Head });
     }
-}
+}    // namespace
 
+//----------------------------------------------------------------------------
+//! 敵の受ける形 (頭・首・胴・尾・脚・翼) を骨の位置から作る
+//----------------------------------------------------------------------------
 Combat::HitShapeList GameScene::BuildEnemyHurtShapes() const
 {
     using Combat::HitPart;
@@ -7716,7 +7849,7 @@ Combat::HitShapeList GameScene::BuildEnemyHurtShapes() const
     const EnemyHitRadii& radii = m_enemyProfile->hitRadii;
     const float scale = Combat::EnemyReachScale();
     shapes.reserve(24);
-    // 役割の骨を順に結んだ線分を、同じ部位のカプセルとして足す。モデルに無い骨は飛ばしてつなぐ。
+    // 役割の骨を順に結んだ線分を、同じ部位のカプセルとして足す。モデルに無い骨は飛ばしてつなぐ
     const auto addChain = [&](std::initializer_list<EnemyBone> chain, float radius, HitPart part)
     {
         bool hasPrevious = false;
@@ -7732,24 +7865,24 @@ Combat::HitShapeList GameScene::BuildEnemyHurtShapes() const
             hasPrevious = true;
         }
     };
-    // 頭は首の先から口先まで(口先は骨の無い点なので、UpdateEnemyMouthPosition が求めたものを使う)。
+    // 頭は首の先から口先まで(口先は骨の無い点なので、UpdateEnemyMouthPosition が求めたものを使う)
     Vector3 neck3{};
     if (m_enemyMouthValid && GetEnemyBoneWorld(EnemyBone::Neck3, neck3))
         AppendEnemyHeadCapsules(shapes, neck3, m_enemyMouthPosition,
             radii.head * scale, radii.headSnout * scale, radii.headSplit, radii.headSnoutReach * scale);
     addChain({ EnemyBone::Neck1, EnemyBone::Neck2, EnemyBone::Neck3 }, radii.neck, HitPart::Neck);
     addChain({ EnemyBone::Neck1, EnemyBone::Body, EnemyBone::Tail1 }, radii.body, HitPart::Body);
-    // 尾(Wyvern は先で反り上がるので、骨を1本ずつ結ぶ extraHurtChains で作る)。
+    // 尾(Wyvern は先で反り上がるので、骨を1本ずつ結ぶ extraHurtChains で作る)
     if (m_enemyProfile->hurtTailFromRoles)
     {
         addChain({ EnemyBone::Tail1, EnemyBone::Tail2, EnemyBone::Tail3 }, radii.tail, HitPart::Tail);
-        // 尾の先は最後の骨よりさらに先にある(壁の押し出し・攻撃の通り道と同じ延ばし方)。
+        // 尾の先は最後の骨よりさらに先にある(壁の押し出し・攻撃の通り道と同じ延ばし方)
         Vector3 tail2{};
         Vector3 tail3{};
         if (GetEnemyBoneWorld(EnemyBone::Tail2, tail2) && GetEnemyBoneWorld(EnemyBone::Tail3, tail3))
             shapes.push_back({ tail3, tail3 + (tail3 - tail2) * m_enemyProfile->tailTipExtend, radii.tailTip * scale, HitPart::Tail });
     }
-    // 脚(Wyvern は足首・手首を含めて extraHurtChains で作る)。
+    // 脚(Wyvern は足首・手首を含めて extraHurtChains で作る)
     if (m_enemyProfile->hurtLegsFromRoles)
     {
         addChain({ EnemyBone::FrontUpperL, EnemyBone::FrontLowerL }, radii.upperLeg, HitPart::FrontLegL);
@@ -7761,10 +7894,10 @@ Combat::HitShapeList GameScene::BuildEnemyHurtShapes() const
         addChain({ EnemyBone::BackUpperR, EnemyBone::BackLowerR }, radii.upperLeg, HitPart::BackLegR);
         addChain({ EnemyBone::BackLowerR, EnemyBone::BackFootR }, radii.lowerLeg, HitPart::BackLegR);
     }
-    // 翼(手続きで広げる翼のあるモデル。Wyvern の翼は前脚の手首から出る指なので extraHurtChains で作る)。
+    // 翼(手続きで広げる翼のあるモデル。Wyvern の翼は前脚の手首から出る指なので extraHurtChains で作る)
     addChain({ EnemyBone::WingRootL, EnemyBone::WingTipL }, radii.wing, HitPart::WingL);
     addChain({ EnemyBone::WingRootR, EnemyBone::WingTipR }, radii.wing, HitPart::WingR);
-    // 役割の骨では表せない部位(Wyvern の翼など)。骨の名前で結ぶ。
+    // 役割の骨では表せない部位(Wyvern の翼など)。骨の名前で結ぶ
     for (const EnemyHitChain& chain : m_enemyProfile->extraHurtChains)
     {
         bool hasPrevious = false;
@@ -7783,7 +7916,7 @@ Combat::HitShapeList GameScene::BuildEnemyHurtShapes() const
             previous = position;
             hasPrevious = true;
         }
-        // 最後の骨より先へ、最後のカプセルと同じ向きに延ばす。
+        // 最後の骨より先へ、最後のカプセルと同じ向きに延ばす
         if (addedAny && chain.tipExtend > 0.0f)
         {
             Combat::HitCapsule& last = shapes.back();
@@ -7793,6 +7926,9 @@ Combat::HitShapeList GameScene::BuildEnemyHurtShapes() const
     return shapes;
 }
 
+//----------------------------------------------------------------------------
+//! 受ける形がモデルの実際の太さに合っているかを測り、部位ごとの表の文字列にする
+//----------------------------------------------------------------------------
 std::string GameScene::MeasureEnemyHurtShapeFit() const
 {
     if (!m_enemyAnimationMesh || m_enemies.empty() || !m_enemies.front())
@@ -7804,7 +7940,7 @@ std::string GameScene::MeasureEnemyHurtShapeFit() const
     m_enemyAnimationMesh->GetAnimatedVertexPositions(vertices, 60000);
     const Matrix4x4 world = m_enemies.front()->getRenderSRT().GetMatrix();
 
-    // 形ごとに、割り当てた頂点の「芯からの距離」と「芯の両端からのはみ出し」を集める。
+    // 形ごとに、割り当てた頂点の「芯からの距離」と「芯の両端からのはみ出し」を集める
     struct Fit
     {
         std::vector<float> radial;
@@ -7816,7 +7952,7 @@ std::string GameScene::MeasureEnemyHurtShapeFit() const
         Vector3 outsideSum{}; ///< どのカプセルにも入らない頂点の位置の和(敵から見た 右/前/上)
         float outsideGap = 0.0f; ///< どのカプセルにも入らない頂点の、一番近い面からの距離の最大
     };
-    // 外れた頂点の場所を、敵から見た向き(右/前/上)で示す。
+    // 外れた頂点の場所を、敵から見た向き(右/前/上)で示す
     const SRT enemySrt = m_enemies.front()->getRenderSRT();
     const Vector3 enemyForward(-std::sin(enemySrt.rot.y), 0.0f, -std::cos(enemySrt.rot.y));
     const Vector3 enemyRight(std::cos(enemySrt.rot.y), 0.0f, -std::sin(enemySrt.rot.y));
@@ -7858,7 +7994,7 @@ std::string GameScene::MeasureEnemyHurtShapeFit() const
             fit.outsideSum += Vector3(offset.Dot(enemyRight), offset.Dot(enemyForward), offset.y);
             fit.outsideGap = (std::max)(fit.outsideGap, nearestSurface);
         }
-        // 芯の横方向の距離(両端の外にある頂点は、はみ出しとして別に数える)。
+        // 芯の横方向の距離(両端の外にある頂点は、はみ出しとして別に数える)
         if (bestAlong >= 0.0f && bestAlong <= bestLength)
         {
             fit.radial.push_back(bestDistance);
@@ -7917,6 +8053,9 @@ std::string GameScene::MeasureEnemyHurtShapeFit() const
     return report;
 }
 
+//----------------------------------------------------------------------------
+//! 敵の今の攻撃で振っている部位の形を、前のフレームからの先端の通り道も含めて作る
+//----------------------------------------------------------------------------
 Combat::HitShapeList GameScene::BuildEnemyAttackShapes()
 {
     using Combat::HitPart;
@@ -7929,16 +8068,16 @@ Combat::HitShapeList GameScene::BuildEnemyAttackShapes()
     const EnemyHitRadii& radii = m_enemyProfile->hitRadii;
     const float scale = Combat::EnemyReachScale();
 
-    // 攻撃に使う3つの部位(頭・右前脚の爪・尾)の根元と先端。並びは EnemyStrikePart と同じ。
+    // 攻撃に使う3つの部位(頭・右前脚の爪・尾)の根元と先端。並びは EnemyStrikePart と同じ
     // 先端は前のフレームの位置を覚えておき、その間の通り道もカプセルにする
-    // (速く振ったとき、1フレームの間にプレイヤーの体を飛び越して当たらないことがないように)。
+    // (速く振ったとき、1フレームの間にプレイヤーの体を飛び越して当たらないことがないように)
     std::array<Vector3, 3> roots{};
     std::array<Vector3, 3> tips{};
     std::array<bool, 3> valid{};
     constexpr size_t HEAD = static_cast<size_t>(EnemyStrikePart::Head);
     constexpr size_t CLAW = static_cast<size_t>(EnemyStrikePart::RightClaw);
     constexpr size_t TAIL = static_cast<size_t>(EnemyStrikePart::Tail);
-    // 頭は首の先から口先まで(軌跡用の延長 headTrailExtend は見た目のためのものなので使わない)。
+    // 頭は首の先から口先まで(軌跡用の延長 headTrailExtend は見た目のためのものなので使わない)
     valid[HEAD] = m_enemyMouthValid && GetEnemyBoneWorld(EnemyBone::Neck3, roots[HEAD]);
     tips[HEAD] = m_enemyMouthPosition;
     valid[CLAW] = GetEnemyStrikeSegment(EnemyStrikePart::RightClaw, roots[CLAW], tips[CLAW]);
@@ -7959,7 +8098,7 @@ Combat::HitShapeList GameScene::BuildEnemyAttackShapes()
         {
         case EnemyStrikePart::RightClaw:
         {
-            // 前脚の脛から爪の先まで。上腕は含めない(振り下ろす爪の内側=懐は安全にする)。
+            // 前脚の脛から爪の先まで。上腕は含めない(振り下ろす爪の内側=懐は安全にする)
             const float radius = radii.strikeClaw * scale;
             shapes.push_back({ roots[index], tips[index], radius, HitPart::Claw });
             addSweep(index, radius, HitPart::Claw);
@@ -7967,7 +8106,7 @@ Combat::HitShapeList GameScene::BuildEnemyAttackShapes()
         }
         case EnemyStrikePart::Tail:
         {
-            // 尾は曲がるので、骨に沿って3本に分けて結ぶ。
+            // 尾は曲がるので、骨に沿って3本に分けて結ぶ
             const float radius = radii.strikeTail * scale;
             Vector3 tail1{};
             Vector3 tail2{};
@@ -7990,7 +8129,7 @@ Combat::HitShapeList GameScene::BuildEnemyAttackShapes()
         case EnemyStrikePart::Head:
         default:
         {
-            // 受ける形と同じく、太い後ろと細い前(噛みつく口先)に分ける。通り道は口先なので細い方の半径。
+            // 受ける形と同じく、太い後ろと細い前(噛みつく口先)に分ける。通り道は口先なので細い方の半径
             const float snoutRadius = radii.strikeHeadSnout * scale;
             AppendEnemyHeadCapsules(shapes, roots[index], tips[index],
                 radii.strikeHead * scale, snoutRadius, radii.headSplit, radii.headSnoutReach * scale);
@@ -8006,8 +8145,8 @@ Combat::HitShapeList GameScene::BuildEnemyAttackShapes()
     case Combat::EnemyAttackKind::Bite:
     case Combat::EnemyAttackKind::Sweep:
     {
-        // 専用のクリップがあるモデル(Wyvern)は、そのクリップで振る部位(爪・頭・尾)。
-        // Cethiel のドラゴンは1本の攻撃クリップで頭を振り下ろすので頭(軌跡と同じ決め方)。
+        // 専用のクリップがあるモデル(Wyvern)は、そのクリップで振る部位(爪・頭・尾)
+        // Cethiel のドラゴンは1本の攻撃クリップで頭を振り下ろすので頭(軌跡と同じ決め方)
         const EnemyAttackClipBinding* binding = EnemyAttackBindingFor(m_enemies.front()->getAttackKind());
         addPart(binding != nullptr ? binding->strikePart : EnemyStrikePart::Head);
         break;
@@ -8017,7 +8156,7 @@ Combat::HitShapeList GameScene::BuildEnemyAttackShapes()
         break;
     case Combat::EnemyAttackKind::Charge:
     {
-        // 突進は体ごとぶつかる。頭・首・胴・前脚で当てる(尾と後脚は体の後ろを付いてくるだけ)。
+        // 突進は体ごとぶつかる。頭・首・胴・前脚で当てる(尾と後脚は体の後ろを付いてくるだけ)
         for (const Combat::HitCapsule& shape : BuildEnemyHurtShapes())
         {
             if (shape.part == HitPart::Head || shape.part == HitPart::Neck || shape.part == HitPart::Body ||
@@ -8028,7 +8167,7 @@ Combat::HitShapeList GameScene::BuildEnemyAttackShapes()
     }
     case Combat::EnemyAttackKind::Fireball:
     default:
-        // 火球は飛んでいく火球が当たり判定を持つ(体では当てない)。
+        // 火球は飛んでいく火球が当たり判定を持つ(体では当てない)
         break;
     }
 
@@ -8041,6 +8180,9 @@ Combat::HitShapeList GameScene::BuildEnemyAttackShapes()
     return shapes;
 }
 
+//----------------------------------------------------------------------------
+//! モデルの表の別名から、読み込んだモデルにあるプレイヤーの骨の名前を選ぶ
+//----------------------------------------------------------------------------
 void GameScene::ResolvePlayerJointBones()
 {
     m_playerJointBones = {};
@@ -8069,6 +8211,9 @@ void GameScene::ResolvePlayerJointBones()
     }
 }
 
+//----------------------------------------------------------------------------
+//! プレイヤーの受ける形 (頭・胴・腕・脚) を骨の位置から作る
+//----------------------------------------------------------------------------
 Combat::HitShapeList GameScene::BuildPlayerHurtShapes(
     const GM31::GE::Collision::BoundingBoxOBB& playerObb) const
 {
@@ -8093,14 +8238,14 @@ Combat::HitShapeList GameScene::BuildPlayerHurtShapes(
         if (joint(from, a) && joint(to, b))
             shapes.push_back({ a, b, radius, part });
     };
-    // 太さは身長約18(騎士・Sword and Shield Pack とも)に合わせた値。
-    // 骨から作るので、前転で体を丸める・攻撃で踏み込むといった姿勢がそのまま判定になる。
+    // 太さは身長約18(騎士・Sword and Shield Pack とも)に合わせた値
+    // 骨から作るので、前転で体を丸める・攻撃で踏み込むといった姿勢がそのまま判定になる
     addBone(CanonicalJoint::Hips, CanonicalJoint::Neck, 2.8f, HitPart::Body);
     Vector3 neck{};
     Vector3 head{};
     if (joint(CanonicalJoint::Neck, neck) && joint(CanonicalJoint::Head, head))
     {
-        // 頭の骨は頭の付け根にあるので、首→頭の向きへ頭の大きさ分だけ延ばす。
+        // 頭の骨は頭の付け根にあるので、首→頭の向きへ頭の大きさ分だけ延ばす
         Vector3 up = head - neck;
         if (up.LengthSquared() > 0.0001f)
             up.Normalize();
@@ -8117,7 +8262,7 @@ Combat::HitShapeList GameScene::BuildPlayerHurtShapes(
     addBone(CanonicalJoint::RightUpperLeg, CanonicalJoint::RightLowerLeg, 1.5f, HitPart::LegR);
     addBone(CanonicalJoint::RightLowerLeg, CanonicalJoint::RightFoot, 1.2f, HitPart::LegR);
 
-    // 胴の骨が取れないモデルでは、体を包む箱から縦長のカプセルを1つ作る(以前の箱とほぼ同じ広さ)。
+    // 胴の骨が取れないモデルでは、体を包む箱から縦長のカプセルを1つ作る (体を包む箱とほぼ同じ広さ)
     const bool hasBody = std::any_of(shapes.begin(), shapes.end(),
         [](const Combat::HitCapsule& shape) { return shape.part == HitPart::Body; });
     if (!hasBody)
@@ -8133,6 +8278,9 @@ Combat::HitShapeList GameScene::BuildPlayerHurtShapes(
     return shapes;
 }
 
+//----------------------------------------------------------------------------
+//! 咆哮のクリップの再生位置 (クリップの秒) を返す。咆哮でなければ負
+//----------------------------------------------------------------------------
 float GameScene::EnemyRoarClipTime(enemy::MotionState state) const
 {
     if (m_enemyRoarAnimation == nullptr || m_enemies.empty() || !m_enemies.front())
@@ -8141,9 +8289,9 @@ float GameScene::EnemyRoarClipTime(enemy::MotionState state) const
     const auto lerp = [](float a, float b, float t) { return a + (b - a) * std::clamp(t, 0.0f, 1.0f); };
     if (m_enemyIntroActive)
     {
-        // 登場: 着地してから声までの間に、頭を低く下げてうなり、首を持ち上げ始める(クリップの0〜roarSoundStart)。
+        // 登場: 着地してから声までの間に、頭を低く下げてうなり、首を持ち上げ始める(クリップの0〜roarSoundStart)
         // 声が大きい間(鳴り始めから INTRO_ROAR_HOLD_END 秒)は口を開けたまま吠え続け(〜roarHoldEnd)、
-        // 声が弱まったら口を閉じて元の姿勢へ戻る(クリップ本来の速さ)。
+        // 声が弱まったら口を閉じて元の姿勢へ戻る(クリップ本来の速さ)
         const float sinceLanding = m_enemyIntroTime - p.introFallSeconds;
         if (sinceLanding < 0.0f)
             return -1.0f;
@@ -8157,8 +8305,8 @@ float GameScene::EnemyRoarClipTime(enemy::MotionState state) const
     }
     if (state == enemy::MotionState::Roar)
     {
-        // 戦闘中の咆哮(怒り・勝ち誇り)は短い(ENEMY_RAGE_ROAR_SECONDS)。
-        // うなりは飛ばし、すぐ口を開け(0.25秒で開き切る)、開けたまま吠えて、終わり際に閉じる。
+        // 戦闘中の咆哮(怒り・勝ち誇り)は短い(ENEMY_RAGE_ROAR_SECONDS)
+        // うなりは飛ばし、すぐ口を開け(0.25秒で開き切る)、開けたまま吠えて、終わり際に閉じる
         const float t = m_enemies.front()->getStateTime();
         const float duration = Combat::Tuning::ENEMY_RAGE_ROAR_SECONDS;
         const float openEnd = p.roarOpenStart + 0.65f;
@@ -8173,13 +8321,19 @@ float GameScene::EnemyRoarClipTime(enemy::MotionState state) const
     return -1.0f;
 }
 
+//----------------------------------------------------------------------------
+//! 攻撃の種類に対応する専用クリップの割り当てを返す。専用クリップが使えなければ nullptr
+//----------------------------------------------------------------------------
 const EnemyAttackClipBinding* GameScene::EnemyAttackBindingFor(Combat::EnemyAttackKind kind) const
 {
     const EnemyAttackClipBinding* binding = m_enemyProfile->AttackClipFor(kind);
-    // クリップの読み込みに失敗していたら、共通の攻撃クリップ(と元の再生区間)へ戻す。
+    // クリップの読み込みに失敗していたら、共通の攻撃クリップ(と元の再生区間)へ戻す
     return binding != nullptr && EnemyAttackAnimationFor(kind) != m_enemyAttackAnimation ? binding : nullptr;
 }
 
+//----------------------------------------------------------------------------
+//! 攻撃の種類に対応するクリップを返す。専用クリップが無ければ共通の攻撃クリップ
+//----------------------------------------------------------------------------
 aiAnimation* GameScene::EnemyAttackAnimationFor(Combat::EnemyAttackKind kind) const
 {
     size_t index = m_enemyAttackClipAnimations.size();
@@ -8195,6 +8349,9 @@ aiAnimation* GameScene::EnemyAttackAnimationFor(Combat::EnemyAttackKind kind) co
     return m_enemyAttackAnimation;
 }
 
+//----------------------------------------------------------------------------
+//! 出ている敵の動きの演出と攻撃の通り道を消す
+//----------------------------------------------------------------------------
 void GameScene::ClearEnemyMotionEffects()
 {
     m_enemyMotionFx.Clear();
@@ -8203,11 +8360,14 @@ void GameScene::ClearEnemyMotionEffects()
     m_enemyRoarFxSeconds = 0.0f;
 }
 
+//----------------------------------------------------------------------------
+//! 咆哮の衝撃波を、指定した秒数のあいだ出し続ける
+//----------------------------------------------------------------------------
 void GameScene::StartEnemyRoarEffect(float seconds)
 {
     m_enemyRoarFxSeconds = std::max(m_enemyRoarFxSeconds, seconds);
     m_enemyRoarRingTimer = 0.0f;
-    // 吠えた瞬間の声の圧で、足元の土が輪になって吹き飛ぶ。
+    // 吠えた瞬間の声の圧で、足元の土が輪になって吹き飛ぶ
     if (!m_enemies.empty() && m_enemies.front())
     {
         Vector3 ground = m_enemies.front()->getSRT().pos;
@@ -8217,6 +8377,9 @@ void GameScene::StartEnemyRoarEffect(float seconds)
     }
 }
 
+//----------------------------------------------------------------------------
+//! 確定した骨の姿勢から、敵の動きに付ける演出を出して進める
+//----------------------------------------------------------------------------
 void GameScene::UpdateEnemyMotionEffects(float deltaSeconds)
 {
     if (!m_enemies.empty() && m_enemies.front())
@@ -8228,8 +8391,8 @@ void GameScene::UpdateEnemyMotionEffects(float deltaSeconds)
         const float yaw = e.getSRT().rot.y;
         const Vector3 forward(-std::sinf(yaw), 0.0f, -std::cosf(yaw));
 
-        // 突進。走っている間は後脚から土煙を後ろへ蹴り上げ、通った跡に煙の帯を残す。
-        // 滑って止まる間は前脚が地面を削り、前と横へ土を押し出す。
+        // 突進。走っている間は後脚から土煙を後ろへ蹴り上げ、通った跡に煙の帯を残す
+        // 滑って止まる間は前脚が地面を削り、前と横へ土を押し出す
         const bool running = e.isChargeRunning();
         const bool skidding = e.isChargeSkidding();
         if (running || skidding)
@@ -8257,7 +8420,7 @@ void GameScene::UpdateEnemyMotionEffects(float deltaSeconds)
             m_enemyChargeDustTimer = 0.0f;
         }
 
-        // 咆哮の衝撃波。口元から一定の間隔で輪を出し続ける。
+        // 咆哮の衝撃波。口元から一定の間隔で輪を出し続ける
         if (m_enemyRoarFxSeconds > 0.0f)
         {
             m_enemyRoarFxSeconds -= deltaSeconds;
@@ -8275,10 +8438,13 @@ void GameScene::UpdateEnemyMotionEffects(float deltaSeconds)
     m_enemyHeadTrail.Update(deltaSeconds);
 }
 
+//----------------------------------------------------------------------------
+//! 敵の足が地面を踏んだ瞬間と、突進で走る・滑る間に土煙を出す
+//----------------------------------------------------------------------------
 void GameScene::UpdateEnemyFootDust(float deltaSeconds)
 {
-    // 落ちてくる間は足が地面から遠く、高さの記録が意味を持たないので見ない。
-    // 着地した後で記録し直す(UpdateEnemyIntro で着地の瞬間に記録を消している)。
+    // 落ちてくる間は足が地面から遠く、高さの記録が意味を持たないので見ない
+    // 着地した後で記録し直す(UpdateEnemyIntro で着地の瞬間に記録を消している)
     if (m_enemyIntroActive && m_enemyIntroTime < m_enemyProfile->introFallSeconds)
         return;
     if (deltaSeconds <= 0.0f)
@@ -8309,11 +8475,11 @@ void GameScene::UpdateEnemyFootDust(float deltaSeconds)
         if (foot.liftedHeight >= ENEMY_FOOT_CONTACT_HEIGHT + ENEMY_FOOT_LIFT_MIN &&
             foot.previousHeight > ENEMY_FOOT_CONTACT_HEIGHT && height <= ENEMY_FOOT_CONTACT_HEIGHT)
         {
-            // 強く踏み下ろしたほど、多く・速く散らす。歩きは控えめ、突進や叩き付けは大きく。
+            // 強く踏み下ろしたほど、多く・速く散らす。歩きは控えめ、突進や叩き付けは大きく
             const float strength = std::clamp(foot.descentSpeed / 60.0f, 0.0f, 1.0f);
             Vector3 ground = position;
             ground.y = ARENA_FLOOR_TOP_Y;
-            // 前脚の足踏み(突進の構え)は土を後ろへ蹴る。
+            // 前脚の足踏み(突進の構え)は土を後ろへ蹴る
             const bool pawing = i < 2 && e.getMotionState() == enemy::MotionState::Windup &&
                 e.getAttackKind() == Combat::EnemyAttackKind::Charge;
             const Vector3 push = pawing ? -forward * 25.0f : Vector3(0.0f, 0.0f, 0.0f);
@@ -8330,6 +8496,9 @@ void GameScene::UpdateEnemyFootDust(float deltaSeconds)
     }
 }
 
+//----------------------------------------------------------------------------
+//! 攻撃の通り道 (尾・爪・あご) と、叩き付けが地面を打った瞬間の土煙を出す
+//----------------------------------------------------------------------------
 void GameScene::UpdateEnemyAttackEffects()
 {
     const enemy& e = *m_enemies.front();
@@ -8338,8 +8507,8 @@ void GameScene::UpdateEnemyAttackEffects()
     const float stateTime = e.getStateTime();
     const bool active = state == enemy::MotionState::Active;
 
-    // 突進の溜め: 体重を後ろへ揺すり戻すたびに、後ろ足で土を後ろへ蹴り上げる(左右交互)。
-    // 構え(胸の上下)と同じ拍子(EnemyChargeRockPhase)で出すので、揺すりと土煙がずれない。
+    // 突進の溜め: 体重を後ろへ揺すり戻すたびに、後ろ足で土を後ろへ蹴り上げる(左右交互)
+    // 構え(胸の上下)と同じ拍子(EnemyChargeRockPhase)で出すので、揺すりと土煙がずれない
     if (state == enemy::MotionState::Windup && kind == Combat::EnemyAttackKind::Charge)
     {
         const float windupSeconds = Combat::EnemyAttackOf(kind).frames.anticipationSeconds;
@@ -8367,7 +8536,7 @@ void GameScene::UpdateEnemyAttackEffects()
         m_enemyChargeKickCount = -1;
     }
 
-    // 攻撃の通り道。判定が出ている間だけ描く(剣の軌跡と同じく「危ない時間」がそのまま見える)。
+    // 攻撃の通り道。判定が出ている間だけ描く(剣の軌跡と同じく「危ない時間」がそのまま見える)
     if (active && kind == Combat::EnemyAttackKind::TailSpin && e.isTailSpinning())
     {
         Vector3 root{}, tip{};
@@ -8376,8 +8545,8 @@ void GameScene::UpdateEnemyAttackEffects()
     }
     // 叩き付け・噛みつき・薙ぎ払い。Cethiel のドラゴンは、どれも同じクリップ(頭を振り下ろす動き)を
     // 速さと構えを変えて使っていて、当てているのは頭なので、首の先から口先までを通り道として描く
-    // (前脚は振り下ろしの間むしろ上がっている。ログで確認)。
-    // 攻撃ごとに専用のクリップがあるモデル(Wyvern)は、そのクリップで当てる部位(爪・頭・尾)を描く。
+    // (前脚は振り下ろしの間むしろ上がっている。ログで確認)
+    // 攻撃ごとに専用のクリップがあるモデル(Wyvern)は、そのクリップで当てる部位(爪・頭・尾)を描く
     if (active && Combat::EnemyAttackUsesAttackClip(kind))
     {
         const EnemyAttackClipBinding* binding = EnemyAttackBindingFor(kind);
@@ -8392,7 +8561,7 @@ void GameScene::UpdateEnemyAttackEffects()
         }
     }
 
-    // 叩き付けが地面を打った瞬間(判定が出る瞬間)。頭が打ちつけた地面から土煙と衝撃の輪を出す。
+    // 叩き付けが地面を打った瞬間(判定が出る瞬間)。頭が打ちつけた地面から土煙と衝撃の輪を出す
     const float slamHitTime = Combat::EnemyFirstHitTimeOf(Combat::EnemyAttackKind::Slam);
     const bool sameActive = m_enemyFxPreviousState == enemy::MotionState::Active;
     const float previousTime = sameActive ? m_enemyFxPreviousStateTime : -1.0f;
@@ -8400,7 +8569,7 @@ void GameScene::UpdateEnemyAttackEffects()
         previousTime < slamHitTime && stateTime >= slamHitTime)
     {
         Vector3 center = m_enemyMouthValid ? m_enemyMouthPosition : e.getSRT().pos;
-        // 頭以外(Wyvern は右前脚の爪)で打つクリップなら、その先端の真下から出す。
+        // 頭以外(Wyvern は右前脚の爪)で打つクリップなら、その先端の真下から出す
         const EnemyAttackClipBinding* binding = EnemyAttackBindingFor(kind);
         if (binding != nullptr && binding->strikePart != EnemyStrikePart::Head)
         {
@@ -8417,6 +8586,9 @@ void GameScene::UpdateEnemyAttackEffects()
     m_enemyFxPreviousStateTime = stateTime;
 }
 
+//----------------------------------------------------------------------------
+//! 構えから、骨の名前ごとに重ねる回転を作る
+//----------------------------------------------------------------------------
 std::unordered_map<std::string, Matrix4x4> GameScene::BuildEnemyTellRotations(
     const Combat::EnemyTellPose& tell) const
 {
@@ -8432,22 +8604,21 @@ std::unordered_map<std::string, Matrix4x4> GameScene::BuildEnemyTellRotations(
         return {};
     }
 
-    // 回す軸は骨のローカル軸を決め打ちせず、今の姿勢から求める。
+    // 回す軸は骨のローカル軸を決め打ちせず、今の姿勢から求める
     // (最初はBlenderの慣習どおり「長さ方向が+Y、上下の曲げはX軸」と決め打ちしたが、
     //  このドラゴンでは首が上下ではなく前後へ動いた。実測で分かったので計算で求める方式にした)
     //
-    // ドラゴンは描画時にX軸へ+90度起こすので、モデル空間の-Zがワールドの上になる。
+    // ドラゴンは描画時にX軸へ+90度起こすので、モデル空間の-Zがワールドの上になる
     //   持ち上げる軸 = (骨の向き × 上)   … この軸で正の回転をすると骨の先が上を向く
     //   左右へ振る軸 = 上
-    // 求めた軸は骨自身のローカル空間へ直してから渡す。
-    // モデル空間の軸(実測): 上 = -Z(足のZは+0.31、頭のZは-0.18)、前 = -Y、左右 = X。
-    // 上下の曲げは「体の左右の軸(X)」まわりで行う。
-    // 最初は「骨の向き × 上」で軸を作ったが、首はほぼ真上を向いているためこの外積がほぼ0になり、
-    // 軸が定まらず首が前後へ流れていた(実測で判明)。
+    // 求めた軸は骨自身のローカル空間へ直してから渡す
+    // モデル空間の軸(実測): 上 = -Z(足のZは+0.31、頭のZは-0.18)、前 = -Y、左右 = X
+    // 上下の曲げは「体の左右の軸(X)」まわりで行う
+    // 骨の向きと上の外積で軸を作ると、首はほぼ真上を向いているため外積がほぼ0になり、軸が定まらず首が前後へ流れる
     const Vector3 upModel(0.0f, 0.0f, -1.0f);
     const Vector3 lateralModel(1.0f, 0.0f, 0.0f);
     const auto& boneGlobals = m_enemyAnimationMesh->GetDebugBoneMatrices();
-    // モデル空間の軸を、その骨のローカル空間へ直す。
+    // モデル空間の軸を、その骨のローカル空間へ直す
     const auto toBoneLocal = [&](const char* boneName, const Vector3& modelAxis, Vector3& out)
     {
         const auto found = boneGlobals.find(boneName);
@@ -8464,9 +8635,9 @@ std::unordered_map<std::string, Matrix4x4> GameScene::BuildEnemyTellRotations(
 
     std::unordered_map<std::string, Matrix4x4> offsets;
     // 首は立っている(頭は根元より0.32高い)ので、左右へ振るには「上まわり」ではなく
-    // 「前後の軸まわり」に倒す。水平に伸びる尾は「上まわり」で横へ振れる。
+    // 「前後の軸まわり」に倒す。水平に伸びる尾は「上まわり」で横へ振れる
     const Vector3 forwardModel(0.0f, -1.0f, 0.0f);
-    // boneName に、bend(前後へ倒す。正で後ろへ振りかぶる)とswing(左右へ振る)を足す。
+    // boneName に、bend(前後へ倒す。正で後ろへ振りかぶる)とswing(左右へ振る)を足す
     const auto add = [&](EnemyBone role, float bend, float swing, const Vector3& swingAxis)
     {
         if (std::abs(bend) < EPSILON && std::abs(swing) < EPSILON)
@@ -8482,11 +8653,11 @@ std::unordered_map<std::string, Matrix4x4> GameScene::BuildEnemyTellRotations(
             rotation = rotation * Matrix4x4::CreateFromAxisAngle(axisLocal, swing);
         offsets[boneName] = rotation;
     };
-    // 首を左右へ振る軸は、首の伸びている向きから求める。
+    // 首を左右へ振る軸は、首の伸びている向きから求める
     // Cethiel の首はほぼ真上を向いているので「前後の軸」まわりで倒せば横へ振れるが、
-    // Wyvern の首はほぼ水平に前へ伸びているので、同じ軸で回すと首がねじれるだけで横を向かない。
-    // 「首の向き × 左右の軸」は、どちらの首でも首を横へ振る軸になる(真上の首なら前後の軸と同じ)。
-    // 向きは、正の回転で頭がモデルの +X へ振れるようにそろえる(尾の左右と同じ向き)。
+    // Wyvern の首はほぼ水平に前へ伸びているので、同じ軸で回すと首がねじれるだけで横を向かない
+    // 「首の向き × 左右の軸」は、どちらの首でも首を横へ振る軸になる(真上の首なら前後の軸と同じ)
+    // 向きは、正の回転で頭がモデルの +X へ振れるようにそろえる(尾の左右と同じ向き)
     Vector3 neckSwingAxis = forwardModel;
     {
         Vector3 neckRoot{};
@@ -8510,40 +8681,43 @@ std::unordered_map<std::string, Matrix4x4> GameScene::BuildEnemyTellRotations(
             }
         }
     }
-    // 首は3本へ分けて曲げる。1本だけ曲げると、そこだけ折れたように見える。
+    // 首は3本へ分けて曲げる。1本だけ曲げると、そこだけ折れたように見える
     add(EnemyBone::Neck1, tell.neckPitch * 0.40f, tell.neckYaw * 0.40f, neckSwingAxis);
     add(EnemyBone::Neck2, tell.neckPitch * 0.35f, tell.neckYaw * 0.35f, neckSwingAxis);
     add(EnemyBone::Neck3, tell.neckPitch * 0.25f, tell.neckYaw * 0.25f, neckSwingAxis);
-    // あごは下へ開く。
+    // あごは下へ開く
     add(EnemyBone::JawLower, -tell.jawOpen, 0.0f, upModel);
-    // 尾は水平に伸びているので、上まわりで横へ振る。
+    // 尾は水平に伸びているので、上まわりで横へ振る
     // tailYawは根元から先まで同じ割合で曲げ(尾全体が弓なりになる)、
-    // tailWhipは先へ行くほど強く掛ける(根元1割・中3割・先6割)。
+    // tailWhipは先へ行くほど強く掛ける(根元1割・中3割・先6割)
     // 1本の棒のように曲げると体と一緒に回っているようにしか見えないので、
-    // 先ほど大きく遅れて・大きく追い越す形にして「振り回している」ことを見せる。
-    // tailLift は尾を持ち上げる。後ろへ伸びる尾は、左右の軸まわりの正の回転で先が下がるので符号を反転する。
-    // 根元で多く持ち上げ(5割)、先へ行くほど少なく足す(先だけ反り返らないように)。
+    // 先ほど大きく遅れて・大きく追い越す形にして「振り回している」ことを見せる
+    // tailLift は尾を持ち上げる。後ろへ伸びる尾は、左右の軸まわりの正の回転で先が下がるので符号を反転する
+    // 根元で多く持ち上げ(5割)、先へ行くほど少なく足す(先だけ反り返らないように)
     add(EnemyBone::Tail1, -tell.tailLift * 0.50f, tell.tailYaw * 0.40f + tell.tailWhip * 0.10f, upModel);
     add(EnemyBone::Tail2, -tell.tailLift * 0.30f, tell.tailYaw * 0.35f + tell.tailWhip * 0.30f, upModel);
     add(EnemyBone::Tail3, -tell.tailLift * 0.20f, tell.tailYaw * 0.25f + tell.tailWhip * 0.60f, upModel);
-    // 前脚は前へ振り上げる(叩き付けの溜めで浮かせる)。
+    // 前脚は前へ振り上げる(叩き付けの溜めで浮かせる)
     add(EnemyBone::FrontUpperL, tell.frontLegLift, 0.0f, upModel);
     add(EnemyBone::FrontUpperR, tell.frontLegLift, 0.0f, upModel);
-    // 息づかいで胸を持ち上げる。腰寄りの背骨を左右の軸まわりに回すと、そこから前(胸・肩・首・頭)が上下する。
-    // 前に伸びる背骨は、左右の軸まわりの正の回転で先が上がる。前足は UpdateEnemyAnimation でIKにより地面へ戻す。
+    // 息づかいで胸を持ち上げる。腰寄りの背骨を左右の軸まわりに回すと、そこから前(胸・肩・首・頭)が上下する
+    // 前に伸びる背骨は、左右の軸まわりの正の回転で先が上がる。前足は UpdateEnemyAnimation でIKにより地面へ戻す
     add(EnemyBone::BreathSpine, tell.chestHeave, 0.0f, upModel);
     // 背骨のしなり。胸から前を上まわりにひねる。前へ伸びる背骨は、上まわりの正の回転で先がモデルの -X へ振れるので、
-    // 首・尾と同じ「正で +X」にそろえるため符号を反転する。
+    // 首・尾と同じ「正で +X」にそろえるため符号を反転する
     add(EnemyBone::ChestTwist, 0.0f, -tell.chestYaw, upModel);
     return offsets;
 }
 
+//----------------------------------------------------------------------------
+//! 動かない・攻撃しない・倒れない練習台の敵をプレイヤーの正面へ置く
+//----------------------------------------------------------------------------
 void GameScene::PlaceTrainingDummy()
 {
     if (!m_player)
         return;
-    // プレイヤーの正面、少し離れた位置に置き、プレイヤーの方を向かせる。
-    // 正面は(-sin, -cos)。敵の向きをプレイヤーの向き+PIにすると、敵の正面がプレイヤーを向く。
+    // プレイヤーの正面、少し離れた位置に置き、プレイヤーの方を向かせる
+    // 正面は(-sin, -cos)。敵の向きをプレイヤーの向き+PIにすると、敵の正面がプレイヤーを向く
     constexpr float DUMMY_DISTANCE = 70.0f;
     const SRT playerSrt = m_player->getSRT();
     const Vector3 forward(-std::sinf(playerSrt.rot.y), 0.0f, -std::cosf(playerSrt.rot.y));
@@ -8555,7 +8729,7 @@ void GameScene::PlaceTrainingDummy()
     }
     else
     {
-        // 戦闘の相手は先頭の敵なので、先頭の敵を練習台にして目の前へ移す。
+        // 戦闘の相手は先頭の敵なので、先頭の敵を練習台にして目の前へ移す
         SRT enemySrt = m_enemies.front()->getSRT();
         enemySrt.pos = dummyPosition;
         enemySrt.rot = Vector3(0.0f, playerSrt.rot.y + PI, 0.0f);
@@ -8567,11 +8741,13 @@ void GameScene::PlaceTrainingDummy()
     m_combat.CancelEnemyAttack();
     m_combat.SetEnemyDebugInvincible(true);
     m_combat.SetEnemyHpForDebug(m_combat.GetEnemyMaxHp());
-    // 敵がいない状態から置いた場合、弱り具合も体力に合わせて戻す。
+    // 敵がいない状態から置いた場合、弱り具合も体力に合わせて戻す
     m_enemies.front()->setHealthRatio(1.0f);
 }
 
-// 敵パラメータ調整
+//----------------------------------------------------------------------------
+//! デバッグ画面に敵の配置と状態を調整するタブを表示する
+//----------------------------------------------------------------------------
 void GameScene::DebugEnemies()
 {
     static int selected_model = 0;
@@ -8587,8 +8763,8 @@ void GameScene::DebugEnemies()
         selected_model = static_cast<int>(m_enemies.size()) - 1;
     }
     ImGui::SameLine();
-    // 素振りでモーションを確かめるための近道。敵がいなくても攻撃・コンボ・ダッシュ攻撃は出せる。
-    // 起動時から敵なしにしたい場合は dev_settings.ini に no_enemy=1 を書く。
+    // 素振りでモーションを確かめるための近道。敵がいなくても攻撃・コンボ・ダッシュ攻撃は出せる
+    // 起動時から敵なしにしたい場合は dev_settings.ini に no_enemy=1 を書く
     if (ImGui::Button("敵を全員消す(素振り)") && !m_enemies.empty())
     {
         m_enemies.clear();
@@ -8681,6 +8857,9 @@ void GameScene::DebugEnemies()
     ImGui::EndTabItem();
 }
 
+//----------------------------------------------------------------------------
+//! デバッグ画面にプレイヤーの位置・回転・拡大率を調整するタブを表示する
+//----------------------------------------------------------------------------
 void GameScene::DebugPlayerSRT()
 {
     if (!ImGui::BeginTabItem("プレイヤー"))
@@ -8728,17 +8907,19 @@ void GameScene::DebugPlayerSRT()
     ImGui::EndTabItem();
 }
 
+//----------------------------------------------------------------------------
+//! カメラが闘技場の壁や敵の体の向こうへ入らないよう、カメラの距離の上限を決める
+//----------------------------------------------------------------------------
 void GameScene::UpdateArenaCameraCollision()
 {
     if (!m_player)
         return;
 
-    // 闘技場は正多角形なので、少し内側へ縮めた円で16枚の壁を近似する。
-    // プレイヤーは壁まで近づけるが、カメラには少し内側の余白を残す。
-    // 壁際ではプレイヤーがこの円の外へ出るので、円をプレイヤーより少し外まで広げる。
-    // 以前はプレイヤーが円の外にいる場合を別扱いしていて、カメラの腕が壁と平行に近い向きを通る間だけ
-    // 腕の直線が円に当たらず、距離の制限が丸ごと外れていた。ロックオンでカメラが回るときに
-    // その向きを通るので、0.1〜0.2秒だけカメラが壁の中へ入っていた(撮影のログで確認)。
+    // 闘技場は正多角形なので、少し内側へ縮めた円で16枚の壁を近似する
+    // プレイヤーは壁まで近づけるが、カメラには少し内側の余白を残す
+    // 壁際ではプレイヤーがこの円の外へ出るので、円をプレイヤーより少し外まで広げる
+    // プレイヤーが円の外にいる場合を別扱いすると、カメラの腕が壁と平行に近い向きを通る間だけ腕の直線が円に当たらず、距離の制限が外れる
+    // ロックオンでカメラが回るときにその向きを通るため、0.1〜0.2秒だけカメラが壁の中へ入る
     constexpr float CAMERA_ROOM_BEYOND_PLAYER = 6.0f;
     const Vector3 playerPosition = m_player->getSRT().pos;
     const float playerRadius = std::sqrt(
@@ -8751,28 +8932,27 @@ void GameScene::UpdateArenaCameraCollision()
         std::sinf(yaw),
         0.0f,
         -std::cosf(yaw));
-    // 通常時とロックオン中で取りたい距離が違う(ロックオンは最大112)ので、カメラが今取りたい距離を使う。
+    // 通常時とロックオン中で取りたい距離が違う(ロックオンは最大112)ので、カメラが今取りたい距離を使う
     const float desiredDistance = m_camera.GetDesiredDistance();
     const float desiredHorizontalDistance = desiredDistance * cosPitch;
 
-    // |playerXZ + boomDirectionXZ * distance| <= safeRadiusを解く。
+    // |playerXZ + boomDirectionXZ * distance| <= safeRadiusを解く
     // これにより別の衝突システムを追加せず、カメラの軌道と安全円の
-    // 交点からカメラの許容距離を求められる。
+    // 交点からカメラの許容距離を求められる
     const float dot = playerPosition.x * boomDirection.x +
         playerPosition.z * boomDirection.z;
     const float constant = playerPosition.x * playerPosition.x +
         playerPosition.z * playerPosition.z -
         cameraSafeRadius * cameraSafeRadius;
     // プレイヤーは必ず円の内側にいる(constant < 0)ので、腕の直線は必ず円と交わり、
-    // プレイヤーより後ろ側の交点は1つに決まる。向きが変わっても値は滑らかに変わる。
+    // プレイヤーより後ろ側の交点は1つに決まる。向きが変わっても値は滑らかに変わる
     const float farIntersection = -dot + std::sqrt(dot * dot - constant);
     const float allowedHorizontalDistance = std::min(desiredHorizontalDistance, farIntersection);
 
     float safeDistance = allowedHorizontalDistance / std::max(cosPitch, 0.001f);
 
-    // 敵の体がカメラとプレイヤーの間へ入る場合も引き寄せる。
-    // 大型の敵に密着すると、以前はプレイヤーがドラゴンの体でほぼ隠れ、
-    // 予兆を読むどころか自分の位置すら分からなくなっていた。
+    // 敵の体がカメラとプレイヤーの間へ入る場合も引き寄せる
+    // 引き寄せないと、大型の敵に密着したときにプレイヤーが竜の体でほぼ隠れ、予兆どころか自分の位置すら分からなくなる
     safeDistance = std::min(safeDistance, CalcEnemyOccludedCameraDistance(desiredDistance));
 
     if (safeDistance < desiredDistance - 0.01f)
@@ -8781,6 +8961,9 @@ void GameScene::UpdateArenaCameraCollision()
         m_camera.SetCollisionDistance(-1.0f);
 }
 
+//----------------------------------------------------------------------------
+//! 描画されている敵の足元の高さと見た目の高さ (ワールドの長さ) を求める
+//----------------------------------------------------------------------------
 void GameScene::GetEnemyVisualVerticalExtent(float& bottomY, float& height) const
 {
     bottomY = 0.0f;
@@ -8804,14 +8987,17 @@ void GameScene::GetEnemyVisualVerticalExtent(float& bottomY, float& height) cons
     height = std::max(maxY - minY, 1.0f);
 }
 
+//----------------------------------------------------------------------------
+//! 敵の体がカメラとプレイヤーの間に入る場合の、許容できるカメラの距離を返す
+//----------------------------------------------------------------------------
 float GameScene::CalcEnemyOccludedCameraDistance(float desiredDistance) const
 {
     if (m_enemies.empty() || !m_enemies.front())
         return desiredDistance;
 
-    // 実際に使われているカメラ位置と注視点から、今のブームの向きを求める。
+    // 実際に使われているカメラ位置と注視点から、今のブームの向きを求める
     // ロックオン時は注視点がプレイヤーと敵の中間寄りになるため、
-    // 理想的なブームを再計算すると実際の構図とずれてしまう。
+    // 理想的なブームを再計算すると実際の構図とずれてしまう
     const Vector3 lookat = m_camera.GetLookat();
     Vector3 boom = m_camera.GetPosition() - lookat;
     const float boomLength = boom.Length();
@@ -8820,7 +9006,7 @@ float GameScene::CalcEnemyOccludedCameraDistance(float desiredDistance) const
     boom /= boomLength;
 
     // 敵を球で近似する。実頂点から作った境界球を使うので、
-    // モデルを差し替えても大きさが自動で追従する。
+    // モデルを差し替えても大きさが自動で追従する
     const SRT enemySrt = m_enemies.front()->getRenderSRT();
     float enemyBottomY = 0.0f;
     float enemyHeight = 40.0f;
@@ -8828,13 +9014,13 @@ float GameScene::CalcEnemyOccludedCameraDistance(float desiredDistance) const
     Vector3 enemyCenter = m_enemies.front()->getSRT().pos;
     enemyCenter.y = enemyBottomY + enemyHeight * 0.45f;
     // 境界球そのものだと尻尾や翼まで含んで大きすぎ、少し離れただけで
-    // カメラが寄ってしまう。胴体の太さに近い範囲へ絞る。
+    // カメラが寄ってしまう。胴体の太さに近い範囲へ絞る
     const float enemyRadius = std::max(
         (m_localEnemyMeshBounds.max.x - m_localEnemyMeshBounds.min.x) *
         std::abs(enemySrt.scale.x) * 0.40f,
         1.0f);
 
-    // 注視点から後方(カメラ側)へ伸ばした線分と、敵の球との交差を解く。
+    // 注視点から後方(カメラ側)へ伸ばした線分と、敵の球との交差を解く
     const Vector3 toCenter = enemyCenter - lookat;
     const float projection = toCenter.Dot(boom);
     const float centerDistanceSq = toCenter.LengthSquared();
@@ -8842,26 +9028,29 @@ float GameScene::CalcEnemyOccludedCameraDistance(float desiredDistance) const
         centerDistanceSq - projection * projection;
     const float radiusSq = enemyRadius * enemyRadius;
     if (perpendicularSq > radiusSq)
-        return desiredDistance; // ブームの軸から離れており、視界を塞がない。
+        return desiredDistance; // ブームの軸から離れており、視界を塞がない
 
     const float halfChord = std::sqrt(std::max(radiusSq - perpendicularSq, 0.0f));
     const float entry = projection - halfChord;
     if (entry <= 0.0f || entry >= desiredDistance)
     {
         // 注視点が既に敵の内側にある場合や、敵がカメラより後ろにいる場合は
-        // 引き寄せても改善しないため、通常の距離のままにする。
+        // 引き寄せても改善しないため、通常の距離のままにする
         return desiredDistance;
     }
 
-    // 敵の手前へ少し余白を取って収める。
+    // 敵の手前へ少し余白を取って収める
     constexpr float MARGIN = 6.0f;
     return std::max(entry - MARGIN, 12.0f);
 }
 
+//----------------------------------------------------------------------------
+//! 影を作る平行光源のビュー射影行列を、キャラクターを囲む範囲で作る
+//----------------------------------------------------------------------------
 Matrix4x4 GameScene::BuildLightViewProjection(float* outOrthoSize) const
 {
     // 平行光源なので、ライトの位置そのものには意味が無く「向き」と
-    // 「影を掛ける範囲」だけが効く。闘技場全体を覆う正射影を作る。
+    // 「影を掛ける範囲」だけが効く。闘技場全体を覆う正射影を作る
     LIGHT light = Renderer::GetLight();
     Vector3 direction(light.Direction.x, light.Direction.y, light.Direction.z);
     if (direction.LengthSquared() < 0.0001f)
@@ -8870,16 +9059,16 @@ Matrix4x4 GameScene::BuildLightViewProjection(float* outOrthoSize) const
 
     // 影を掛けたい範囲の中心。戦闘はプレイヤー周辺で起きるので、
     // 闘技場全体ではなくプレイヤーを中心にすることで、
-    // 限られた解像度を必要な場所へ集中させ、影の輪郭を細かく保つ。
+    // 限られた解像度を必要な場所へ集中させ、影の輪郭を細かく保つ
     Vector3 center(0.0f, 0.0f, 0.0f);
     // 影を掛ける範囲。広げるほど影が粗くなるので、
-    // プレイヤーと敵が収まる程度に絞る。
+    // プレイヤーと敵が収まる程度に絞る
     float orthoSize = 260.0f;
-    // 登場カットシーンの間はカメラがドラゴンを映しており、プレイヤーは画面外にいる。
+    // 登場カットシーンの間はカメラがドラゴンを映しており、プレイヤーは画面外にいる
     // プレイヤー中心のままだと、着地地点(z=-120付近)のドラゴンが範囲の縁へ来て
     // 影が切れる。さらに落下中は高い位置にいるため、平行光源の向きの分だけ
-    // 影の落ちる位置が本体から大きく離れ、範囲外へ出てしまう。
-    // カットシーン中はドラゴンを中心にし、範囲も広げて影を収める。
+    // 影の落ちる位置が本体から大きく離れ、範囲外へ出てしまう
+    // カットシーン中はドラゴンを中心にし、範囲も広げて影を収める
     if (m_enemyIntroActive && !m_enemies.empty() && m_enemies.front())
     {
         const Vector3 enemyPos = m_enemies.front()->getSRT().pos;
@@ -8892,12 +9081,12 @@ Matrix4x4 GameScene::BuildLightViewProjection(float* outOrthoSize) const
         center = Vector3(playerPos.x, 0.0f, playerPos.z);
     }
 
-    // 光の来る方向へ十分離れた位置から中心を見る。
+    // 光の来る方向へ十分離れた位置から中心を見る
     constexpr float LIGHT_DISTANCE = 400.0f;
     const Vector3 eye = center - direction * LIGHT_DISTANCE;
 
     // 見上げ・見下ろしが真上に近いと上方向ベクトルが縮退するため、
-    // 光の向きとほぼ平行でない軸を上方向に選ぶ。
+    // 光の向きとほぼ平行でない軸を上方向に選ぶ
     Vector3 up(0.0f, 1.0f, 0.0f);
     if (std::abs(direction.y) > 0.95f)
         up = Vector3(0.0f, 0.0f, 1.0f);
@@ -8912,6 +9101,9 @@ Matrix4x4 GameScene::BuildLightViewProjection(float* outOrthoSize) const
     return view * projection;
 }
 
+//----------------------------------------------------------------------------
+//! 平行光源から見た深度を書き込み、キャラクターの形をした影を作る
+//----------------------------------------------------------------------------
 void GameScene::RenderShadowMap()
 {
     if (!m_shadowEnabled)
@@ -8922,8 +9114,8 @@ void GameScene::RenderShadowMap()
 
     float orthoSize = 0.0f;
     const Matrix4x4 lightViewProjection = BuildLightViewProjection(&orthoSize);
-    // キャラクターが自分の影を調べる位置を、法線の向きへ1テクセル分ずらす。
-    // 範囲を広げる登場演出ではテクセルも大きくなるので、範囲に合わせて変える。
+    // キャラクターが自分の影を調べる位置を、法線の向きへ1テクセル分ずらす
+    // 範囲を広げる登場演出ではテクセルも大きくなるので、範囲に合わせて変える
     constexpr float SHADOW_NORMAL_OFFSET_TEXELS = 1.0f;
     const float normalOffset =
         orthoSize / static_cast<float>(Renderer::SHADOW_MAP_SIZE) * SHADOW_NORMAL_OFFSET_TEXELS;
@@ -8931,9 +9123,9 @@ void GameScene::RenderShadowMap()
 
     Renderer::BeginShadowPass();
 
-    // 体と、手に持たせた剣を影の深度へ描く。
+    // 体と、手に持たせた剣を影の深度へ描く
     // CAnimationMesh::Draw() は剣を本描画用のシェーダー(カメラの行列で変換する)で描くため、
-    // 影パスで使うと剣だけライトの視点で描かれず、剣の影が出なかった。剣も影用のシェーダーで描く。
+    // 影パスで使うと剣だけライトの視点で描かれず、剣の影が出なかった。剣も影用のシェーダーで描く
     auto drawCharacterDepth = [this](CAnimationMesh& mesh, const Matrix4x4& world, BoneCombMatrix& bones)
     {
         Matrix4x4 bodyWorld = world;
@@ -8953,7 +9145,7 @@ void GameScene::RenderShadowMap()
     };
 
     // 影を落とす対象だけを描く。地面や壁は影の受け手であって落とし手ではないので
-    // ここでは描かない(自分自身の影で暗くなるのを避ける)。
+    // ここでは描かない(自分自身の影で暗くなるのを避ける)
     if (m_playerAnimationMesh && m_player)
         drawCharacterDepth(*m_playerAnimationMesh, m_player->getRenderSRT().GetMatrix(), m_playerBoneComb);
 
@@ -8969,21 +9161,24 @@ void GameScene::RenderShadowMap()
     Renderer::EndShadowPass();
 }
 
+//----------------------------------------------------------------------------
+//! キャラクターの動きを速度バッファへ描き、今の画面へモーションブラーを掛ける
+//----------------------------------------------------------------------------
 void GameScene::RenderCharacterMotionBlur()
 {
-    // タイムラインエディターは姿勢を飛ばして確認する画面なので、ブラーを掛けない。
+    // タイムラインエディターは姿勢を飛ばして確認する画面なので、ブラーを掛けない
     if (!m_motionBlurEnabled || m_timelineEditor.IsOpen())
     {
         m_motionBlur.ResetHistory();
         return;
     }
 
-    // 前のフレームの記録を区別する番号。描くものごとに固定する。
+    // 前のフレームの記録を区別する番号。描くものごとに固定する
     constexpr int PLAYER_TRACK = 0;
     constexpr int PLAYER_SWORD_TRACK = 1;
     constexpr int FIRST_ENEMY_TRACK = 2;
     // 剣のブラーの上限(ピクセル)。刃は細いので、体と同じ上限まで伸ばすと薄まって振りの途中で消えて見えた
-    // (弱攻撃を連続で撮影して確認)。
+    // (弱攻撃を連続で撮影して確認)
     constexpr float SWORD_MAX_BLUR_PIXELS = 10.0f;
 
     m_motionBlur.BeginVelocityPass(
@@ -8995,7 +9190,7 @@ void GameScene::RenderCharacterMotionBlur()
         m_motionBlur.DrawSkinned(PLAYER_TRACK, srt.GetMatrix(), m_playerBoneComb,
             [this] { m_playerAnimationMesh->DrawSkinnedBody(); });
 
-        // 剣は本体とは別のメッシュで、骨を使わずにワールド行列だけで動く。
+        // 剣は本体とは別のメッシュで、骨を使わずにワールド行列だけで動く
         Matrix4x4 swordWorld{};
         if (m_playerAnimationMesh->GetAttachedSwordWorldMatrix(swordWorld))
         {
@@ -9020,19 +9215,20 @@ void GameScene::RenderCharacterMotionBlur()
     m_motionBlur.Apply();
 }
 
+//----------------------------------------------------------------------------
+//! 攻撃中のカメラの寄りと、大型の敵に密着したときの引きを、基準の距離へ反映する
+//----------------------------------------------------------------------------
 void GameScene::UpdateCombatCameraDistance(float deltaSeconds)
 {
-    // 攻撃中はカメラをわずかに寄せる。
-    // 以前は0.62倍まで寄せていたが、攻撃のたびにカメラが前後し、足元や敵の予兆が画面から切れていた
-    // (実機キャプチャで足が画面外になることを確認)。フロム作品は攻撃でカメラを寄せないので、
-    // 迫力の手掛かりとしてごく少しだけ残す(ユーザー判断 2026-09-15)。
+    // 攻撃中はカメラをわずかに寄せる
+    // 大きく寄せると攻撃のたびにカメラが前後し、足元や敵の予兆が画面から切れるため、迫力の手掛かりとしてごく少しだけ寄せる
     constexpr float ATTACK_DISTANCE_RATE = 0.90f;   // 通常時に対する攻撃中の距離比
     constexpr float APPROACH_SPEED = 3.0f;          // 寄る速さ
     constexpr float RETURN_SPEED = 2.0f;            // 戻る速さ(戻りは緩やかにする)
-    // 注視点(m_targetHeight)は動かさない。
+    // 注視点(m_targetHeight)は動かさない
     // 一度は「キャラクターが画面下寄りになるので注視点も下げる」を試したが、
     // 実機で確認すると地面寄りを見る構図になり、近づいた敵に視界を塞がれて
-    // かえって見づらくなったため取りやめた。距離だけを変える。
+    // かえって見づらくなったため取りやめた。距離だけを変える
     const bool attacking = m_combat.IsPlayerAttacking();
     const float targetDistance = attacking
         ? m_cameraBaseDistance * ATTACK_DISTANCE_RATE
@@ -9043,6 +9239,9 @@ void GameScene::UpdateCombatCameraDistance(float deltaSeconds)
     m_camera.SetLookDistance(m_cameraDistanceCurrent);
 }
 
+//----------------------------------------------------------------------------
+//! 戦闘中のカメラをプレイヤーとロックオン中の敵に合わせて動かす
+//----------------------------------------------------------------------------
 void GameScene::UpdateGameplayCamera(float deltaSeconds)
 {
     if (m_player == nullptr || m_enemyIntroActive)
@@ -9063,8 +9262,8 @@ void GameScene::UpdateGameplayCamera(float deltaSeconds)
     }
     else
     {
-        // マウスの移動量(DirectInputの相対値)。カーソルを閉じ込めている間だけ視点に使う。
-        // カーソルを出しているときにマウスで視点が回ると、デバッグ表示を触れない。
+        // マウスの移動量(DirectInputの相対値)。カーソルを閉じ込めている間だけ視点に使う
+        // カーソルを出しているときにマウスで視点が回ると、デバッグ表示を触れない
         CameraLookInput look{};
         look.active = DebugUI::IsCursorLocked();
         if (look.active)
@@ -9072,8 +9271,8 @@ void GameScene::UpdateGameplayCamera(float deltaSeconds)
             look.deltaX = static_cast<float>(CDirectInput::GetInstance().GetMouseDeltaX());
             look.deltaY = static_cast<float>(CDirectInput::GetInstance().GetMouseDeltaY());
         }
-        // ゲームパッドの右スティック。倒した量はカメラ側で「回る速さ」として扱う。
-        // スティックは倒している間ずっと回るので、カーソルを出していても効かせる。
+        // ゲームパッドの右スティック。倒した量はカメラ側で「回る速さ」として扱う
+        // スティックは倒している間ずっと回るので、カーソルを出していても効かせる
         const Vector2 lookStick = GameInput::Get().GetLookStick();
         look.stickX = lookStick.x;
         look.stickY = lookStick.y;
@@ -9085,6 +9284,9 @@ void GameScene::UpdateGameplayCamera(float deltaSeconds)
     }
 }
 
+//----------------------------------------------------------------------------
+//! デバッグ画面にカメラとモーションブラーを調整するタブを表示する
+//----------------------------------------------------------------------------
 void GameScene::DebugCamera()
 {
     if (!ImGui::BeginTabItem("カメラ"))
@@ -9097,7 +9299,7 @@ void GameScene::DebugCamera()
     float sensitivity = m_camera.GetMouseSensitivity() * 1000.0f;
     if (ImGui::SliderFloat("マウス感度", &sensitivity, 0.05f, 4.0f, "%.2f"))
         m_camera.SetMouseSensitivity(sensitivity / 1000.0f);
-    // 既定は0(慣らしなし)。上げると滑らかになるが、手を止めてもその分だけ遅れて止まる。
+    // 既定は0(慣らしなし)。上げると滑らかになるが、手を止めてもその分だけ遅れて止まる
     float smoothMs = m_camera.GetMouseSmoothSeconds() * 1000.0f;
     if (ImGui::SliderFloat("マウスの慣らし(ミリ秒)", &smoothMs, 0.0f, 60.0f, "%.0f"))
         m_camera.SetMouseSmoothSeconds(smoothMs / 1000.0f);
@@ -9125,6 +9327,9 @@ void GameScene::DebugCamera()
     ImGui::EndTabItem();
 }
 
+//----------------------------------------------------------------------------
+//! デバッグ画面に戦闘の数値と敵の攻撃の固定を調整するタブを表示する
+//----------------------------------------------------------------------------
 void GameScene::DebugCombat()
 {
     if (!ImGui::BeginTabItem("戦闘"))
@@ -9139,7 +9344,7 @@ void GameScene::DebugCombat()
             m_enemies.front()->getStateTime());
         if (m_enemies.front()->getAttackKind() == Combat::EnemyAttackKind::TailSpin)
         {
-            // 尾回転は回転数(半回転1回か2回)と回る向きで危険な範囲が変わるため、そこまで出す。
+            // 尾回転は回転数(半回転1回か2回)と回る向きで危険な範囲が変わるため、そこまで出す
             ImGui::Text("敵の攻撃: %s (半回転%d回・%s回り、進み %.0f%%)",
                 Combat::EnemyAttackDebugName(m_enemies.front()->getAttackKind()),
                 m_enemies.front()->getSpinHalfTurns(),
@@ -9159,8 +9364,8 @@ void GameScene::DebugCombat()
         ImGui::Text("敵の弱り具合: %s (体力 %.0f%%)",
             m_enemies.front()->getConditionName(),
             100.0f * m_combat.GetEnemyHp() / m_combat.GetEnemyMaxHp());
-        // 怯み値の溜まり具合。バーが満ちると怯む。怯むたびにしきい値が上がる。
-        // 怒り。溜まり具合と、怒っている残り時間。
+        // 怯み値の溜まり具合。バーが満ちると怯む。怯むたびにしきい値が上がる
+        // 怒り。溜まり具合と、怒っている残り時間
         if (m_enemies.front()->isEnraged())
         {
             ImGui::Text("敵の怒り: 怒り中 (残り %.1f秒、%d回目)",
@@ -9182,7 +9387,7 @@ void GameScene::DebugCombat()
             m_enemies.front()->getPosture() / m_enemies.front()->getFlinchThreshold(),
             ImVec2(-1.0f, 0.0f));
         // 3種類の構えを見比べるための調整用。通常は距離と直前の攻撃で選ばれるため、
-        // 狙った攻撃が出るまで待つことになり、予兆の形を詰めにくい。
+        // 狙った攻撃が出るまで待つことになり、予兆の形を詰めにくい
         ImGui::Checkbox("敵の攻撃を固定する", &m_forceEnemyAttack);
         if (m_forceEnemyAttack)
         {
@@ -9195,13 +9400,13 @@ void GameScene::DebugCombat()
             ImGui::RadioButton("突進", &m_forcedEnemyAttackIndex, 5);
             ImGui::Unindent();
         }
-        // 敵への反映は update() で毎フレーム行う(ここはタブを開いているときしか通らない)。
+        // 敵への反映は update() で毎フレーム行う(ここはタブを開いているときしか通らない)
     }
 
-    // 撮影・調整用。動画を撮るときに、倒れない的を置いたり、自分が倒れないようにしたりする。
+    // 撮影・調整用。動画を撮るときに、倒れない的を置いたり、自分が倒れないようにしたりする
     ImGui::SeparatorText("撮影・調整用");
     {
-        // 床の見た目。目盛りの大きさはどれも同じ(1マス10単位=約1m、太線は4マスごと)。
+        // 床の見た目。目盛りの大きさはどれも同じ(1マス10単位=約1m、太線は4マスごと)
         ImGui::TextUnformatted("床");
         ImGui::SameLine();
         if (ImGui::RadioButton("砂+薄い線", m_arenaFloor.GetSurface() == ArenaFloor::Surface::SandWithLines))
@@ -9236,7 +9441,7 @@ void GameScene::DebugCombat()
     }
     if (ImGui::Button("練習台の敵を置く(動かない・攻撃しない・倒れない)"))
         PlaceTrainingDummy();
-    // 決着の演出を、戦い切らずに確かめるボタン。Rで仕切り直せる(ゲームループでは最後にリザルトへ移る)。
+    // 決着の演出を、戦い切らずに確かめるボタン。Rで仕切り直せる(ゲームループでは最後にリザルトへ移る)
     if (!m_enemies.empty() && m_battleFinish == BattleFinish::None && !m_enemyIntroActive)
     {
         if (ImGui::Button("討伐の演出を見る"))
@@ -9245,13 +9450,13 @@ void GameScene::DebugCombat()
         if (ImGui::Button("力尽きる演出を見る"))
             m_combat.ForceDefeatForDebug(false);
     }
-    // 飛来の場面(ローディング画面)を、タイトルへ戻らずに確かめるボタン。シーンを作り直す。
+    // 飛来の場面(ローディング画面)を、タイトルへ戻らずに確かめるボタン。シーンを作り直す
     if (ImGui::Button("飛来の場面を見る"))
     {
         GameFlow::RequestFlightIntro();
         GameFlow::RequestRestart();
     }
-    // 怒り状態の見た目と動きを、殴らずに確かめるためのボタン。
+    // 怒り状態の見た目と動きを、殴らずに確かめるためのボタン
     if (!m_enemies.empty() && ImGui::Button("敵を怒らせる(咆哮して怒り状態へ)"))
         m_enemies.front()->forceRage();
     if (!m_enemies.empty())
@@ -9293,21 +9498,21 @@ void GameScene::DebugCombat()
     ImGui::Text("プレイヤーの体力");
     ImGui::ProgressBar(m_combat.GetPlayerHp() / m_combat.GetPlayerMaxHp(), ImVec2(-1.0f, 0.0f));
     // 体力バーの赤い部分(時間で戻る体力)の調整。ゲームを終えると元に戻るので、
-    // 決まった値はコードの初期値(CombatAttackTable.h の PLAYER_RECOVERY_*)へ書き写す。
+    // 決まった値はコードの初期値(CombatAttackTable.h の PLAYER_RECOVERY_*)へ書き写す
     ImGui::Text("赤(戻る分): %.1f", m_combat.GetPlayerRecoverableHp());
     ImGui::SliderFloat("被ダメージのうち赤になる割合", &m_combat.PlayerRecoverableRatio, 0.0f, 1.0f, "%.2f");
     ImGui::SliderFloat("赤が戻り始めるまで(秒)", &m_combat.PlayerRecoveryDelaySeconds, 0.0f, 5.0f, "%.2f");
-    // 遅い側を細かく合わせられるよう、対数の目盛りにする(初期値はモンハンワールドの約0.67)。
+    // 遅い側を細かく合わせられるよう、対数の目盛りにする
     ImGui::SliderFloat("赤が戻る速さ(体力/秒)", &m_combat.PlayerRecoveryPerSecond, 0.1f, 30.0f, "%.2f",
         ImGuiSliderFlags_Logarithmic);
-    // 敵の体力はゲーム画面には出さない(弱り具合は体の動きで伝える)。ここは開発者向け。
+    // 敵の体力はゲーム画面には出さない(弱り具合は体の動きで伝える)。ここは開発者向け
     ImGui::Text("敵の体力 (%.0f / %.0f)", m_combat.GetEnemyHp(), m_combat.GetEnemyMaxHp());
     ImGui::ProgressBar(m_combat.GetEnemyHp() / m_combat.GetEnemyMaxHp(), ImVec2(-1.0f, 0.0f));
     if (!m_enemies.empty())
     {
         ImGui::Text("敵の弱り具合: %s", m_enemies.front()->getConditionName());
-        // 弱り具合の見た目を確かめるための調整用。体力を直接書き換える。
-        // 一度悪くなった弱り具合は戻らないので、戻したいときはRで仕切り直す。
+        // 弱り具合の見た目を確かめるための調整用。体力を直接書き換える
+        // 一度悪くなった弱り具合は戻らないので、戻したいときはRで仕切り直す
         float enemyHp = m_combat.GetEnemyHp();
         if (ImGui::SliderFloat("敵の体力を設定", &enemyHp, 1.0f, m_combat.GetEnemyMaxHp(), "%.0f"))
             m_combat.SetEnemyHpForDebug(enemyHp);
@@ -9315,6 +9520,9 @@ void GameScene::DebugCombat()
     ImGui::EndTabItem();
 }
 
+//----------------------------------------------------------------------------
+//! デバッグ画面に当たり判定の表示を切り替えるタブを表示する
+//----------------------------------------------------------------------------
 void GameScene::DebugCollision()
 {
     if (!ImGui::BeginTabItem("当たり判定"))
@@ -9345,7 +9553,7 @@ void GameScene::DebugCollision()
         collision.partShapesUsed ? "部位ごとのカプセルで正確に判定" : "OBBで正確に判定(部位の骨が取れない)");
     ImGui::Text("敵の攻撃の判定: %s",
         collision.enemyAttackUsesShapes ? "振っている部位の形 × プレイヤーの部位" : "距離と角度(従来)");
-    // どの部位どうしが当たったか(当たったフレームだけ出る。部位の形で判定したとき)。
+    // どの部位どうしが当たったか(当たったフレームだけ出る。部位の形で判定したとき)
     static std::string lastSwordHit = "-";
     static std::string lastEnemyHit = "-";
     if (collision.narrowPhaseHit && collision.enemyHurtHitIndex >= 0 &&
@@ -9364,7 +9572,7 @@ void GameScene::DebugCollision()
         static_cast<int>(collision.enemyHurtShapes.size()),
         static_cast<int>(collision.playerHurtShapes.size()),
         static_cast<int>(collision.enemyAttackShapes.size()));
-    // 受ける形の太さが、モデルの実際の太さと合っているかを今の姿勢で測る。
+    // 受ける形の太さが、モデルの実際の太さと合っているかを今の姿勢で測る
     if (ImGui::Button("敵の部位の太さをモデルと比べる"))
         m_hitFitReport = MeasureEnemyHurtShapeFit();
     if (!m_hitFitReport.empty())
@@ -9409,6 +9617,9 @@ void GameScene::DebugCollision()
     ImGui::EndTabItem();
 }
 
+//----------------------------------------------------------------------------
+//! 当たり判定の形の位置に、3D 上の名前の札を描く
+//----------------------------------------------------------------------------
 void GameScene::DrawCollisionWorldLabels()
 {
     if (!m_drawAttackCollisionDebug || !m_drawAttackCollisionLabels)

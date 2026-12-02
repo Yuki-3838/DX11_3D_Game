@@ -188,8 +188,8 @@ inline bool CapsulesOverlap(
 struct HitShapeContact
 {
     bool hit = false;                      //!< 重なった組があったか
-    int attackIndex = -1;                  //!< 攻撃する形の添字。重なりなしは -1
-    int hurtIndex = -1;                    //!< 受ける形の添字。重なりなしは -1
+    int attackIndex = -1;                  //!< 攻撃する形の添字（なしは -1）
+    int hurtIndex = -1;                    //!< 受ける形の添字（なしは -1）
     DirectX::SimpleMath::Vector3 point{};  //!< 接触点（ワールド座標）
 };
 

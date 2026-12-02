@@ -1,73 +1,86 @@
+//----------------------------------------------------------------------------
+//! @file   Inputmanager.h
+//! @brief  CDirectInput で読み出したキーとマウスボタンの状態から、押された時間と押し始め・離した瞬間を判定するシングルトン
+//! @detail CDirectInput::GetInstance().Init の後、各フレームの先頭で CInputManager::GetInstance().Update を1回呼びます。
+//!         押されている時間は GetTickCount のミリ秒で測ります。
+//----------------------------------------------------------------------------
 #pragma once
-//==============================================================================
-// CInputManager.h
-//   CDirectInput をラップした初心者向け入力システム
-//
-//   できること：
-//     ・キー/マウスボタンが「押されているか」を調べる
-//     ・キー/マウスボタンが「押し続けられている時間（ミリ秒）」を取得
-//     ・「押下トリガー」（押した瞬間）の検知
-//     ・「離されたトリガー」（離した瞬間）の検知 + その時の押下時間
-//
-//   使い方：
-//     1) ゲーム初期化時に CDirectInput::GetInstance().Init(...) を呼ぶ
-//     2) 毎フレーム先頭で CInputManager::GetInstance().Update() を呼ぶ
-//     3) あとは IsKeyPressed / IsKeyTriggered などを自由に呼ぶだけ！
-//==============================================================================
+
 #include "CDirectInput.h"
 #include <windows.h>
 
+//============================================================================
+//! キーとマウスボタンごとに、押されているか、押されている時間、最後に押されていた時間を保持するシングルトン
+//============================================================================
 class CInputManager {
 public:
-    //--------------------------------------------------------------------------
-    // マウスボタン識別子（初心者が数字で迷わないように enum で用意）
-    //--------------------------------------------------------------------------
+    //--------------------------------------------------------------
+    //! マウスボタンの種類。m_mouseButtons の添字に使う
+    //! @detail 値は CDirectInput が読み出す DIMOUSESTATE2 の rgbButtons の添字と同じです。
+    //--------------------------------------------------------------
     enum MouseButton {
-        MOUSE_LEFT = 0, // マウス左ボタン
-        MOUSE_RIGHT = 1,    // マウス右ボタン
-        MOUSE_CENTER = 2,   // マウス中央ボタン（ホイールクリック）
+        MOUSE_LEFT = 0,     //!< 左ボタン
+        MOUSE_RIGHT = 1,    //!< 右ボタン
+        MOUSE_CENTER = 2,   //!< 中ボタン（ホイールのクリック）
     };
 
 private:
-    //--------------------------------------------------------------------------
-    // 1 つのキー or ボタンの状態をまとめた構造体
-    //--------------------------------------------------------------------------
+    //--------------------------------------------------------------
+    //! 1つのキーまたはマウスボタンの押下の状態
+    //--------------------------------------------------------------
     struct KeyInfo {
-        bool  isPressed = false;    // 現在押されているか
-        bool  wasPressed = false;   // 1 フレーム前に押されていたか
-        DWORD pressStartTime = 0;       // 押し始めた時刻 (ミリ秒)
-        DWORD pressDuration = 0;        // 現在押され続けている時間 (ミリ秒)
-        DWORD lastHoldTime = 0;     // 最後に離された時、何ミリ秒押されていたか
+        bool  isPressed = false;    //!< このフレームで押されている
+        bool  wasPressed = false;   //!< 前のフレームで押されていた
+        DWORD pressStartTime = 0;   //!< 押し始めた時刻（GetTickCount のミリ秒）
+        DWORD pressDuration = 0;    //!< 押し始めてからの時間（ミリ秒）。押されていない間は 0
+        DWORD lastHoldTime = 0;     //!< 最後に離されたときに押されていた時間（ミリ秒）。次に離されるまで残る
     };
 
-    KeyInfo m_keys[256]{};          // キーボード 256 個分
-    KeyInfo m_mouseButtons[8]{};    // マウスボタン 8 個分（使うのは左右中の 3 個）
+    //--------------------------------------------------------------
+    //! @name 押下の状態
+    //--------------------------------------------------------------
+    //!@{
 
-    // シングルトンなので外からの生成は禁止
+    KeyInfo m_keys[256]{};          //!< DIK_ の定数を添字とするキーの状態。DirectInput のキーの状態の配列と同じ 256 個
+    KeyInfo m_mouseButtons[8]{};    //!< MouseButton を添字とするマウスボタンの状態。DIMOUSESTATE2 と同じ 8 個のうち、更新するのは左・右・中の 3 個
+
+    //!@}
+    //--------------------------------------------------------------
+    //! @name 初期化
+    //--------------------------------------------------------------
+    //!@{
+
+    //  インスタンスを GetInstance で返す1つだけにするため、外からは呼べないコンストラクター
     CInputManager() = default;
 
-    //--------------------------------------------------------------------------
-    // 1 つのキー情報を更新する内部処理
-    //--------------------------------------------------------------------------
+    //!@}
+    //--------------------------------------------------------------
+    //! @name 状態の更新
+    //--------------------------------------------------------------
+    //!@{
+
+    //  1つのキーまたはボタンについて、このフレームの押下から押し始めと離した瞬間を判定し、押されている時間を更新する
+    //! @param [in,out] info        更新するキーまたはボタンの状態
+    //! @param [in]     nowPressed  このフレームで押されているか
+    //! @param [in]     currentTime このフレームの時刻（GetTickCount のミリ秒）
     void UpdateKeyInfo(KeyInfo& info, bool nowPressed, DWORD currentTime) {
-        // 前フレームの押下状態を保存
+        // 押し始めと離した瞬間の判定のため、更新する前の状態を前のフレームの状態として残す
         info.wasPressed = info.isPressed;
 
         if (nowPressed) {
             if (!info.isPressed) {
-                // ----- 押された瞬間（押下トリガー） -----
+                // 押し始めたフレームは、時間を測る起点の時刻を記録する
                 info.pressStartTime = currentTime;
                 info.pressDuration = 0;
             }
             else {
-                // ----- 押され続けている -----
                 info.pressDuration = currentTime - info.pressStartTime;
             }
             info.isPressed = true;
         }
         else {
             if (info.isPressed) {
-                // ----- 離された瞬間（離しトリガー） -----
+                // 離したフレームは、押されていた時間を GetKeyLastHoldTime と GetMouseLastHoldTime で読み出せるよう残す
                 info.lastHoldTime = currentTime - info.pressStartTime;
                 info.pressDuration = 0;
             }
@@ -75,95 +88,129 @@ private:
         }
     }
 
+    //!@}
+
 public:
-    // コピー・ムーブ禁止
+    //--------------------------------------------------------------
+    //! @name インスタンスの取得
+    //--------------------------------------------------------------
+    //!@{
+
+    //  インスタンスが1つだけであることを保つため、コピーとムーブを禁止する
     CInputManager(const CInputManager&) = delete;
     CInputManager& operator=(const CInputManager&) = delete;
     CInputManager(CInputManager&&) = delete;
     CInputManager& operator=(CInputManager&&) = delete;
 
-    //--------------------------------------------------------------------------
-    // インスタンス取得
-    //--------------------------------------------------------------------------
+    //  唯一のインスタンスを返す。最初の呼び出しで作られる
     static CInputManager& GetInstance() {
         static CInputManager instance;
         return instance;
     }
 
-    //==========================================================================
-    // 毎フレーム先頭で必ず呼ぶ更新処理
-    //==========================================================================
+    //!@}
+    //--------------------------------------------------------------
+    //! @name フレームごとの更新
+    //--------------------------------------------------------------
+    //!@{
+
+    //  CDirectInput からキーとマウスの状態を読み出し、全てのキーと左・右・中のマウスボタンの状態を更新する。各フレームの先頭で1回呼ぶ
     void Update() {
         CDirectInput& di = CDirectInput::GetInstance();
 
-        // DirectInput からキー/マウス状態を取得
         di.GetKeyBuffer();
         di.GetMouseState();
 
+        // 同じフレームの全てのキーとボタンで、押されている時間を同じ時刻から測る
         const DWORD now = GetTickCount();
 
-        // ----- キーボード 256 個の状態を一括更新 -----
         for (int i = 0; i < 256; ++i) {
             bool pressed = di.CheckKeyBuffer(i);
             UpdateKeyInfo(m_keys[i], pressed, now);
         }
 
-        // ----- マウス左右中 3 ボタンを更新 -----
         UpdateKeyInfo(m_mouseButtons[MOUSE_LEFT], di.GetMouseLButtonCheck(), now);
         UpdateKeyInfo(m_mouseButtons[MOUSE_RIGHT], di.GetMouseRButtonCheck(), now);
         UpdateKeyInfo(m_mouseButtons[MOUSE_CENTER], di.GetMouseCButtonCheck(), now);
     }
 
-    //==========================================================================
-    // 【キーボード】判定関数
-    //   keyCode には DIK_A, DIK_SPACE, DIK_RETURN などの DirectInput キー定数を渡す
-    //==========================================================================
+    //!@}
+    //--------------------------------------------------------------
+    //! @name キーボードの判定
+    //--------------------------------------------------------------
+    //!@{
 
-    // キーが押されているか（押しっぱなし状態で true を返し続ける）
+    //  キーが押されている間は true を返す
+    //! @param [in] keyCode DIK_A、DIK_SPACE、DIK_RETURN などの DirectInput のキーの定数。0〜255 の範囲外は false を返す
     bool IsKeyPressed(int keyCode) const {
         if (keyCode < 0 || keyCode >= 256) return false;
         return m_keys[keyCode].isPressed;
     }
 
-    // 押した瞬間だけ true（押下トリガー）
+    //  キーを押し始めたフレームだけ true を返す
+    //! @param [in] keyCode DirectInput のキーの定数。0〜255 の範囲外は false を返す
     bool IsKeyTriggered(int keyCode) const {
         if (keyCode < 0 || keyCode >= 256) return false;
         return m_keys[keyCode].isPressed && !m_keys[keyCode].wasPressed;
     }
 
-    // 離した瞬間だけ true（離しトリガー）
+    //  キーを離したフレームだけ true を返す
+    //! @param [in] keyCode DirectInput のキーの定数。0〜255 の範囲外は false を返す
     bool IsKeyReleased(int keyCode) const {
         if (keyCode < 0 || keyCode >= 256) return false;
         return !m_keys[keyCode].isPressed && m_keys[keyCode].wasPressed;
     }
 
-    // 現在何ミリ秒押され続けているか
-    //   押されていない時は 0
+    //  キーを押し始めてからの時間（ミリ秒）を返す。押されていない間は 0
+    //! @param [in] keyCode DirectInput のキーの定数。0〜255 の範囲外は 0 を返す
     DWORD GetKeyHoldTime(int keyCode) const {
         if (keyCode < 0 || keyCode >= 256) return 0;
         return m_keys[keyCode].pressDuration;
     }
 
-    // 最後に離された時、何ミリ秒押されていたか
-    //   （IsKeyReleased() が true のフレームで使うと「その押下時間」が取れる）
+    //  キーが最後に離されたときに押されていた時間（ミリ秒）を返す
+    //! @param  [in] keyCode DirectInput のキーの定数。0〜255 の範囲外は 0 を返す
+    //! @detail IsKeyReleased が true のフレームで呼ぶと、離したばかりの押下の時間が得られます。
     DWORD GetKeyLastHoldTime(int keyCode) const {
         if (keyCode < 0 || keyCode >= 256) return 0;
         return m_keys[keyCode].lastHoldTime;
     }
 
-    //==========================================================================
-    // 【マウスボタン】判定関数
-    //==========================================================================
+    //!@}
+    //--------------------------------------------------------------
+    //! @name マウスボタンの判定
+    //--------------------------------------------------------------
+    //!@{
+
+    //  マウスボタンが押されている間は true を返す
     bool  IsMousePressed(MouseButton btn) const { return  m_mouseButtons[btn].isPressed && true; }
+
+    //  マウスボタンを押し始めたフレームだけ true を返す
     bool  IsMouseTriggered(MouseButton btn) const { return  m_mouseButtons[btn].isPressed && !m_mouseButtons[btn].wasPressed; }
+
+    //  マウスボタンを離したフレームだけ true を返す
     bool  IsMouseReleased(MouseButton btn) const { return !m_mouseButtons[btn].isPressed && m_mouseButtons[btn].wasPressed; }
+
+    //  マウスボタンを押し始めてからの時間（ミリ秒）を返す。押されていない間は 0
     DWORD GetMouseHoldTime(MouseButton btn) const { return m_mouseButtons[btn].pressDuration; }
+
+    //  マウスボタンが最後に離されたときに押されていた時間（ミリ秒）を返す
     DWORD GetMouseLastHoldTime(MouseButton btn) const { return m_mouseButtons[btn].lastHoldTime; }
 
-    //==========================================================================
-    // 【マウス座標】（CDirectInput に丸投げするだけのラッパー）
-    //==========================================================================
+    //!@}
+    //--------------------------------------------------------------
+    //! @name マウスカーソルとホイール
+    //--------------------------------------------------------------
+    //!@{
+
+    //  クライアント領域の左上を原点としたマウスカーソルの X 座標（ピクセル）
     int GetMouseX() const { return CDirectInput::GetInstance().GetMousePosX(); }
+
+    //  クライアント領域の左上を原点としたマウスカーソルの Y 座標（ピクセル）
     int GetMouseY() const { return CDirectInput::GetInstance().GetMousePosY(); }
+
+    //  前のフレームからのホイールの回転量
     int GetMouseWheelDelta() const { return CDirectInput::GetInstance().GetMouseWheelDelta(); }
+
+    //!@}
 };

@@ -1,3 +1,10 @@
+//----------------------------------------------------------------------------
+//! @file   EffectBatch.h
+//! @brief  火花・炎・煙・衝撃の輪・剣の軌跡などのエフェクトを、テクスチャ付きの板でまとめて描画する
+//! @detail 白黒の画像（Kenney Particle Pack、CC0、assets/texture/effect/）を1つのテクスチャ配列にまとめ、各板はその中の1枚を選んで貼ります。
+//!         1つのテクスチャ配列なので、火花・煙・炎を混ぜても描画は1回で済みます。
+//!         光るもの（火花・炎）と光らないもの（煙・土煙）を同じ描画で混ぜるため、色は乗算済みアルファで出力します。
+//----------------------------------------------------------------------------
 #pragma once
 
 #include <algorithm>
@@ -20,54 +27,48 @@
 #include "renderer.h"
 #include "stb_image.h"
 
-/**
- * @file EffectBatch.h
- * @brief エフェクト(火花・炎・煙・衝撃の輪・剣の軌跡)を、テクスチャ付きの板でまとめて描く仕組み。
- *
- * @details
- * 以前のエフェクトはテクスチャを使わず、頂点色のグラデーションだけで円盤や帯を作っていた。
- * 形がきれいな円・きれいな帯になり、炎や煙の「ちぎれた輪郭」「中のムラ」が出ないため簡素に見えた。
- *
- * ここでは Kenney の Particle Pack(CC0, assets/texture/effect/)の白黒画像を
- * 1枚の「テクスチャ配列」にまとめて読み込み、どの板もその中の1枚を選んで貼る。
- * 1枚のテクスチャ配列なので、火花・煙・炎を混ぜても描画は1回で済む。
- *
- * 光る物(火花・炎)と光らない物(煙・土煙)を同じ描画で混ぜるため、
- * 色は「乗算済みアルファ」で出す(shader/effectPS.hlsl の説明を参照)。
- */
 namespace Fx
 {
-    /// テクスチャ配列の何枚目か。並びは EffectTextures::FILES と同じ。
+
+    //--------------------------------------------------------------
+    //! エフェクトのテクスチャ配列の何枚目か
+    //! @detail 並びは EffectTextures::FILES と一致させてください。
+    //--------------------------------------------------------------
     enum Tex : int
     {
-        None = -1,     ///< テクスチャなし(全面が濃さ1)
-        Glow = 0,      ///< ぼんやり丸い光
-        Flare,         ///< 小さく鋭い光の芯と横の光芒
-        BurstStar,     ///< 細い光条が放射状に出る星
-        Glint,         ///< 十字のきらめき
-        Burst,         ///< トゲトゲに弾ける光
-        RingThin,      ///< 細い輪
-        RingSoft,      ///< ぼやけた輪
-        Slash,         ///< 三日月形の斬撃
-        Streak,        ///< 縦に細長い光の筋
-        SmokeSoft,     ///< 柔らかい煙
-        SmokePuffy,    ///< もこもこした煙
-        SmokeWisp,     ///< 細かいムラのある煙
-        Fire,          ///< 弾ける火の粉の塊
-        Flame1,        ///< ゆらめく炎 1
-        Flame2,        ///< ゆらめく炎 2
-        Flame3,        ///< ゆらめく炎 3
-        Debris,        ///< 飛び散る土くれ
-        Swirl,         ///< 渦
-        Scorch,        ///< 焦げ跡に使う放射状の模様
-        SmokeRing,     ///< 輪になった煙
-        Count
+        None = -1,     //!< テクスチャなし。全面が濃さ1
+        Glow = 0,      //!< ぼんやり丸い光
+        Flare,         //!< 小さく鋭い光の芯と横の光芒
+        BurstStar,     //!< 細い光条が放射状に出る星
+        Glint,         //!< 十字のきらめき
+        Burst,         //!< とげ状に弾ける光
+        RingThin,      //!< 細い輪
+        RingSoft,      //!< ぼやけた輪
+        Slash,         //!< 三日月形の斬撃
+        Streak,        //!< 縦に細長い光の筋
+        SmokeSoft,     //!< 柔らかい煙
+        SmokePuffy,    //!< 丸い塊が重なった煙
+        SmokeWisp,     //!< 細かいむらのある煙
+        Fire,          //!< 弾ける火の粉の塊
+        Flame1,        //!< 揺らめく炎 1
+        Flame2,        //!< 揺らめく炎 2
+        Flame3,        //!< 揺らめく炎 3
+        Debris,        //!< 飛び散る土くれ
+        Swirl,         //!< 渦
+        Scorch,        //!< 焦げ跡に使う放射状の模様
+        SmokeRing,     //!< 輪になった煙
+        Count          //!< 画像の枚数
     };
 
-    /// 何も考えずに使える、毎回同じ並びになる乱数(撮影の再現性のため時刻を種にしない)。
+    //--------------------------------------------------------------
+    //! 種が固定で、毎回同じ並びになる乱数（xorshift32）
+    //! @detail 撮影したときの見た目を再現できるよう、時刻を種にしません。
+    //--------------------------------------------------------------
     struct Random
     {
-        uint32_t state = 0x9E3779B9u;
+        uint32_t state = 0x9E3779B9u;    //!< 乱数の内部状態
+
+        //  0 以上 1 未満の乱数を返す。下位 24 ビットを使う
         float Next01()
         {
             state ^= state << 13;
@@ -75,8 +76,10 @@ namespace Fx
             state ^= state << 5;
             return static_cast<float>(state & 0xFFFFFF) / static_cast<float>(0x1000000);
         }
+        //  a 以上 b 未満の乱数を返す
         float Range(float a, float b) { return a + (b - a) * Next01(); }
-        /// 一様な向き(単位球面)。
+
+        //  単位球面上で一様に分布する向きを返す
         Vector3 Direction()
         {
             const float z = Range(-1.0f, 1.0f);
@@ -86,6 +89,10 @@ namespace Fx
         }
     };
 
+    //  2つの色を補間する
+    //! @param  [in] a 補間の始まりの色
+    //! @param  [in] b 補間の終わりの色
+    //! @param  [in] t 補間の割合。0〜1 の範囲に収めてから使う
     inline Color Lerp(const Color& a, const Color& b, float t)
     {
         t = std::clamp(t, 0.0f, 1.0f);
@@ -93,32 +100,34 @@ namespace Fx
             a.z + (b.z - a.z) * t, a.w + (b.w - a.w) * t);
     }
 
+    //  色の不透明度だけを置き換える。a は 0〜1 の範囲に収める
     inline Color WithAlpha(Color c, float a)
     {
         c.w = std::clamp(a, 0.0f, 1.0f);
         return c;
     }
 
-    /// 0→1 を、出だしが速く終わりがゆっくりの曲線へ。
+    //  0〜1 の値を、出だしが速く終わりがゆっくりの曲線へ変換する
+    //! @param  [in] t     0〜1 の値。範囲外は 0〜1 に収める
+    //! @param  [in] power 曲線の強さ。大きいほど出だしが速い
     inline float EaseOut(float t, float power = 3.0f)
     {
         t = std::clamp(t, 0.0f, 1.0f);
         return 1.0f - std::pow(1.0f - t, power);
     }
-}
+}    // namespace Fx
 
-/**
- * @class EffectTextures
- * @brief エフェクト用の白黒画像を、ミップマップ付きのテクスチャ配列として1度だけ読み込む。
- *
- * @details
- * 画像は 512×512 だが、画面では数十ピクセルで描くことが多い。ミップマップが無いと
- * 縮小したときにちらつく(既存の CTexture はミップマップを作らない)ので、ここで作る。
- * 色は使わず「明るさ×アルファ」だけを1チャンネルに詰める(色は頂点色で付ける)。
- */
+//============================================================================
+//! エフェクト用の白黒画像を、ミップマップ付きのテクスチャ配列として1度だけ読み込む
+//! @detail 画像は 512×512 ですが、画面では数十ピクセルで描くことが多く、ミップマップが無いと縮小したときにちらつきます。
+//!         CTexture はミップマップを作らないため、このクラスで作ります。
+//!         色は使わず「明るさ×アルファ」だけを1チャンネルに入れ、色は頂点色で付けます。
+//============================================================================
 class EffectTextures
 {
 public:
+    //  テクスチャ配列のシェーダーリソースビューを返す。最初の呼び出しで読み込む
+    //! @return 読み込みに失敗した場合は nullptr
     static ID3D11ShaderResourceView* Get()
     {
         static EffectTextures instance;
@@ -127,6 +136,7 @@ public:
         return instance.m_srv.Get();
     }
 
+    //  テクスチャ配列をピクセルステージのスロット 0 へ設定する
     static void SetGPU()
     {
         ID3D11ShaderResourceView* srv = Get();
@@ -134,7 +144,9 @@ public:
     }
 
 private:
-    static constexpr int SIZE = 512;
+    static constexpr int SIZE = 512;    //!< 1枚の幅と高さ（ピクセル）。素材の画像の大きさ
+
+    //! 画像のファイル名（拡張子なし）。並びは Fx::Tex と一致させる
     static constexpr std::array<const char*, Fx::Count> FILES = {
         "circle_05", "flare_01", "star_08", "star_06", "scorch_01",
         "circle_02", "circle_04", "slash_01", "trace_01", "smoke_04",
@@ -142,6 +154,8 @@ private:
         "flame_04", "dirt_01", "twirl_01", "scorch_02", "smoke_10",
     };
 
+    //  全ての画像を読み込んでテクスチャ配列を作り、ミップマップを生成する
+    //! @detail 失敗しても再試行しないよう、最初に m_tried を立てます。
     void Load()
     {
         m_tried = true;
@@ -149,21 +163,22 @@ private:
         ID3D11DeviceContext* context = Renderer::GetDeviceContext();
 
         D3D11_TEXTURE2D_DESC desc{};
-        desc.Width = SIZE;
-        desc.Height = SIZE;
-        desc.MipLevels = 0; // 最後の1×1まで全部
-        desc.ArraySize = Fx::Count;
-        desc.Format = DXGI_FORMAT_R8_UNORM;
-        desc.SampleDesc.Count = 1;
-        desc.Usage = D3D11_USAGE_DEFAULT;
-        desc.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
-        desc.MiscFlags = D3D11_RESOURCE_MISC_GENERATE_MIPS;
+        desc.Width = SIZE;                                                        // 素材の画像の幅
+        desc.Height = SIZE;                                                       // 素材の画像の高さ
+        desc.MipLevels = 0;                                                       // 1×1 までの全てのミップマップ
+        desc.ArraySize = Fx::Count;                                               // Fx::Tex の画像1枚につき1層
+        desc.Format = DXGI_FORMAT_R8_UNORM;                                       // 明るさ×アルファの1チャンネル
+        desc.SampleDesc.Count = 1;                                                // マルチサンプリングなし
+        desc.Usage = D3D11_USAGE_DEFAULT;                                         // UpdateSubresource で書き込む
+        desc.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;   // GenerateMips には描画先の指定も必要
+        desc.MiscFlags = D3D11_RESOURCE_MISC_GENERATE_MIPS;                       // GenerateMips で縮小版を作る
         Microsoft::WRL::ComPtr<ID3D11Texture2D> texture;
         if (FAILED(device->CreateTexture2D(&desc, nullptr, texture.GetAddressOf())))
         {
             std::printf("[EffectTextures] CreateTexture2D failed\n");
             return;
         }
+        // MipLevels は作成時に実際の段数へ置き換わるため、層ごとの添え字の計算の前に取り直す
         texture->GetDesc(&desc);
 
         std::vector<unsigned char> mask(SIZE * SIZE);
@@ -172,7 +187,7 @@ private:
             const std::string path = std::string("assets/texture/effect/") + FILES[layer] + ".png";
             if (!LoadMask(path, mask))
             {
-                // 画像が無いときは中心が明るい丸で代わりにする(エフェクトが消えて気付けないより良い)。
+                // 画像が無い場合は、中心が明るい丸で代わりにする。エフェクトが消えて、画像の欠落に気付けなくなることを避けるため
                 std::printf("[EffectTextures] missing %s, using a soft dot\n", path.c_str());
                 MakeSoftDot(mask);
             }
@@ -181,12 +196,12 @@ private:
         }
 
         D3D11_SHADER_RESOURCE_VIEW_DESC srvDesc{};
-        srvDesc.Format = desc.Format;
-        srvDesc.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2DARRAY;
-        srvDesc.Texture2DArray.MostDetailedMip = 0;
-        srvDesc.Texture2DArray.MipLevels = static_cast<UINT>(-1);
-        srvDesc.Texture2DArray.FirstArraySlice = 0;
-        srvDesc.Texture2DArray.ArraySize = Fx::Count;
+        srvDesc.Format = desc.Format;                                   // テクスチャと同じ1チャンネル
+        srvDesc.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2DARRAY;     // シェーダーでは Texture2DArray として読む
+        srvDesc.Texture2DArray.MostDetailedMip = 0;                     // 元の大きさから
+        srvDesc.Texture2DArray.MipLevels = static_cast<UINT>(-1);       // 最も小さいミップマップまで全て
+        srvDesc.Texture2DArray.FirstArraySlice = 0;                     // 最初の層から
+        srvDesc.Texture2DArray.ArraySize = Fx::Count;                   // 全ての層
         if (FAILED(device->CreateShaderResourceView(texture.Get(), &srvDesc, m_srv.GetAddressOf())))
         {
             std::printf("[EffectTextures] CreateShaderResourceView failed\n");
@@ -195,6 +210,11 @@ private:
         context->GenerateMips(m_srv.Get());
     }
 
+    //  画像ファイルを読み込み、512×512 の「明るさ×アルファ」の1チャンネルの値へ変換する
+    //! @param  [in]  path 画像ファイルのパス
+    //! @param  [out] mask 変換結果。SIZE × SIZE バイト
+    //! @retval true       変換に成功
+    //! @retval false      ファイルが無いか、画像の展開に失敗
     static bool LoadMask(const std::string& path, std::vector<unsigned char>& mask)
     {
         std::ifstream file(path, std::ios::binary);
@@ -206,7 +226,7 @@ private:
             bytes.data(), static_cast<int>(bytes.size()), &w, &h, &channels, 4);
         if (!pixels)
             return false;
-        // 大きさが違う画像は最近傍で 512×512 に合わせる(素材はすべて 512 だが念のため)。
+        // 大きさが違う画像は最近傍で 512×512 に合わせる。素材は全て 512×512 だが、違う大きさの画像でも配列の層へ書き込めるようにするため
         for (int y = 0; y < SIZE; ++y)
         {
             for (int x = 0; x < SIZE; ++x)
@@ -214,7 +234,7 @@ private:
                 const int sx = x * w / SIZE;
                 const int sy = y * h / SIZE;
                 const unsigned char* p = pixels + (static_cast<size_t>(sy) * w + sx) * 4;
-                // 黒背景の画像でも、透明背景の画像でも同じに扱えるよう「明るさ×アルファ」にする。
+                // 黒背景の画像でも透明背景の画像でも同じに扱えるよう、RGB の最大値とアルファの積にする
                 int luminance = p[0];
                 if (p[1] > luminance) luminance = p[1];
                 if (p[2] > luminance) luminance = p[2];
@@ -226,6 +246,8 @@ private:
         return true;
     }
 
+    //  画像が無い場合の代わりに、中心が明るく縁へ向かって暗くなる丸を作る
+    //! @param  [out] mask 作った値の書き込み先。SIZE × SIZE バイト
     static void MakeSoftDot(std::vector<unsigned char>& mask)
     {
         for (int y = 0; y < SIZE; ++y)
@@ -240,35 +262,35 @@ private:
         }
     }
 
+    //! テクスチャ配列のシェーダーリソースビュー
     Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> m_srv;
-    bool m_tried = false;
+
+    bool m_tried = false;    //!< Load を1度呼んだか。失敗した場合も true
 };
 
-/**
- * @class EffectBatch
- * @brief テクスチャ付きの板を1フレーム分ためて、まとめて描く。
- *
- * 使い方:
- *   Initialize(maxQuads)  … 初期化時に1度
- *   Begin(viewMatrix)     … 描画の最初に
- *   Sprite()/Stretched()/Flat()/Quad() … 板を積む
- *   Flush(depthTest)      … 積んだ板を描く
- */
+//============================================================================
+//! テクスチャ付きの板を1フレーム分ためて、まとめて描画する
+//! @detail Initialize を初期化時に1度呼び、描画のたびに Begin、板を積む関数（Sprite、Stretched、Flat、Quad）、Flush の順に呼びます。
+//============================================================================
 class EffectBatch
 {
 public:
-    /// 1枚の板の描き方。
+    //--------------------------------------------------------------
+    //! 1枚の板の描き方
+    //--------------------------------------------------------------
     struct Style
     {
-        int tex = Fx::Glow;      ///< 使う画像(Fx::Tex)
-        float additive = 1.0f;   ///< 1=加算(光る)、0=半透明(光らない)
-        float heat = 0.0f;       ///< 濃いところを白へ寄せる量(炎や火花の芯)
-        float glow = -1.0f;      ///< にじむ光の強さ。負なら加算の度合いと同じにする(光るものだけにじむ)
-        float erode = 0.0f;      ///< ちぎれ具合。寿命に合わせて0→1へ上げると、まだらに欠けて消える
-        float distort = 0.0f;    ///< 揺らぎ(画像をゆがめる量)。炎は0.05〜0.1くらい
-        float phase = 0.0f;      ///< 模様をずらす値。粒ごとに変え、時間で進めると模様が流れる
+        int tex = Fx::Glow;      //!< 使う画像（Fx::Tex）
+        float additive = 1.0f;   //!< 1 は加算（光る）、0 は半透明（光らない）
+        float heat = 0.0f;       //!< 濃いところを白へ近づける量。炎や火花の芯に使う
+        float glow = -1.0f;      //!< にじむ光の強さ。負なら additive と同じ値にし、光るものだけをにじませる
+        float erode = 0.0f;      //!< ちぎれ具合。寿命に合わせて 0 から 1 へ上げると、まだらに欠けて消える
+        float distort = 0.0f;    //!< 画像をゆがめる量。炎は 0.05〜0.1 程度
+        float phase = 0.0f;      //!< 模様をずらす値。粒ごとに変え、時間で進めると模様が流れる
     };
 
+    //  頂点バッファー・インデックスバッファー・シェーダー・合成の設定を作り、テクスチャ配列を読み込む
+    //! @param  [in] maxQuads 1回の Flush で描画できる板の最大数。1 未満は 1 として扱う
     void Initialize(std::size_t maxQuads)
     {
         m_maxQuads = std::max<std::size_t>(maxQuads, 1);
@@ -287,62 +309,76 @@ public:
         m_indexBuffer.Create(indices);
 
         MATERIAL material{};
-        material.Diffuse = Color(1.0f, 1.0f, 1.0f, 1.0f);
-        material.TextureEnable = TRUE;
+        material.Diffuse = Color(1.0f, 1.0f, 1.0f, 1.0f);    // 白。色は頂点色で付ける
+        material.TextureEnable = TRUE;                       // テクスチャ配列の画像を使う
         m_material.Create(material);
         m_shader.Create("shader/effectVS.hlsl", "shader/effectPS.hlsl");
 
         ID3D11Device* device = Renderer::GetDevice();
         D3D11_DEPTH_STENCIL_DESC depthDesc{};
-        depthDesc.DepthEnable = TRUE;
-        depthDesc.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ZERO;
-        depthDesc.DepthFunc = D3D11_COMPARISON_LESS_EQUAL;
+        depthDesc.DepthEnable = TRUE;                              // 体や壁の向こう側の板を隠す
+        depthDesc.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ZERO;    // 半透明の板同士が隠し合わないよう、深度は書き込まない
+        depthDesc.DepthFunc = D3D11_COMPARISON_LESS_EQUAL;         // 床と同じ深度の板も描画する
         m_depthTestNoWrite.Reset();
         device->CreateDepthStencilState(&depthDesc, m_depthTestNoWrite.GetAddressOf());
 
-        // 乗算済みアルファの合成。a=0 で出した色は加算、a>0 なら半透明として背景を隠す。
+        // 乗算済みアルファの合成。アルファ 0 で出力した色は加算になり、アルファが 0 より大きければ半透明として背景を隠す
         D3D11_BLEND_DESC blendDesc{};
-        blendDesc.RenderTarget[0].BlendEnable = TRUE;
-        blendDesc.RenderTarget[0].SrcBlend = D3D11_BLEND_ONE;
-        blendDesc.RenderTarget[0].DestBlend = D3D11_BLEND_INV_SRC_ALPHA;
-        blendDesc.RenderTarget[0].BlendOp = D3D11_BLEND_OP_ADD;
-        blendDesc.RenderTarget[0].SrcBlendAlpha = D3D11_BLEND_ZERO;
-        blendDesc.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_ONE;
-        blendDesc.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_ADD;
-        blendDesc.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
-        // 2枚目の描画先(にじむ光。EffectGlow が描画先に足しているときだけある)は、ただ足し合わせる。
-        blendDesc.IndependentBlendEnable = TRUE;
-        blendDesc.RenderTarget[1].BlendEnable = TRUE;
-        blendDesc.RenderTarget[1].SrcBlend = D3D11_BLEND_ONE;
-        blendDesc.RenderTarget[1].DestBlend = D3D11_BLEND_ONE;
-        blendDesc.RenderTarget[1].BlendOp = D3D11_BLEND_OP_ADD;
-        blendDesc.RenderTarget[1].SrcBlendAlpha = D3D11_BLEND_ZERO;
-        blendDesc.RenderTarget[1].DestBlendAlpha = D3D11_BLEND_ONE;
-        blendDesc.RenderTarget[1].BlendOpAlpha = D3D11_BLEND_OP_ADD;
-        blendDesc.RenderTarget[1].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
+        blendDesc.RenderTarget[0].BlendEnable = TRUE;                                       // 合成する
+        blendDesc.RenderTarget[0].SrcBlend = D3D11_BLEND_ONE;                               // 色はアルファを掛けた後の値
+        blendDesc.RenderTarget[0].DestBlend = D3D11_BLEND_INV_SRC_ALPHA;                    // アルファの分だけ背景を隠す
+        blendDesc.RenderTarget[0].BlendOp = D3D11_BLEND_OP_ADD;                             // 出力と背景を足す
+        blendDesc.RenderTarget[0].SrcBlendAlpha = D3D11_BLEND_ZERO;                         // 描画先のアルファは変えない
+        blendDesc.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_ONE;                         // 描画先のアルファは変えない
+        blendDesc.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_ADD;                        // 描画先のアルファは変えない
+        blendDesc.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;     // 全ての成分へ書き込む
+        // 2枚目の描画先はにじむ光で、EffectGlow で描画先が追加されている場合だけある。光の量をそのまま足し合わせる
+        blendDesc.IndependentBlendEnable = TRUE;                                            // 描画先ごとに別の合成にする
+        blendDesc.RenderTarget[1].BlendEnable = TRUE;                                       // 合成する
+        blendDesc.RenderTarget[1].SrcBlend = D3D11_BLEND_ONE;                               // 出力をそのまま
+        blendDesc.RenderTarget[1].DestBlend = D3D11_BLEND_ONE;                              // 背景もそのまま
+        blendDesc.RenderTarget[1].BlendOp = D3D11_BLEND_OP_ADD;                             // 足し合わせる
+        blendDesc.RenderTarget[1].SrcBlendAlpha = D3D11_BLEND_ZERO;                         // 描画先のアルファは変えない
+        blendDesc.RenderTarget[1].DestBlendAlpha = D3D11_BLEND_ONE;                         // 描画先のアルファは変えない
+        blendDesc.RenderTarget[1].BlendOpAlpha = D3D11_BLEND_OP_ADD;                        // 描画先のアルファは変えない
+        blendDesc.RenderTarget[1].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;     // 全ての成分へ書き込む
         m_blendPremultiplied.Reset();
         device->CreateBlendState(&blendDesc, m_blendPremultiplied.GetAddressOf());
 
-        EffectTextures::Get(); // 最初の描画で読み込み待ちが出ないよう、ここで読んでおく
+        EffectTextures::Get(); // 最初の描画で読み込みの待ちが出ないよう、ここで読み込む
         m_initialized = true;
     }
 
+    //  Initialize が済んだかを返す
     bool IsInitialized() const { return m_initialized; }
 
+    //  1回分の描画を始める。積んだ板を空にし、カメラの向きを記録する
+    //! @param  [in] viewMatrix ビュー行列。カメラへ向ける板の向きの計算に使う
     void Begin(const Matrix4x4& viewMatrix)
     {
         m_quads.clear();
-        // ビュー行列は行ベクトル規約なので、列がカメラの基底になる。
+        // ビュー行列は行ベクトルの規約なので、列がカメラの基底になる
         m_right = Vector3(viewMatrix._11, viewMatrix._21, viewMatrix._31);
         m_up = Vector3(viewMatrix._12, viewMatrix._22, viewMatrix._32);
         m_forward = Vector3(viewMatrix._13, viewMatrix._23, viewMatrix._33);
     }
 
+    //  Begin で記録したカメラの右方向（ワールド座標）を返す
     const Vector3& CameraRight() const { return m_right; }
+
+    //  Begin で記録したカメラの上方向（ワールド座標）を返す
     const Vector3& CameraUp() const { return m_up; }
+
+    //  Begin で記録したカメラの前方向（ワールド座標）を返す
     const Vector3& CameraForward() const { return m_forward; }
 
-    /// カメラへ向いた板。rotation は画面内での回転(ラジアン)。
+    //  カメラへ向いた長方形の板を積む
+    //! @param  [in] center     板の中心（ワールド座標）
+    //! @param  [in] halfWidth  幅の半分
+    //! @param  [in] halfHeight 高さの半分
+    //! @param  [in] rotation   画面内での回転（ラジアン）
+    //! @param  [in] color      頂点色。アルファは不透明度
+    //! @param  [in] style      描き方
     void Sprite(const Vector3& center, float halfWidth, float halfHeight, float rotation,
         const Color& color, const Style& style)
     {
@@ -352,15 +388,18 @@ public:
         Flat(center, ax, ay, color, style);
     }
 
+    //  カメラへ向いた正方形の板を積む。halfSize は一辺の半分
     void Sprite(const Vector3& center, float halfSize, float rotation, const Color& color, const Style& style)
     {
         Sprite(center, halfSize, halfSize, rotation, color, style);
     }
 
-    /**
-     * @brief from→to へ引き伸ばした板。向きは軸の周りでカメラへ向ける(火花の筋・飛ぶ破片)。
-     * 画像の縦(V)が from→to に沿う。Streak のような縦長の画像を使う。
-     */
+    //  from から to へ引き伸ばした板を積む。軸の周りでカメラへ向ける（火花の筋・飛ぶ破片）
+    //! @param  [in] from       始点（ワールド座標）
+    //! @param  [in] to         終点（ワールド座標）。画像の縦（V）が from から to に沿う
+    //! @param  [in] halfWidth  幅の半分
+    //! @param  [in] color      頂点色。アルファは不透明度
+    //! @param  [in] style      描き方。Streak のような縦長の画像を使う
     void Stretched(const Vector3& from, const Vector3& to, float halfWidth,
         const Color& color, const Style& style)
     {
@@ -378,7 +417,12 @@ public:
         Flat(center, side, (to - from) * 0.5f, color, style);
     }
 
-    /// 2本の軸で張る板(地面に寝かせた輪・焦げ跡など)。axisX/axisY は半分の長さ。
+    //  2本の軸で張る板を積む（地面に寝かせた輪・焦げ跡など）
+    //! @param  [in] center     板の中心（ワールド座標）
+    //! @param  [in] axisX      横の軸。長さは幅の半分
+    //! @param  [in] axisY      縦の軸。長さは高さの半分
+    //! @param  [in] color      頂点色。アルファは不透明度
+    //! @param  [in] style      描き方
     void Flat(const Vector3& center, const Vector3& axisX, const Vector3& axisY,
         const Color& color, const Style& style)
     {
@@ -388,7 +432,12 @@ public:
             color, color, color, color, style);
     }
 
-    /// 何にでも使える四角形。頂点の並びは 左上・右上・左下・右下。
+    //  4頂点を個別に指定した四角形を積む。頂点の並びは左上・右上・左下・右下
+    //! @param  [in] p0～p3     頂点の位置（ワールド座標）
+    //! @param  [in] t0～t3     頂点のテクスチャ座標
+    //! @param  [in] c0～c3     頂点色。アルファは不透明度
+    //! @param  [in] style      描き方
+    //! @detail 板の数が上限に達している場合と、4頂点とも透明な場合は積みません。
     void Quad(const Vector3& p0, const Vector3& p1, const Vector3& p2, const Vector3& p3,
         const Vector2& t0, const Vector2& t1, const Vector2& t2, const Vector2& t3,
         const Color& c0, const Color& c1, const Color& c2, const Color& c3,
@@ -401,7 +450,7 @@ public:
         QuadData q;
         const Vector3 params(static_cast<float>(style.tex), style.additive, style.heat);
         const float glow = style.glow < 0.0f ? style.additive : style.glow;
-        // 模様の位置は大きな値だと計算の精度が落ちて崩れるので、繰り返しても目立たない範囲へ畳む。
+        // 模様の位置は値が大きいと計算の精度が落ちて模様が崩れるため、512 で割った余りにする
         const float phase = std::fmod(style.phase, 512.0f);
         const float params2[4] = { glow, style.erode, style.distort, phase };
         const Vector3 positions[4] = { p0, p1, p2, p3 };
@@ -421,13 +470,12 @@ public:
         m_quads.push_back(q);
     }
 
+    //  積んだ板が1枚も無いかどうかを返す
     bool Empty() const { return m_quads.empty(); }
 
-    /**
-     * @brief ためた板を描いて空にする。
-     * @param depthTest true なら体や壁の向こう側は隠れる(深度は書き込まない)。
-     * @param sortBackToFront 半透明の煙を混ぜるときは遠い順に並べる(加算だけなら不要)。
-     */
+    //  積んだ板を描いて空にする
+    //! @param  [in] depthTest          true なら体や壁の向こう側は隠れる（深度は書き込まない）
+    //! @param  [in] sortBackToFront    true なら遠い順に並べて描く。半透明の煙を混ぜる場合に使い、加算だけなら不要
     void Flush(bool depthTest, bool sortBackToFront = true)
     {
         if (!m_initialized || m_quads.empty())
@@ -443,7 +491,7 @@ public:
         const std::size_t count = m_quads.size();
         for (std::size_t i = 0; i < count; ++i)
             std::copy(std::begin(m_quads[i].v), std::end(m_quads[i].v), m_vertices.begin() + i * 4);
-        // 使わない残りは潰す(前のフレームの板が残らないように)。
+        // 前のフレームの板が残らないよう、このフレームで使わない頂点は位置を原点、色を透明にする
         for (std::size_t i = count * 4; i < m_drawnVertices; ++i)
         {
             m_vertices[i].Position = Vector3(0.0f, 0.0f, 0.0f);
@@ -474,7 +522,7 @@ public:
 
         context->DrawIndexed(static_cast<unsigned int>(count * 6), 0, 0);
 
-        // 以降の描画へ影響しないよう戻す。
+        // 以降の描画へ影響しないよう、深度・ブレンド・カリングの設定を戻す
         Renderer::SetDepthEnable(true);
         Renderer::SetBlendState(BS_ALPHABLEND);
         Renderer::DisableCulling(true);
@@ -482,24 +530,59 @@ public:
     }
 
 private:
+    //--------------------------------------------------------------
+    //! 積んだ板1枚分の頂点と並べ替え用の奥行き
+    //--------------------------------------------------------------
     struct QuadData
     {
-        VERTEX_3D v[4];
-        float depth = 0.0f;
+        VERTEX_3D v[4];         //!< 左上・右上・左下・右下の頂点
+        float depth = 0.0f;     //!< カメラの前方向に沿った中心の距離。遠い順に並べるときに使う
     };
 
-    std::vector<QuadData> m_quads;
-    std::vector<VERTEX_3D> m_vertices;
-    CVertexBuffer<VERTEX_3D> m_vertexBuffer;
-    CIndexBuffer m_indexBuffer;
-    CMaterial m_material;
-    CShader m_shader;
+    //--------------------------------------------------------------
+    //! @name 積んだ板と頂点
+    //--------------------------------------------------------------
+    //!@{
+
+    std::vector<QuadData> m_quads;          //!< このフレームに積んだ板
+    std::vector<VERTEX_3D> m_vertices;      //!< 頂点バッファーへ送る頂点
+
+    //!@}
+    //--------------------------------------------------------------
+    //! @name 描画リソース
+    //--------------------------------------------------------------
+    //!@{
+
+    CVertexBuffer<VERTEX_3D> m_vertexBuffer;    //!< 板の頂点バッファー
+    CIndexBuffer m_indexBuffer;                 //!< 板の頂点の並び
+    CMaterial m_material;                       //!< 板のマテリアル
+    CShader m_shader;                           //!< 板を描くシェーダー
+
+    //! 深度を比べるが書き込まない設定
     Microsoft::WRL::ComPtr<ID3D11DepthStencilState> m_depthTestNoWrite;
+
+    //! 乗算済みアルファの合成の設定。加算と半透明を1つの設定で描き分ける
     Microsoft::WRL::ComPtr<ID3D11BlendState> m_blendPremultiplied;
-    Vector3 m_right{ 1, 0, 0 };
-    Vector3 m_up{ 0, 1, 0 };
-    Vector3 m_forward{ 0, 0, 1 };
-    std::size_t m_maxQuads = 0;
-    std::size_t m_drawnVertices = 0;
-    bool m_initialized = false;
+
+    //!@}
+    //--------------------------------------------------------------
+    //! @name Begin で記録したカメラの向き（ワールド座標）
+    //--------------------------------------------------------------
+    //!@{
+
+    Vector3 m_right{ 1, 0, 0 };     //!< 右方向
+    Vector3 m_up{ 0, 1, 0 };        //!< 上方向
+    Vector3 m_forward{ 0, 0, 1 };   //!< 前方向
+
+    //!@}
+    //--------------------------------------------------------------
+    //! @name 状態
+    //--------------------------------------------------------------
+    //!@{
+
+    std::size_t m_maxQuads = 0;         //!< 1回の Flush で描画できる板の最大数
+    std::size_t m_drawnVertices = 0;    //!< 前回の Flush で描画した頂点の数
+    bool m_initialized = false;         //!< Initialize を終えたかどうか
+
+    //!@}
 };

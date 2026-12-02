@@ -18,7 +18,7 @@ VELOCITY_PS_IN main(in VSONESKIN_IN In)
 {
     const float4 currentPosition = SkinPositionHybrid(In);
 
-    // 前のフレームのボーンで SkinVertexHybrid と同じ計算をする。
+    // 前のフレームのボーンで SkinVertexHybrid と同じ計算をする
     // コンパイル時間を短くするため、SkinVertexHybrid と同じく、ボーンの行列は配列から直接読み出し、[loop] でループを展開しない
     SkinBlend previousBlend = BeginSkinBlend();
     [loop]

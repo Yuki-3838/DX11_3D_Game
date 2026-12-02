@@ -190,7 +190,9 @@ private:
     //--------------------------------------------------------------
     struct Cloud
     {
-        Vector3 position{};    //!< 流す前の位置（ワールド座標）。z は 0〜CLOUD_LOOP_LENGTH
+        //! 流す前の位置（ワールド座標）。z は 0〜CLOUD_LOOP_LENGTH
+        Vector3 position{};
+
         float radius = 100.0f; //!< 円盤の半径（ワールドの単位）
         float alpha = 0.5f;    //!< 円盤の中心の不透明度（0〜1）
         float light = 1.0f;    //!< 1で日の当たる明るい色、0で影の暗い色
@@ -275,7 +277,8 @@ private:
             const Vector3 base(RandomRange(-1300.0f, 1300.0f), -270.0f, RandomRange(0.0f, CLOUD_LOOP_LENGTH));
             for (int k = 0; k < 5; ++k)
             {
-                const float height = static_cast<float>(k) / 4.0f;    // 雲の中の高さ（0 が下、1 が上）
+                // 雲の中の高さ（0 が下、1 が上）
+                const float height = static_cast<float>(k) / 4.0f;
                 Cloud cloud;
                 cloud.position = base + Vector3(
                     RandomRange(-90.0f, 90.0f),
@@ -363,8 +366,8 @@ private:
     //! @return 書き込んだ次の四角形の番号
     std::size_t PushSun(std::size_t quad)
     {
-        // 竜は +Z へ飛び、カメラはその進む先から -Z 側を見ている。
-        // カメラが見る方向の地平線の少し上に日を置き、夕日を背に飛んでくる描画結果にする。
+        // 竜は +Z へ飛び、カメラはその進む先から -Z 側を見ている
+        // カメラが見る方向の地平線の少し上に日を置き、夕日を背に飛んでくる描画結果にする
         // 闘技場の登場演出のカメラも同じ -Z 側を見るため、次の場面でも空の向きが揃う
         Vector3 direction(0.16f, 0.05f, -0.98f);
         direction.Normalize();
@@ -489,9 +492,12 @@ private:
     //--------------------------------------------------------------
     struct FrameCloud
     {
-        const Cloud* cloud = nullptr;    //!< 元の雲。m_clouds の要素を指す
+        const Cloud* cloud = nullptr;    //!< 元の雲（m_clouds の要素）
         Vector3 position{};              //!< 流した後の位置（ワールド座標）
-        float distanceSquared = 0.0f;    //!< カメラからの距離の2乗。遠い順に並べるために使う
+
+        //! カメラからの距離の2乗。遠い順に並べるために使う
+        float distanceSquared = 0.0f;
+
         float fade = 1.0f;               //!< 範囲の端で薄くする係数（0〜1）
     };
 
@@ -501,10 +507,17 @@ private:
     //--------------------------------------------------------------
     //!@{
 
-    static constexpr float TWO_PI = 6.2831853f;         //!< 1周の角度（ラジアン）
-    static constexpr float SKY_RADIUS = 6000.0f;        //!< 空の球の半径（ワールドの単位）
-    static constexpr std::size_t SKY_SEGMENTS = 24;     //!< 空の球の方位角の分割数
-    static constexpr std::size_t DISC_SEGMENTS = 10;    //!< 円盤1枚の扇形の数
+    //! 1周の角度（ラジアン）
+    static constexpr float TWO_PI = 6.2831853f;
+
+    //! 空の球の半径（ワールドの単位）
+    static constexpr float SKY_RADIUS = 6000.0f;
+
+    //! 空の球の方位角の分割数
+    static constexpr std::size_t SKY_SEGMENTS = 24;
+
+    //! 円盤1枚の扇形の数
+    static constexpr std::size_t DISC_SEGMENTS = 10;
 
     //! SpawnClouds で置く円盤の数。雲海90枚、盛り上がる雲28個×5枚、近くの薄い雲22枚
     static constexpr std::size_t MAX_CLOUDS = 90 + 28 * 5 + 22;
@@ -516,7 +529,8 @@ private:
     //! 雲を流す範囲の始まり (Z)。カメラの少し後ろ (+Z 側) で現れた雲が、竜の向こうの遠くへ流れる
     static constexpr float CLOUD_LOOP_START = -3000.0f;
 
-    static constexpr float CLOUD_LOOP_LENGTH = 4200.0f;    //!< 雲を流す範囲の長さ (Z)
+    //! 雲を流す範囲の長さ (Z)
+    static constexpr float CLOUD_LOOP_LENGTH = 4200.0f;
 
     //!@}
     //--------------------------------------------------------------
@@ -524,8 +538,10 @@ private:
     //--------------------------------------------------------------
     //!@{
 
-    std::vector<Cloud> m_clouds;              //!< 配置した全ての雲
-    std::vector<FrameCloud> m_frameClouds;    //!< 遠い順に並べた今のフレームの雲
+    std::vector<Cloud> m_clouds;    //!< 配置した全ての雲
+
+    //! 遠い順に並べた今のフレームの雲
+    std::vector<FrameCloud> m_frameClouds;
 
     //!@}
     //--------------------------------------------------------------
@@ -533,11 +549,11 @@ private:
     //--------------------------------------------------------------
     //!@{
 
-    std::vector<VERTEX_3D> m_vertices;          //!< 頂点バッファへ書き込む頂点
+    std::vector<VERTEX_3D> m_vertices;          //!< 頂点バッファへ送る頂点
     CVertexBuffer<VERTEX_3D> m_vertexBuffer;    //!< 空、太陽、雲の頂点
-    CIndexBuffer m_indexBuffer;                 //!< 四角形ごとに2枚の三角形
-    CMaterial m_material;                       //!< 頂点の色をそのまま出す白
-    CShader m_shader;                           //!< ライティングなしのシェーダー
+    CIndexBuffer m_indexBuffer;                 //!< 四角形ごとに三角形2枚
+    CMaterial m_material;                       //!< 頂点の色を出す白
+    CShader m_shader;                           //!< ライティングなし
 
     //! 雲の描画で使う、深度を比べるが書き込まない状態
     Microsoft::WRL::ComPtr<ID3D11DepthStencilState> m_depthTestNoWrite;
@@ -548,9 +564,11 @@ private:
     //--------------------------------------------------------------
     //!@{
 
-    std::size_t m_skyQuads = 0;        //!< 空と太陽の四角形の数
-    std::size_t m_cloudQuads = 0;      //!< 今のフレームの雲の四角形の数
-    std::size_t m_preparedQuads = 0;   //!< 前の PrepareClouds で書き込んだ四角形の終わり
+    std::size_t m_skyQuads = 0;      //!< 空と太陽の四角形の数
+    std::size_t m_cloudQuads = 0;    //!< 今のフレームの雲の四角形の数
+
+    //! 前の PrepareClouds で頂点を作った四角形の終わり
+    std::size_t m_preparedQuads = 0;
 
     //!@}
     //--------------------------------------------------------------

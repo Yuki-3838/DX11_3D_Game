@@ -1,67 +1,53 @@
+//----------------------------------------------------------------------------
+//! @file  CSprite.cpp
+//! @brief テクスチャを貼った四角形1枚を描くスプライトのクラスの実装
+//----------------------------------------------------------------------------
 #include "transform.h"
 #include "CSprite.h"
 #include "renderer.h"
 
-/// @brief スプライト用の共通シェーダ
 CShader CSprite::m_Shader{};
 
-/**
- * @brief マテリアルを初期化する
- *
- * デフォルトのライティングなし白マテリアルを設定し、テクスチャを有効にします。
- */
+//----------------------------------------------------------------------------
+//! 光源の計算をせず、テクスチャを有効にした白のマテリアルを作る
+//----------------------------------------------------------------------------
 void CSprite::CreateMtrl() {
     MATERIAL mtrl;
-    mtrl.Ambient = Color(0, 0, 0, 0);
-    mtrl.Diffuse = Color(1, 1, 1, 1);
-    mtrl.Emission = Color(0, 0, 0, 0);
-    mtrl.Specular = Color(0, 0, 0, 0);
-    mtrl.Shiness = 0;
-    mtrl.TextureEnable = TRUE;
+    mtrl.Ambient = Color(0, 0, 0, 0);     // 環境光の項を足さない
+    mtrl.Diffuse = Color(1, 1, 1, 1);     // 白にして、テクスチャの色をそのまま出す
+    mtrl.Emission = Color(0, 0, 0, 0);    // 自己発光なし
+    mtrl.Specular = Color(0, 0, 0, 0);    // 鏡面反射なし
+    mtrl.Shiness = 0;                     // 鏡面反射を使わないため 0
+    mtrl.TextureEnable = TRUE;            // m_Texture を貼る
 
     m_Material.Create(mtrl);
 }
 
-/**
- * @brief マテリアルを初期化する
- *
- * デフォルトのライティングなし白マテリアルを設定し、テクスチャを有効にします。
- */
+//----------------------------------------------------------------------------
+//! マテリアルの値を置き換える
+//----------------------------------------------------------------------------
 void CSprite::ModifyMtrl(MATERIAL mtrl) {
     m_Material.SetMaterial(mtrl);
 }
-/**
- * @brief スプライト用のシェーダを読み込み・生成する
- *
- * 頂点シェーダとピクセルシェーダをロードしてバインド可能な状態にします。
- */
+
+//----------------------------------------------------------------------------
+//! 光源の計算をしない、テクスチャ用のシェーダーを作る
+//----------------------------------------------------------------------------
 void CSprite::CreateShader() {
     m_Shader.Create("shader/unlitTextureVS.hlsl", "shader/unlitTexturePS.hlsl");
 }
 
-/**
- * @brief テクスチャを読み込む
- *
- * @param texfilename 読み込むテクスチャファイルのパス
- *
- * @note 読み込みに失敗した場合は assert によりクラッシュします。
- */
+//----------------------------------------------------------------------------
+//! テクスチャを読み込む。失敗すると assert で止まる
+//----------------------------------------------------------------------------
 void CSprite::CreateTexture(const std::string& texfilename) {
     bool sts = m_Texture.Load(texfilename);
     assert(sts == true);
 }
 
-/**
- * @brief スプライトのコンストラクタ
- *
- * 指定された幅・高さ・テクスチャ・UVでスプライトを初期化します。
- *
- * @param width スプライトの幅（ピクセル）
- * @param height スプライトの高さ（ピクセル）
- * @param texfilename 使用するテクスチャのファイル名
- * @param uv UV座標（左上、右上、左下、右下）の配列
- */
-
+//----------------------------------------------------------------------------
+//! マテリアル・シェーダー・テクスチャと、原点を中心にした四角形の4頂点を作る
+//----------------------------------------------------------------------------
 CSprite::CSprite(int width, int height, std::string texfilename, std::array<Vector2, 4> uv)
 {
     m_Width = width;
@@ -86,17 +72,14 @@ CSprite::CSprite(int width, int height, std::string texfilename, std::array<Vect
 
     m_VertexBuffer.Create(m_Vertices);
 
+    // 4頂点を三角形ストリップで描くため、インデックスは頂点の並びのまま
     std::vector<unsigned int> indices = { 0, 1, 2, 3 };
     m_IndexBuffer.Create(indices);
 }
 
-/**
- * @brief UV座標を更新する
- *
- * @param uv 新しいUV座標（配列長4：左上・右上・左下・右下）
- *
- * @note 変更後は頂点バッファが再構築されます。
- */
+//----------------------------------------------------------------------------
+//! 4頂点の UV 座標を書き換え、頂点バッファへ書き込む
+//----------------------------------------------------------------------------
 void CSprite::ModifyUV(const Vector2* uv)
 {
     m_Vertices[0].TexCoord = uv[0];
@@ -107,15 +90,9 @@ void CSprite::ModifyUV(const Vector2* uv)
     m_VertexBuffer.Modify(m_Vertices);
 }
 
-/**
- * @brief スプライトを描画する
- *
- * 指定されたスケール・回転・位置でスプライトを描画します。
- *
- * @param scale スケーリング（X, Y, Z）
- * @param rotation 回転角（X, Y, Z：ラジアン）
- * @param pos ワールド空間上の位置
- */
+//----------------------------------------------------------------------------
+//! 拡大・回転・位置からワールド行列を作って描く。ビューとプロジェクションの行列は、その時点で設定されているものを使う
+//----------------------------------------------------------------------------
 void CSprite::Draw(Vector3 scale, Vector3 rotation, Vector3 pos)
 {
     SRT srt;
@@ -143,12 +120,10 @@ void CSprite::Draw(Vector3 scale, Vector3 rotation, Vector3 pos)
     );
 }
 
-/**
- * @brief スプライトを描画
- *
- * @param Matrix4x4 行列
- */
-void CSprite::Draw(Matrix4x4 mtx) 
+//----------------------------------------------------------------------------
+//! 画面のピクセル座標の 2D 表示に切り替えてから、渡した行列をワールド行列にして描く
+//----------------------------------------------------------------------------
+void CSprite::Draw(Matrix4x4 mtx)
 {
     Renderer::SetWorldViewProjection2D();
     Renderer::SetWorldMatrix(&mtx);
@@ -169,12 +144,9 @@ void CSprite::Draw(Matrix4x4 mtx)
     );
 }
 
-/**
- * @brief 使用しているリソースを解放する
- *
- * @note 現在は未実装ですが、明示的な解放処理を追加する際に使用します。
- */
+//----------------------------------------------------------------------------
+//! 処理を持たない。リソースはメンバーのデストラクターで解放される
+//----------------------------------------------------------------------------
 void CSprite::Dispose()
 {
-    // 必要に応じてリソース解放を記述
 }

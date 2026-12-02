@@ -1,3 +1,8 @@
+//----------------------------------------------------------------------------
+//! @file   DirectWrite.cpp
+//! @brief  Direct2D と DirectWrite でバックバッファへ文字列を描画するクラスと、同梱フォントの読み込み
+//! @detail フォントが見つからない場合や読み込めない場合は、Windows に標準で入っている Yu Gothic UI で描画します。
+//----------------------------------------------------------------------------
 #include "DirectWrite.h"
 
 #include <cassert>
@@ -12,26 +17,46 @@ using Microsoft::WRL::ComPtr;
 
 namespace
 {
+
+    //----------------------------------------------------------------------------
+    //! ComPtr が持つインターフェースを解放する
+    //! @param [in] ptr 解放する ComPtr
+    //----------------------------------------------------------------------------
     template<class T>
     void SafeReset(ComPtr<T>& ptr)
     {
         ptr.Reset();
     }
 
+    //----------------------------------------------------------------------------
+    //! ポインターが nullptr かどうかを HRESULT で返す
+    //! @param  [in] p 調べるポインター
+    //! @retval S_OK      nullptr ではない
+    //! @retval E_POINTER nullptr
+    //----------------------------------------------------------------------------
     HRESULT HrIfNull(const void* p)
     {
         return p ? S_OK : E_POINTER;
     }
 
+    //----------------------------------------------------------------------------
+    //! 指定のコードページのマルチバイト文字列をワイド文字列へ変換する
+    //! @param  [in] codePage 変換元のコードページ (CP_UTF8 など)
+    //! @param  [in] flags    MultiByteToWideChar へ渡す指定
+    //! @param  [in] text     変換する文字列
+    //! @return 変換した文字列。変換できない場合は空の文字列
+    //----------------------------------------------------------------------------
     std::wstring MultiByteToWide(UINT codePage, DWORD flags, std::string_view text)
     {
         if (text.empty()) { return {}; }
 
+        // MultiByteToWideChar の長さの引数は int のため、int に収まらない長さは変換しない
         if (text.size() > static_cast<size_t>(std::numeric_limits<int>::max()))
         {
             return {};
         }
 
+        // 1回目の呼び出しで変換後の文字数を求め、2回目で確保した領域へ変換する
         const int srcLen = static_cast<int>(text.size());
         const int len = MultiByteToWideChar(
             codePage,
@@ -56,17 +81,23 @@ namespace
         return result;
     }
 
+    //----------------------------------------------------------------------------
+    //! パスにファイルがあるかを調べる。フォルダーはファイルとして扱わない
+    //! @param  [in] path 調べるパス
+    //! @retval true  ファイルがある
+    //! @retval false 無い、またはフォルダー
+    //----------------------------------------------------------------------------
     bool FileExists(const std::wstring& path)
     {
         const DWORD attr = GetFileAttributesW(path.c_str());
         return attr != INVALID_FILE_ATTRIBUTES &&
                (attr & FILE_ATTRIBUTE_DIRECTORY) == 0;
     }
-}
+}    // namespace
 
-//=============================================================================
-// CustomFontFileEnumerator
-//=============================================================================
+//----------------------------------------------------------------------------
+//! 列挙するフォントファイルのパスを受け取る
+//----------------------------------------------------------------------------
 CustomFontFileEnumerator::CustomFontFileEnumerator(
     IDWriteFactory* factory,
     std::vector<std::wstring> fontFilePaths)
@@ -75,6 +106,9 @@ CustomFontFileEnumerator::CustomFontFileEnumerator(
 {
 }
 
+//----------------------------------------------------------------------------
+//! IUnknown と IDWriteFontFileEnumerator のインターフェースを返す
+//----------------------------------------------------------------------------
 HRESULT CustomFontFileEnumerator::QueryInterface(REFIID iid, void** ppvObject)
 {
     if (!ppvObject) { return E_POINTER; }
@@ -90,11 +124,17 @@ HRESULT CustomFontFileEnumerator::QueryInterface(REFIID iid, void** ppvObject)
     return E_NOINTERFACE;
 }
 
+//----------------------------------------------------------------------------
+//! 参照カウントを1つ増やす
+//----------------------------------------------------------------------------
 ULONG CustomFontFileEnumerator::AddRef()
 {
     return static_cast<ULONG>(InterlockedIncrement(&m_refCount));
 }
 
+//----------------------------------------------------------------------------
+//! 参照カウントを1つ減らし、0 になったら自身を破棄する
+//----------------------------------------------------------------------------
 ULONG CustomFontFileEnumerator::Release()
 {
     const ULONG count = static_cast<ULONG>(InterlockedDecrement(&m_refCount));
@@ -102,6 +142,9 @@ ULONG CustomFontFileEnumerator::Release()
     return count;
 }
 
+//----------------------------------------------------------------------------
+//! 次のファイルへ進む
+//----------------------------------------------------------------------------
 HRESULT CustomFontFileEnumerator::MoveNext(BOOL* hasCurrentFile) noexcept
 {
     if (!hasCurrentFile) { return E_POINTER; }
@@ -116,6 +159,9 @@ HRESULT CustomFontFileEnumerator::MoveNext(BOOL* hasCurrentFile) noexcept
     return S_OK;
 }
 
+//----------------------------------------------------------------------------
+//! 今のファイルの参照を作る
+//----------------------------------------------------------------------------
 HRESULT CustomFontFileEnumerator::GetCurrentFontFile(IDWriteFontFile** fontFile) noexcept
 {
     if (!fontFile) { return E_POINTER; }
@@ -134,9 +180,9 @@ HRESULT CustomFontFileEnumerator::GetCurrentFontFile(IDWriteFontFile** fontFile)
         fontFile);
 }
 
-//=============================================================================
-// CustomFontCollectionLoader
-//=============================================================================
+//----------------------------------------------------------------------------
+//! IUnknown と IDWriteFontCollectionLoader のインターフェースを返す
+//----------------------------------------------------------------------------
 HRESULT CustomFontCollectionLoader::QueryInterface(REFIID iid, void** ppvObject)
 {
     if (!ppvObject) { return E_POINTER; }
@@ -152,11 +198,17 @@ HRESULT CustomFontCollectionLoader::QueryInterface(REFIID iid, void** ppvObject)
     return E_NOINTERFACE;
 }
 
+//----------------------------------------------------------------------------
+//! 参照カウントを1つ増やす
+//----------------------------------------------------------------------------
 ULONG CustomFontCollectionLoader::AddRef()
 {
     return static_cast<ULONG>(InterlockedIncrement(&m_refCount));
 }
 
+//----------------------------------------------------------------------------
+//! 参照カウントを1つ減らし、0 になったら自身を破棄する
+//----------------------------------------------------------------------------
 ULONG CustomFontCollectionLoader::Release()
 {
     const ULONG count = static_cast<ULONG>(InterlockedDecrement(&m_refCount));
@@ -164,6 +216,9 @@ ULONG CustomFontCollectionLoader::Release()
     return count;
 }
 
+//----------------------------------------------------------------------------
+//! SetFontFilePaths で受け取った一覧を列挙する列挙子を作る
+//----------------------------------------------------------------------------
 HRESULT CustomFontCollectionLoader::CreateEnumeratorFromKey(
     IDWriteFactory* factory,
     void const* /*collectionKey*/,
@@ -183,14 +238,17 @@ HRESULT CustomFontCollectionLoader::CreateEnumeratorFromKey(
     return S_OK;
 }
 
-//=============================================================================
-// DirectWrite
-//=============================================================================
+//----------------------------------------------------------------------------
+//! Shutdown を呼び出してリソースを解放する
+//----------------------------------------------------------------------------
 DirectWrite::~DirectWrite()
 {
     Shutdown();
 }
 
+//----------------------------------------------------------------------------
+//! フォントローダーの登録を解除し、全リソースを解放する。何度呼び出してもよい
+//----------------------------------------------------------------------------
 void DirectWrite::Shutdown()
 {
     if (m_loaderRegistered && m_dwriteFactory && m_fontCollectionLoader)
@@ -217,6 +275,9 @@ void DirectWrite::Shutdown()
     m_d2dFactory.Reset();
 }
 
+//----------------------------------------------------------------------------
+//! スワップチェーンのバックバッファへ描画する Direct2D のレンダーターゲットを作り、同梱フォントを読み込む
+//----------------------------------------------------------------------------
 HRESULT DirectWrite::Init(IDXGISwapChain* swapChain)
 {
     if (!swapChain) { return E_POINTER; }
@@ -262,6 +323,9 @@ HRESULT DirectWrite::Init(IDXGISwapChain* swapChain)
     return CreateTextFormat();
 }
 
+//----------------------------------------------------------------------------
+//! フォントと色の設定を置き換え、テキストフォーマットとブラシを作り直す
+//----------------------------------------------------------------------------
 void DirectWrite::SetFont(FontData setting)
 {
     m_setting = std::move(setting);
@@ -270,6 +334,9 @@ void DirectWrite::SetFont(FontData setting)
     assert(SUCCEEDED(hr) && "DirectWrite::SetFont failed.");
 }
 
+//----------------------------------------------------------------------------
+//! FontData の各項目を引数で指定して SetFont を呼び出す
+//----------------------------------------------------------------------------
 void DirectWrite::SetFonts(
     FontList::FontName fontName,
     DWRITE_FONT_WEIGHT fontWeight,
@@ -297,6 +364,9 @@ void DirectWrite::SetFonts(
     SetFont(setting);
 }
 
+//----------------------------------------------------------------------------
+//! m_setting からテキストフォーマットとブラシを作り直す。フォントが使えない場合は Yu Gothic UI にする
+//----------------------------------------------------------------------------
 HRESULT DirectWrite::CreateTextFormat()
 {
     if (!m_dwriteFactory || !m_renderTarget) { return E_FAIL; }
@@ -325,7 +395,7 @@ HRESULT DirectWrite::CreateTextFormat()
         m_textFormat.GetAddressOf());
     if (FAILED(hr))
     {
-        // 指定フォントが使えない場合はシステムフォントへ切り替える。
+        // 指定のフォントが使えない場合は、Windows に標準で入っている Yu Gothic UI に切り替える
         hr = m_dwriteFactory->CreateTextFormat(
             L"Yu Gothic UI",
             nullptr,
@@ -344,6 +414,9 @@ HRESULT DirectWrite::CreateTextFormat()
     return CreateBrushes();
 }
 
+//----------------------------------------------------------------------------
+//! m_setting の色から文字と影のブラシを作り直す
+//----------------------------------------------------------------------------
 HRESULT DirectWrite::CreateBrushes()
 {
     if (!m_renderTarget) { return E_FAIL; }
@@ -361,6 +434,9 @@ HRESULT DirectWrite::CreateBrushes()
         m_shadowBrush.GetAddressOf());
 }
 
+//----------------------------------------------------------------------------
+//! 文字列を、左上を pos として描画する
+//----------------------------------------------------------------------------
 HRESULT DirectWrite::DrawString(
     const std::wstring& text,
     DirectX::SimpleMath::Vector2 pos,
@@ -380,6 +456,9 @@ HRESULT DirectWrite::DrawString(
         shadow);
 }
 
+//----------------------------------------------------------------------------
+//! UTF-8 の文字列を、指定の矩形の中に描画する
+//----------------------------------------------------------------------------
 HRESULT DirectWrite::DrawString(
     const std::string& textUtf8,
     D2D1_RECT_F rect,
@@ -420,6 +499,9 @@ HRESULT DirectWrite::DrawString(
     return m_renderTarget->EndDraw();
 }
 
+//----------------------------------------------------------------------------
+//! 前回と違う文字列の場合だけテキストレイアウトを作り直す
+//----------------------------------------------------------------------------
 HRESULT DirectWrite::CreateTextLayoutIfNeeded(const std::wstring& text)
 {
     if (!m_dwriteFactory || !m_textFormat || !m_renderTarget) { return E_FAIL; }
@@ -440,6 +522,9 @@ HRESULT DirectWrite::CreateTextLayoutIfNeeded(const std::wstring& text)
         m_textLayout.GetAddressOf());
 }
 
+//----------------------------------------------------------------------------
+//! 今のテキストレイアウトを描画する
+//----------------------------------------------------------------------------
 HRESULT DirectWrite::DrawCurrentTextLayout(
     D2D1_POINT_2F pos,
     D2D1_DRAW_TEXT_OPTIONS options,
@@ -469,6 +554,9 @@ HRESULT DirectWrite::DrawCurrentTextLayout(
     return m_renderTarget->EndDraw();
 }
 
+//----------------------------------------------------------------------------
+//! 文字列を先頭から1文字ずつ表示を増やしながら描画し、範囲ごとにフォントと色を変える
+//----------------------------------------------------------------------------
 HRESULT DirectWrite::DrawStringPartial(
     const std::wstring& text,
     DirectX::SimpleMath::Vector2 pos,
@@ -496,7 +584,7 @@ HRESULT DirectWrite::DrawStringPartial(
     const bool needsNewLayout =
         !m_textLayout ||
         m_currentText != partialText ||
-        !styles.empty(); // Style brushes are layout drawing effects, so rebuild when styles are supplied.
+        !styles.empty(); // 範囲ごとの色のブラシはテキストレイアウトに設定されるため、styles がある場合は毎回作り直す
 
     if (needsNewLayout)
     {
@@ -552,11 +640,17 @@ HRESULT DirectWrite::DrawStringPartial(
         shadow);
 }
 
+//----------------------------------------------------------------------------
+//! RebuildFontCollection を呼び出す
+//----------------------------------------------------------------------------
 HRESULT DirectWrite::FontLoader()
 {
     return RebuildFontCollection();
 }
 
+//----------------------------------------------------------------------------
+//! 同梱フォントと追加フォントのファイルからフォントコレクションを作り直し、ファミリー名の一覧を更新する
+//----------------------------------------------------------------------------
 HRESULT DirectWrite::RebuildFontCollection()
 {
     if (!m_dwriteFactory || !m_fontCollectionLoader) { return E_FAIL; }
@@ -583,6 +677,9 @@ HRESULT DirectWrite::RebuildFontCollection()
     return S_OK;
 }
 
+//----------------------------------------------------------------------------
+//! フォントファイルの参照を作り、ファイルが存在して読み込めることを確かめる
+//----------------------------------------------------------------------------
 HRESULT DirectWrite::LoadFontFiles(const std::vector<std::wstring>& fontPaths)
 {
     if (!m_dwriteFactory) { return E_FAIL; }
@@ -615,6 +712,9 @@ HRESULT DirectWrite::LoadFontFiles(const std::vector<std::wstring>& fontPaths)
     return S_OK;
 }
 
+//----------------------------------------------------------------------------
+//! ファミリー名の一覧から、番号に対応する名前を返す
+//----------------------------------------------------------------------------
 std::wstring DirectWrite::GetFontName(int index) const
 {
     if (m_fontNames.empty()) { return {}; }
@@ -627,11 +727,17 @@ std::wstring DirectWrite::GetFontName(int index) const
     return m_fontNames[static_cast<size_t>(index)];
 }
 
+//----------------------------------------------------------------------------
+//! ファミリー名の一覧の数を返す
+//----------------------------------------------------------------------------
 int DirectWrite::GetFontNameNum() const
 {
     return static_cast<int>(m_fontNames.size());
 }
 
+//----------------------------------------------------------------------------
+//! フォントコレクションの各ファミリーについて、指定のロケールの名前で一覧を作り直す
+//----------------------------------------------------------------------------
 HRESULT DirectWrite::GetFontFamilyName(
     IDWriteFontCollection* customFontCollection,
     std::wstring locale)
@@ -639,11 +745,17 @@ HRESULT DirectWrite::GetFontFamilyName(
     return RefreshFontNames(customFontCollection, locale, false);
 }
 
+//----------------------------------------------------------------------------
+//! フォントコレクションの各ファミリーについて、全ロケールの名前で一覧を作り直す
+//----------------------------------------------------------------------------
 HRESULT DirectWrite::GetAllFontFamilyName(IDWriteFontCollection* customFontCollection)
 {
     return RefreshFontNames(customFontCollection, L"ja-jp", true);
 }
 
+//----------------------------------------------------------------------------
+//! フォントコレクションの各ファミリーの名前でファミリー名の一覧を作り直す
+//----------------------------------------------------------------------------
 HRESULT DirectWrite::RefreshFontNames(
     IDWriteFontCollection* collection,
     const std::wstring& locale,
@@ -725,6 +837,9 @@ HRESULT DirectWrite::RefreshFontNames(
     return m_fontNames.empty() ? S_FALSE : S_OK;
 }
 
+//----------------------------------------------------------------------------
+//! 前回のテキストレイアウトと、DrawStringPartial の経過時間の合計を破棄する
+//----------------------------------------------------------------------------
 void DirectWrite::ResetText()
 {
     m_textLayout.Reset();
@@ -732,6 +847,9 @@ void DirectWrite::ResetText()
     m_totalTime = 0.0f;
 }
 
+//----------------------------------------------------------------------------
+//! テキストレイアウトの一部の範囲のフォントを変える
+//----------------------------------------------------------------------------
 HRESULT DirectWrite::ChangeTextFont(
     IDWriteTextLayout* textLayout,
     FontList::FontName fontName,
@@ -747,6 +865,9 @@ HRESULT DirectWrite::ChangeTextFont(
     return textLayout->SetFontFamilyName(familyName.c_str(), range);
 }
 
+//----------------------------------------------------------------------------
+//! フォントのファイルを追加し、フォントコレクションを作り直す
+//----------------------------------------------------------------------------
 int DirectWrite::AddFont(const std::wstring& fontPath)
 {
     if (!FileExists(fontPath)) { return -1; }
@@ -781,6 +902,9 @@ int DirectWrite::AddFont(const std::wstring& fontPath)
     return static_cast<int>(m_fontNames.size()) - 1;
 }
 
+//----------------------------------------------------------------------------
+//! ファミリー名でフォントを指定して設定を置き換える
+//----------------------------------------------------------------------------
 void DirectWrite::SetFontByName(const std::wstring& familyName, FontData setting)
 {
     m_setting = std::move(setting);
@@ -821,6 +945,9 @@ void DirectWrite::SetFontByName(const std::wstring& familyName, FontData setting
     CreateBrushes();
 }
 
+//----------------------------------------------------------------------------
+//! 改行の代わりの文字を改行に置き換える
+//----------------------------------------------------------------------------
 std::wstring DirectWrite::NormalizeText(std::wstring text) const
 {
     for (wchar_t& ch : text)
@@ -833,6 +960,9 @@ std::wstring DirectWrite::NormalizeText(std::wstring text) const
     return text;
 }
 
+//----------------------------------------------------------------------------
+//! フォントの種類からファミリー名を求める
+//----------------------------------------------------------------------------
 std::wstring DirectWrite::ResolveFontFamilyName(FontList::FontName fontName) const
 {
     const int index = static_cast<int>(fontName);
@@ -849,6 +979,9 @@ std::wstring DirectWrite::ResolveFontFamilyName(FontList::FontName fontName) con
     return L"Yu Gothic UI";
 }
 
+//----------------------------------------------------------------------------
+//! UTF-8 としてワイド文字列へ変換し、変換できない場合は ANSI コードページの文字列として変換する
+//----------------------------------------------------------------------------
 std::wstring DirectWrite::Utf8OrAcpToWide(std::string_view text) const
 {
     std::wstring result = MultiByteToWide(CP_UTF8, MB_ERR_INVALID_CHARS, text);

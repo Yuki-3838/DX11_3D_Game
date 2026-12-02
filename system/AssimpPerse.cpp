@@ -1,3 +1,7 @@
+//----------------------------------------------------------------------------
+//! @file  AssimpPerse.cpp
+//! @brief Assimp でモデルを読み込み、頂点、インデックス、マテリアル、ボーンを取り出す処理の実装
+//----------------------------------------------------------------------------
 #include    <vector>
 #include    <utility>
 #include    <iostream>
@@ -9,13 +13,10 @@
 #include    "CTreeNode.h"
 #include    "utility.h"
 
-// Assimpはビルド構成でDLLを使い分ける。
-// Debug(mtd)はVisual Studioが入っているPCにしか無いデバッグ版CRT
-// (ucrtbased.dll / MSVCP140D.dll)へ依存するため、これを配布物に入れると
-// Visual Studioの無いPCでは起動できない。
-// Releaseは再頒布可能CRT(MSVCP140.dll)だけで動くRelease版Assimpを使う。
-// 実行時は同名のDLL(assimp-vc143-mtd.dll / assimp-vc142-mt.dll)が
-// 作業フォルダに必要になる。
+// Assimp はビルド構成ごとにライブラリを使い分ける。Debug 版 (mtd) は Visual Studio の入った PC にしか無い
+// デバッグ版 CRT (ucrtbased.dll、MSVCP140D.dll) に依存し、配布物に入れると Visual Studio の無い PC で起動できないため、
+// Release では再頒布可能 CRT (MSVCP140.dll) だけで動く版を使う。実行時は同名の DLL (assimp-vc143-mtd.dll または
+// assimp-vc142-mt.dll) が作業フォルダに必要
 #ifdef _DEBUG
 #pragma comment(lib, "assimp-vc143-mtd.lib")
 #else
@@ -24,35 +25,53 @@
 
 namespace GM31 {namespace GE {namespace {}
 namespace myAssimp{
-    std::vector<std::vector<VERTEX>> g_vertices{};              // 鬆らせ繝・・繧ｿ・医Γ繝・す繝･蜊倅ｽ搾ｼ・
+    //! メッシュごとの頂点
+    std::vector<std::vector<VERTEX>> g_vertices{};
 
-    std::vector<std::vector<unsigned int>> g_indices{};         // 繧､繝ｳ繝・ャ繧ｯ繧ｹ繝・・繧ｿ・医Γ繝・す繝･蜊倅ｽ搾ｼ・
+    //! メッシュごとのインデックス
+    std::vector<std::vector<unsigned int>> g_indices{};
 
-    std::vector<SUBSET> g_subsets{};                            // 繧ｵ繝悶そ繝・ヨ諠・ｱ
+    //! メッシュごとのサブセット
+    std::vector<SUBSET> g_subsets{};
 
-    std::vector<MATERIAL> g_materials{};                        // 繝槭ユ繝ｪ繧｢繝ｫ
+    //! マテリアル
+    std::vector<MATERIAL> g_materials{};
 
-    std::vector<std::unique_ptr<CTexture>> g_diffuseTextures;   // 繝・ぅ繝輔Η繝ｼ繧ｺ繝・け繧ｹ繝√Ε鄒､
+    //! マテリアルごとのディフューズテクスチャ。見つからないマテリアルは空
+    std::vector<std::unique_ptr<CTexture>> g_diffuseTextures;
 
-    std::unordered_map<std::string, BONE> g_BoneDictionary;     // 繝懊・繝ｳ霎樊嶌・医く繝ｼ・壹・繝ｼ繝ｳ蜷搾ｼ・ 
+    //! ボーン名をキーにしたボーンの辞書。シーンの全ノードを登録する
+    std::unordered_map<std::string, BONE> g_BoneDictionary;
+
+    //! ノード名ごとの、親から見た変換行列
     std::unordered_map<std::string, aiMatrix4x4> g_NodeLocalMatrices;
+
+    //! メッシュ番号ごとの、ルートから見た変換行列
     std::vector<aiMatrix4x4> g_MeshGlobalTransforms;
-    
-    std::vector<std::vector<BONE>>  g_BonesPerMeshes;           // 繝｡繝・す繝･蜊倅ｽ阪〒繝懊・繝ｳ諠・ｱ繧帝寔繧√◆繧ゅ・
 
-    CTreeNode<std::string>  g_AssimpNodeNameTree;               // assimp繝弱・繝牙錐繝・Μ繝ｼ
+    //! メッシュごとの、そのメッシュに影響するボーン
+    std::vector<std::vector<BONE>>  g_BonesPerMeshes;
 
+    //! ノード名の木構造
+    CTreeNode<std::string>  g_AssimpNodeNameTree;
+
+    //----------------------------------------------------------------------------
+    //! ノードごとの、親から見た変換行列を取得する
+    //----------------------------------------------------------------------------
     std::unordered_map<std::string, aiMatrix4x4> GetNodeLocalMatrices()
     {
         return g_NodeLocalMatrices;
     }
 
-    // 繝弱・繝牙錐繝・Μ繝ｼ繧堤函謌舌☆繧・
+    //----------------------------------------------------------------------------
+    //! ノード名の木構造を作り、ノードごとの変換行列を保存する
+    //! @param [in]  node  たどるノード
+    //! @param [out] ptree node に対応する木の節
+    //----------------------------------------------------------------------------
     void CreateNodeTree(aiNode* node, CTreeNode<std::string>* ptree) {
 
         ptree->m_nodedata = std::string(node->mName.C_Str());
         g_NodeLocalMatrices[ptree->m_nodedata] = node->mTransformation;
-//      std::cout << node->mName.C_Str() << std::endl;
 
         for (unsigned int n = 0; n < node->mNumChildren; n++)
         {
@@ -63,8 +82,13 @@ namespace myAssimp{
         }
     }
 
-    // glTFの装備メッシュはシーンノード側に変換を持つ。
-    // スキニングされないパーツが原点に描画されないよう、完全な変換を保存する。
+    //----------------------------------------------------------------------------
+    //! メッシュごとに、ルートから見た変換行列を保存する
+    //! @param [in] node            たどるノード
+    //! @param [in] parentTransform 親までの変換行列
+    //! @detail glTF の装備のメッシュはシーンのノード側に変換を持つため、スキニングしないパーツが原点に描かれないよう、
+    //!         ルートからの変換をすべて掛けた行列を保存します。
+    //----------------------------------------------------------------------------
     void CreateMeshGlobalTransforms(aiNode* node, const aiMatrix4x4& parentTransform)
     {
         const aiMatrix4x4 globalTransform = parentTransform * node->mTransformation;
@@ -79,23 +103,31 @@ namespace myAssimp{
             CreateMeshGlobalTransforms(node->mChildren[i], globalTransform);
     }
 
+    //----------------------------------------------------------------------------
+    //! ノード名の木構造を取得する。中身は取り出した側へ移す
+    //----------------------------------------------------------------------------
     CTreeNode<std::string> GetBoneNameTree() 
     {
         return std::move(g_AssimpNodeNameTree);
     }
 
-    // 繝懊・繝ｳ霎樊嶌繧定ｿ斐☆  
+    //----------------------------------------------------------------------------
+    //! ボーンの辞書を取得する
+    //----------------------------------------------------------------------------
     std::unordered_map<std::string, BONE> GetBoneDictionary()
     {
         return g_BoneDictionary;
     }
 
-    // 遨ｺ縺ｮ繝懊・繝ｳ霎樊嶌・医く繝ｼ縺ｯ繝懊・繝ｳ蜷搾ｼ峨ｒ菴懈・縺吶ｋ・医ヮ繝ｼ繝峨ｒ蜀榊ｸｰ縺ｧ霎ｿ繧顔ｩｺ縺ｮ霎樊嶌繧剃ｽ懈・縺吶ｋ・・
+    //----------------------------------------------------------------------------
+    //! シーンの全ノードの名前で、中身が空のボーンを辞書へ登録する
+    //! @param [in] node たどるノード
+    //----------------------------------------------------------------------------
     void CreateEmptyBoneDictionary(aiNode* node)
     {
         BONE bone{};
 
-        // 繝懊・繝ｳ蜷阪〒蜿ら・縺ｧ縺阪ｋ繧医≧縺ｫ遨ｺ縺ｮ繝懊・繝ｳ諠・ｱ繧偵そ繝・ヨ縺吶ｋ
+        // 名前で引けるよう、中身が空のボーンを登録する
         g_BoneDictionary[node->mName.C_Str()] = bone;
 
         std::cout << node->mName.C_Str() << std::endl;
@@ -106,27 +138,24 @@ namespace myAssimp{
         }
     }
 
-    // 繧ｵ繝悶そ繝・ヨ縺ｫ邏舌▼縺・※縺・ｋ繝懊・繝ｳ諠・ｱ繧貞叙蠕励☆繧・
+    //----------------------------------------------------------------------------
+    //! メッシュに影響するボーンと、各ボーンが影響する頂点のウェイトを取得する
+    //! @param [in] mesh 対象のメッシュ
+    //! @return メッシュに影響するボーン
+    //----------------------------------------------------------------------------
     std::vector<BONE> GetBonesPerMesh(const aiMesh* mesh)
     {
-        std::vector<BONE> bones;        // 縺薙・繧ｵ繝悶そ繝・ヨ繝｡繝・す繝･縺ｧ菴ｿ逕ｨ縺輔ｌ縺ｦ縺・ｋ繝懊・繝ｳ繧ｳ繝ｳ繝・リ
+        std::vector<BONE> bones;        // このメッシュに影響するボーン
 
-        // 繝懊・繝ｳ謨ｰ蛻・Ν繝ｼ繝・
         for (unsigned int bidx = 0; bidx < mesh->mNumBones; bidx++) {
 
             BONE bone{};
 
-            // 繝懊・繝ｳ蜷榊叙蠕・
             bone.bonename = std::string(mesh->mBones[bidx]->mName.C_Str());
 
-            // 繝｡繝・す繝･繝弱・繝牙錐
-// ts 20260531          bone.meshname = std::string(mesh->mBones[bidx]->mNode->mName.C_Str());
+            // meshname と armaturename は設定せず、空のまま
 
-
-            // 繧｢繝ｼ繝槭メ繝･繧｢繝弱・繝牙錐
-//  ts 20260531     bone.armaturename = std::string(mesh->mBones[bidx]->mArmature->mName.C_Str());
-
-            // 繝・ヰ繝・げ逕ｨ
+            // 読み込んだボーンをコンソールへ出力する
             std::cout
                 << "(" << bidx << ")"
                 << bone.bonename
@@ -134,36 +163,37 @@ namespace myAssimp{
                 << "(" << bone.armaturename << ")"
                 << std::endl;
 
-            // 繝懊・繝ｳ繧ｪ繝輔そ繝・ヨ陦悟・蜿門ｾ・
             bone.OffsetMatrix = mesh->mBones[bidx]->mOffsetMatrix;
 
-            // 繧ｦ繧ｧ繧､繝域ュ蝣ｱ謚ｽ蜃ｺ
+            // このボーンが影響する頂点とウェイトを集める
             bone.weights.clear();
             for (unsigned int widx = 0; widx < mesh->mBones[bidx]->mNumWeights; widx++) {
 
                 WEIGHT w;
-                w.meshname = bone.meshname;                                     // 繝｡繝・す繝･蜷・
-                w.bonename = bone.bonename;                                     // 繝懊・繝ｳ蜷・
+                w.meshname = bone.meshname;
+                w.bonename = bone.bonename;
 
-                w.weight = mesh->mBones[bidx]->mWeights[widx].mWeight;          // 驥阪∩
-                w.vertexindex = mesh->mBones[bidx]->mWeights[widx].mVertexId;   // 鬆らせ繧､繝ｳ繝・ャ繧ｯ繧ｹ
+                w.weight = mesh->mBones[bidx]->mWeights[widx].mWeight;
+                w.vertexindex = mesh->mBones[bidx]->mWeights[widx].mVertexId;
                 bone.weights.emplace_back(w);
             }
 
-            // 繧ｳ繝ｳ繝・リ縺ｫ逋ｻ骭ｲ
             bones.emplace_back(bone);
 
-            // 繝懊・繝ｳ霎樊嶌縺ｫ繧ょ渚譏縺輔○繧・
+            // ボーンの辞書にもオフセット行列を設定する
             g_BoneDictionary[mesh->mBones[bidx]->mName.C_Str()].OffsetMatrix = mesh->mBones[bidx]->mOffsetMatrix;
         }
 
         return bones;
     }
 
-    // 繝懊・繝ｳ蜷阪√・繝ｼ繝ｳ繧､繝ｳ繝・ャ繧ｯ繧ｹ縲√・繝ｼ繝ｳ繧ｦ繧ｧ繧､繝医ｒ鬆らせ縺ｫ繧ｻ繝・ヨ縺吶ｋ・・0231225霑ｽ蜉・・
+    //----------------------------------------------------------------------------
+    //! 各頂点に、影響するボーンの番号とウェイトを4つまで設定する
+    //! @detail 5つ以上のボーンが影響する頂点は、先に見つかった4つだけを使います。
+    //----------------------------------------------------------------------------
     void SetBoneDataToVertices() {
 
-        // 繝懊・繝ｳ繧､繝ｳ繝・ャ繧ｯ繧ｹ繧貞・譛溷喧
+        // 影響するボーンが無い状態 (番号 -1、ウェイト 0) にする
         for (auto& vtbl : g_vertices) {
             for (auto& v : vtbl) {
                 v.bonecnt = 0;
@@ -174,14 +204,10 @@ namespace myAssimp{
             }
         }
 
-        // 繝｡繝・す繝･豈弱・繝懊・繝ｳ繧ｳ繝ｳ繝・リ
+        // メッシュごとに、影響するボーンのウェイトを頂点へ書き込む
         int subsetid = 0;
         for (auto& bones : g_BonesPerMeshes) {
 
-            // 縺薙・繧ｹ繧ｿ繝・ぅ繝・け繝｡繝・す繝･蜀・・鬆らせ繝・・繧ｿ縺ｮ繧ｹ繧ｿ繝ｼ繝井ｽ咲ｽｮ繧貞叙蠕・
-//          int vertexbase = g_subsets[subsetid].VertexBase;
-
-            // 縺薙・繧ｵ繝悶そ繝・ヨ蜀・・繝懊・繝ｳ繧偵・縺ｨ縺､縺･縺､蜿悶ｊ蜃ｺ縺・
             for (auto& bone : bones)
             {
                 for (auto& w : bone.weights) {
@@ -190,25 +216,28 @@ namespace myAssimp{
                         continue;
                     }
 
-                    g_vertices[subsetid][w.vertexindex].BoneWeight[idx] = w.weight; // weight蛟､繧偵そ繝・ヨ
+                    g_vertices[subsetid][w.vertexindex].BoneWeight[idx] = w.weight;
                     g_vertices[subsetid][w.vertexindex].BoneIndex[idx] = g_BoneDictionary[w.bonename].idx;
 
-                    //繝懊・繝ｳ縺ｮ驟榊・逡ｪ蜿ｷ繧偵そ繝・ヨ
+                    // 次の空き欄へ進める
                     idx++;
                     assert(idx <= 4);
                 }
             }
-            subsetid++;             // 谺｡縺ｮ繝｡繝・す繝･縺ｸ
+            subsetid++;
         }
     }
 
-    // 繝懊・繝ｳ諠・ｱ繧貞叙蠕励☆繧具ｼ医ヮ繝ｼ繝峨ｒ蜀榊ｸｰ縺ｧ霎ｿ繧翫・繝ｼ繝ｳ諠・ｱ繧貞叙蠕励☆繧具ｼ・
+    //----------------------------------------------------------------------------
+    //! ボーンの辞書、メッシュごとのボーン、頂点のボーン番号とウェイト、ノード名の木構造を作る
+    //! @param [in] pScene 読み込んだシーン
+    //----------------------------------------------------------------------------
     void GetBone(const aiScene* pScene)
     {
-        // 遨ｺ縺ｮ繝懊・繝ｳ霎樊嶌繧剃ｽ懈・縺吶ｋ・医く繝ｼ・医・繝ｼ繝ｳ蜷搾ｼ峨□縺代・蜿悶ｊ蜃ｺ縺暦ｼ・
+        // シーンの全ノードの名前で、中身が空のボーンを登録する
         CreateEmptyBoneDictionary(pScene->mRootNode);
 
-        // 繝懊・繝ｳ縺ｮ驟榊・菴咲ｽｮ・医う繝ｳ繝・ャ繧ｯ繧ｹ蛟､・峨ｒ譬ｼ邏阪☆繧・
+        // 辞書の並び順でボーンに通し番号を付ける。この番号を頂点のボーン番号に使う
         unsigned int num = 0;                       
         for (auto& data : g_BoneDictionary) 
         {                                           
@@ -216,59 +245,59 @@ namespace myAssimp{
             num++;                                  
         }                   
 
-        // 繝｡繝・す繝･謨ｰ蛻・Ν繝ｼ繝・
         for (unsigned int m = 0; m < pScene->mNumMeshes; m++)
         {
             aiMesh* mesh = pScene->mMeshes[m];
 
-            // 繧ｵ繝悶そ繝・ヨ縺ｫ邏舌▼縺・※縺・ｋ繝懊・繝ｳ諠・ｱ繧貞叙蠕励☆繧・
             std::vector<BONE> BonesPerMesh = GetBonesPerMesh(mesh);
             g_BonesPerMeshes.emplace_back(BonesPerMesh);
         }
 
-        // 鬆らせ繝・・繧ｿ縺ｫ繝懊・繝ｳ諠・ｱ繧偵そ繝・ヨ縺吶ｋ
         SetBoneDataToVertices();
 
-        // 繝懊・繝ｳ縺ｮ繝弱・繝牙錐繝・Μ繝ｼ繧堤函謌舌☆繧・
+        // ノード名の木構造と、ノードごとの変換行列を作る
         CreateNodeTree(pScene->mRootNode, &g_AssimpNodeNameTree);
     }
 
-    // 繝・ぅ繝輔Η繝ｼ繧ｺ・｣・ｴ・・ｽ假ｽ費ｽ包ｽ抵ｽ・さ繝ｳ繝・リ繧定ｿ斐☆
+    //----------------------------------------------------------------------------
+    //! マテリアルごとのディフューズテクスチャを取得する。中身は取り出した側へ移す
+    //----------------------------------------------------------------------------
     std::vector<std::unique_ptr<CTexture>> GetDiffuseTextures()
     {
         return std::move(g_diffuseTextures);
     }
 
-    // 繝槭ユ繝ｪ繧｢繝ｫ諠・ｱ繧抵ｽ・ｽ難ｽ難ｽ会ｽ搾ｽ舌ｒ菴ｿ逕ｨ縺励※蜿門ｾ励☆繧・
+    //----------------------------------------------------------------------------
+    //! マテリアルの色とディフューズテクスチャを読み込む
+    //! @param [in] pScene           読み込んだシーン
+    //! @param [in] texturedirectory テクスチャを探すフォルダ
+    //----------------------------------------------------------------------------
     void GetMaterialData(const aiScene* pScene,std::string texturedirectory)
     {
-        // 繝槭ユ繝ｪ繧｢繝ｫ謨ｰ蛻・ユ繧ｯ繧ｹ繝√Ε譬ｼ邏阪お繝ｪ繧｢繧堤畑諢上☆繧・
+        // マテリアルと同じ番号でテクスチャを入れるため、マテリアルの数だけ確保する
         g_diffuseTextures.resize(pScene->mNumMaterials);
 
-        // 繝槭ユ繝ｪ繧｢繝ｫ謨ｰ譁・Ν繝ｼ繝・
         for (unsigned int m = 0; m < pScene->mNumMaterials; m++)
         {
             aiMaterial* material = pScene->mMaterials[m];
 
-            // 繝槭ユ繝ｪ繧｢繝ｫ蜷榊叙蠕・
             std::string mtrlname = std::string(material->GetName().C_Str());
             std::cout << mtrlname << std::endl;
 
-            // 繝槭ユ繝ｪ繧｢繝ｫ諠・ｱ
             aiColor4D ambient;
             aiColor4D diffuse;
             aiColor4D specular;
             aiColor4D emission;
             float shiness;
 
-            // 繧｢繝ｳ繝薙お繝ｳ繝・
+            // 取得できない値は既定の値にする
             if (AI_SUCCESS == aiGetMaterialColor(material, AI_MATKEY_COLOR_AMBIENT, &ambient)) {
             }
             else {
                     ambient = aiColor4D(0.0f, 0.0f, 0.0f, 0.0f);
             }
 
-            // 繝・ぅ繝輔Η繝ｼ繧ｺ
+            // ディフューズは glTF のベースカラーを優先し、無ければディフューズ色、どちらも無ければ白にする
             aiColor3D baseColor{};
             if (AI_SUCCESS == material->Get(AI_MATKEY_BASE_COLOR, baseColor)) {
                  diffuse = aiColor4D(baseColor.r, baseColor.g, baseColor.b, 1.0f);
@@ -285,21 +314,19 @@ namespace myAssimp{
                     specular = aiColor4D(0.0f, 0.0f, 0.0f, 0.0f);
             }
 
-            // 繧ｨ繝溘ャ繧ｷ繝ｧ繝ｳ
             if (AI_SUCCESS == aiGetMaterialColor(material, AI_MATKEY_COLOR_EMISSIVE, &emission)) {
             }
             else {
                     emission = aiColor4D(0.0f, 0.0f, 0.0f, 0.0f);
             }
 
-            // 繧ｷ繝｣繧､繝阪せ
             if (AI_SUCCESS == aiGetMaterialFloat(material, AI_MATKEY_SHININESS, &shiness)) {
             }
             else {
                     shiness = 0.0f;
             }
 
-            // 縺薙・繝槭ユ繝ｪ繧｢繝ｫ縺ｫ邏舌▼縺・※縺・ｋ繝・ぅ繝輔Η繝ｼ繧ｺ繝・け繧ｹ繝√Ε謨ｰ蛻・Ν繝ｼ繝・
+            // ディフューズのテクスチャを読む。ディフューズが無ければベースカラーのテクスチャを使う
             std::vector<std::string> texpaths{};
 
             const aiTextureType diffuseTextureType =
@@ -333,10 +360,8 @@ namespace myAssimp{
                 else
                 {
                     auto texture = std::make_unique<CTexture>();
-                    // モデルに書かれているテクスチャの場所は、作った人の環境の絶対パス
-                    // (例 "C:\BlenderProjects\FantasySword.jpg")になっていることがある。
-                    // そのまま繋ぐと存在しない場所を読みにいって失敗し、武器が真っ黒になる。
-                    // ファイル名だけを取り出して、指定のテクスチャ置き場から探す。
+                    // モデルに書かれたテクスチャの場所は、作成者の環境の絶対パス (例 "C:\BlenderProjects\FantasySword.jpg") のことがあり、
+                    // そのままつなぐと存在しない場所を読んで失敗するため、ファイル名だけを取り出してテクスチャ置き場から探す
                     std::string texfile = texpath;
                     const size_t separator = texfile.find_last_of("/\\");
                     if (separator != std::string::npos)
@@ -349,8 +374,7 @@ namespace myAssimp{
                     }
                     else if (texfile != texpath)
                     {
-                        // ファイル名だけでも見つからなければ、元のパスでも試す
-                        // (モデルと同じ場所へ相対パスで置いてある場合)。
+                        // モデルと同じ場所へ相対パスで置いてある場合に備え、ファイル名だけで見つからなければ元のパスでも試す
                         std::string original =
                             texturedirectory + std::string(1, static_cast<char>(47)) + texpath;
                         if (texture->Load(original))
@@ -359,8 +383,8 @@ namespace myAssimp{
                 }
             }
 
-            // マテリアルにベースカラーのテクスチャが書かれていないモデル(Unreal Engine から書き出した FBX など)は、
-            // テクスチャ置き場にあるマテリアル名と同じ名前の画像を使う(例 M_Wyvern_Body1_Inst.jpg)。
+            // ベースカラーのテクスチャが書かれていないモデル (Unreal Engine から書き出した FBX など) は、
+            // テクスチャ置き場にあるマテリアル名と同じ名前の画像を使う (例 M_Wyvern_Body1_Inst.jpg)
             if (!g_diffuseTextures[m] && !mtrlname.empty())
             {
                 for (const char* extension : { ".png", ".jpg", ".tga", ".bmp" })
@@ -378,7 +402,6 @@ namespace myAssimp{
                     }
                 }
             }
-
 
             MATERIAL mtrl{};
 
@@ -399,18 +422,19 @@ namespace myAssimp{
 
     }
 
+    //----------------------------------------------------------------------------
+    //! モデルを読み込み、結果を作業領域へ置く
+    //----------------------------------------------------------------------------
     void GetModelData(
         std::string filename,
         std::string texturedirectory,
         bool pretransformVertices)
     {
-        // 譌･譛ｬ隱槭ヱ繧ｹ蟇ｾ遲厄ｼ喃ilesystem::path 竊・UTF-8 string・医≠縺ｪ縺溘・ utility 縺ｫ蜷医ｏ縺帙ｋ・・
         const std::string& srcUtf8 = filename;
 
-        // 繧ｷ繝ｼ繝ｳ諠・ｱ讒狗ｯ・
         Assimp::Importer importer;
 
-        // 繧ｷ繝ｼ繝ｳ諠・ｱ繧呈ｧ狗ｯ・
+        // pretransformVertices が true なら、ノードの変換を頂点へ適用した状態で読む
         unsigned int importFlags =
             aiProcessPreset_TargetRealtime_MaxQuality |
             aiProcess_ConvertToLeftHanded |
@@ -430,21 +454,20 @@ namespace myAssimp{
         }
         assert(pScene != nullptr);
 
-        // 隱ｭ縺ｿ霎ｼ縺ｿ鬆伜沺繧偵け繝ｪ繧｢
-        g_vertices.clear();             //20240908
-        g_indices.clear();              //20240908  
-        g_materials.clear();            //20240908
-        g_diffuseTextures.clear();      //20240908
-        g_subsets.clear();              //20240908
-        g_BoneDictionary.clear();       //20240908
-        g_BonesPerMeshes.clear();       //20240908
+        // 前に読んだモデルの結果を消す
+        g_vertices.clear();
+        g_indices.clear();
+        g_materials.clear();
+        g_diffuseTextures.clear();
+        g_subsets.clear();
+        g_BoneDictionary.clear();
+        g_BonesPerMeshes.clear();
         g_NodeLocalMatrices.clear();
         g_MeshGlobalTransforms.clear();
         CreateMeshGlobalTransforms(pScene->mRootNode, aiMatrix4x4());
         const std::string extension = std::filesystem::path(filename).extension().string();
         const bool isGltf = extension == ".gltf" || extension == ".glb";
 
-        // 繝槭ユ繝ｪ繧｢繝ｫ諠・ｱ蜿門ｾ・
         GetMaterialData(pScene,texturedirectory);
 
         g_vertices.resize(pScene->mNumMeshes);
@@ -454,9 +477,8 @@ namespace myAssimp{
             aiMesh* mesh = pScene->mMeshes[m];
             g_vertices[m].reserve(mesh->mNumVertices);
 
-            // 頂点カラーが全部黒(0,0,0)のメッシュは、色を持たないものとして白で扱う。
-            // Unreal Engine から書き出した FBX は、使っていない頂点カラーの層を黒で書き出す。
-            // そのまま使うとテクスチャに黒を掛けて真っ黒になる。
+            // Unreal Engine から書き出した FBX は使っていない頂点カラーの層を黒で書き出し、そのまま使うと
+            // テクスチャに黒を掛けて真っ黒になるため、頂点カラーが全て黒 (0,0,0) のメッシュは色を持たないものとして白で扱う
             bool useVertexColors = mesh->HasVertexColors(0);
             if (useVertexColors)
             {
@@ -469,20 +491,14 @@ namespace myAssimp{
                 useVertexColors = anyColor;
             }
 
-            // 繝｡繝・す繝･蜷榊叙蠕・
-
-            //縲鬆らせ謨ｰ蛻・Ν繝ｼ繝・
             for (unsigned int vidx = 0; vidx < mesh->mNumVertices; vidx++)
             {
-                // 鬆らせ繝・・繧ｿ
                 VERTEX  v{};
 
-                // 蠎ｧ讓・ 
                 v.pos = mesh->mVertices[vidx];
                 if (isGltf && !mesh->HasBones() && m < g_MeshGlobalTransforms.size())
                 {
-                    // レンダラーへ渡す頂点は未変換なので、スキニングされないglTF装備に
-                    // ノード変換を一度だけ適用する。
+                    // 頂点は変換前の位置のため、スキニングしない glTF の装備にはノードの変換を1度だけ適用する
                     const Matrix4x4 nodeTransform =
                         utility::aiMtxToDxMtx(g_MeshGlobalTransforms[m]);
                     const Vector3 transformed = Vector3::Transform(
@@ -490,11 +506,6 @@ namespace myAssimp{
                     v.pos = aiVector3D(transformed.x, transformed.y, transformed.z);
                 }
 
-                // 縺薙・鬆らせ縺御ｽｿ逕ｨ縺励※縺・ｋ繝槭ユ繝ｪ繧｢繝ｫ縺ｮ繧､繝ｳ繝・ャ繧ｯ繧ｹ逡ｪ蜿ｷ・医Γ繝・す繝･蜀・・・・
-                // 繧剃ｽｿ逕ｨ縺励※繝槭ユ繝ｪ繧｢繝ｫ蜷阪ｒ繧ｻ繝・ヨ
-
-
-                // 豕慕ｷ壹≠繧奇ｼ・
                 if (mesh->HasNormals()) {
                     v.normal = mesh->mNormals[vidx];
                 }
@@ -511,7 +522,6 @@ namespace myAssimp{
                     v.normal = aiVector3D(transformed.x, transformed.y, transformed.z);
                 }
 
-                // 鬆らせ繧ｫ繝ｩ繝ｼ・滂ｼ茨ｼ千分逶ｮ・・
                 if (useVertexColors) {
                     v.color = mesh->mColors[0][vidx];
                 }
@@ -520,7 +530,7 @@ namespace myAssimp{
                     v.color = aiColor4D(1.0f, 1.0f, 1.0f, 1.0f);
                 }
 
-                // 繝・け繧ｹ繝√Ε縺ゅｊ・滂ｼ茨ｼ千分逶ｮ・・
+                // UV は 0 番目の層だけを使う
                 if (mesh->HasTextureCoords(0)) {
                     v.texcoord = mesh->mTextureCoords[0][vidx];
                 }
@@ -529,30 +539,23 @@ namespace myAssimp{
                     v.texcoord = aiVector3D(0.0f, 0.0f, 0.0f);
                 }
 
-                // 鬆らせ繝・・繧ｿ繧定ｿｽ蜉
                 g_vertices[m].push_back(v);
             }
         }
 
-        // 繝｡繝・す繝･謨ｰ譁・Ν繝ｼ繝・
-        // 繧､繝ｳ繝・ャ繧ｯ繧ｹ繝・・繧ｿ菴懈・
+        // メッシュごとにインデックスを集める
         g_indices.resize(pScene->mNumMeshes);
         for (unsigned int m = 0; m < pScene->mNumMeshes; m++)
         {
             aiMesh* mesh = pScene->mMeshes[m];
             g_indices[m].reserve(static_cast<size_t>(mesh->mNumFaces) * 3);
 
-            // 繝｡繝・す繝･蜷榊叙蠕・
-
-            // 繧､繝ｳ繝・ャ繧ｯ繧ｹ謨ｰ蛻・Ν繝ｼ繝・
             for (unsigned int fidx = 0; fidx < mesh->mNumFaces; fidx++)
             {
                 aiFace face = mesh->mFaces[fidx];
 
-//              assert(face.mNumIndices == 3);  // 荳芽ｧ貞ｽ｢縺ｮ縺ｿ蟇ｾ蠢・  car000.x縲蟇ｾ蠢・
-                assert(face.mNumIndices <= 3);  // 荳芽ｧ貞ｽ｢莉･荳九〒縺ゅｌ縺ｰOK・育ｸｮ騾繝昴Μ繧ｴ繝ｳ・・
+                assert(face.mNumIndices <= 3);  // 点や線の面も受け付ける
 
-                // 繧､繝ｳ繝・ャ繧ｯ繧ｹ繝・・繧ｿ繧定ｿｽ蜉
                 for (unsigned int i = 0; i < face.mNumIndices; i++)
                 {
                     g_indices[m].push_back(face.mIndices[i]);
@@ -560,7 +563,7 @@ namespace myAssimp{
             }
         }
 
-        // 繧ｵ繝悶そ繝・ヨ諠・ｱ繧堤函謌・
+        // メッシュごとにサブセットを作る
         g_subsets.resize(pScene->mNumMeshes);
         for (unsigned int m = 0; m < g_subsets.size(); m++)
         {
@@ -573,46 +576,54 @@ namespace myAssimp{
             g_subsets[m].materialindex = pScene->mMeshes[m]->mMaterialIndex;
         }
 
-        // 繧ｵ繝悶そ繝・ヨ諠・ｱ繧堤嶌蟇ｾ逧・↑繧ゅ・縺ｫ縺吶ｋ 
+        // 前のメッシュまでの頂点数とインデックス数を足し、結合したバッファの中での開始位置を求める
         for (int m = 0; m < g_subsets.size(); m++)
         {
-            // 鬆らせ繝舌ャ繝輔ぃ縺ｮ繝吶・繧ｹ繧定ｨ育ｮ・
             g_subsets[m].VertexBase = 0;
             for (int i = m - 1; i >= 0; i--) {
                 g_subsets[m].VertexBase += g_subsets[i].VertexNum;
             }
 
-            // 繧､繝ｳ繝・ャ繧ｯ繧ｹ繝舌ャ繝輔ぃ縺ｮ繝吶・繧ｹ繧定ｨ育ｮ・
             g_subsets[m].IndexBase = 0;
             for (int i = m - 1; i >= 0; i--) {
                 g_subsets[m].IndexBase += g_subsets[i].IndexNum;
             }
         }
 
-        // 繝懊・繝ｳ諠・ｱ蜿門ｾ・
         GetBone(pScene);
     }
 
+    //----------------------------------------------------------------------------
+    //! メッシュごとのサブセットを取得する。中身は取り出した側へ移す
+    //----------------------------------------------------------------------------
     std::vector<SUBSET> GetSubsets() 
     {
         return std::move(g_subsets);
     }
 
-        // 繧ｵ繝悶そ繝・ヨ諠・ｱ{
+    //----------------------------------------------------------------------------
+    //! メッシュごとの頂点を取得する。中身は取り出した側へ移す
+    //----------------------------------------------------------------------------
     std::vector<std::vector<VERTEX>> GetVertices() 
     {
-        return std::move(g_vertices);       // 鬆らせ繝・・繧ｿ・医Γ繝・す繝･蜊倅ｽ搾ｼ・
+        return std::move(g_vertices);
     }
 
+    //----------------------------------------------------------------------------
+    //! メッシュごとのインデックスを取得する。中身は取り出した側へ移す
+    //----------------------------------------------------------------------------
     std::vector<std::vector<unsigned int>> GetIndices() 
     {
-        return std::move(g_indices);        // 繧､繝ｳ繝・ャ繧ｯ繧ｹ繝・・繧ｿ・医Γ繝・す繝･蜊倅ｽ搾ｼ・
+        return std::move(g_indices);
     }
 
+    //----------------------------------------------------------------------------
+    //! マテリアルを取得する
+    //----------------------------------------------------------------------------
     std::vector<MATERIAL> GetMaterials()
     {
-        return g_materials;     // 繝槭ユ繝ｪ繧｢繝ｫ
+        return g_materials;
     }
-}
-}
-}
+}    // namespace myAssimp
+}    // namespace GE
+}    // namespace GM31

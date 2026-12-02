@@ -31,7 +31,8 @@ struct EFFECT_PS_IN
 struct EFFECT_PS_OUT
 {
     float4 Color : SV_Target0;    //!< 乗算済みアルファの色
-    float4 Glow  : SV_Target1;    //!< [xyz_]: にじませる光の色   [___w]: 未使用
+    //! [xyz_]: にじませる光の色   [___w]: 未使用
+    float4 Glow  : SV_Target1;
 };
 
 //============================================================================
@@ -48,7 +49,8 @@ Texture2DArray g_EffectTextures : register(t0);
 //============================================================================
 //!@{
 
-SamplerState   g_SamplerState   : register(s0);    //!< [s0]: 異方性フィルタ、繰り返し
+//! [s0]: 異方性フィルタ、繰り返し
+SamplerState   g_SamplerState   : register(s0);
 
 //!@}
 

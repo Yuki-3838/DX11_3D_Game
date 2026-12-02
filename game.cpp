@@ -163,7 +163,7 @@ void gameinit()
 
     DebugUI::Init(Renderer::GetDevice(), Renderer::GetDeviceContext());
     // 処理時間の計測。dev_settings.ini の perf_log にファイル名がある場合だけ、1秒ごとのまとめと、
-    // perf_hitch_ms（既定 25 ミリ秒）以上かかったフレームの内訳をそのファイルへ書き出す。
+    // perf_hitch_ms（既定 25 ミリ秒）以上かかったフレームの内訳をそのファイルへ書き出す
     // perf_exit_seconds が 0 より大きい場合は、その秒数が経過した時点で終了する
     {
         const std::string hitch = LoadSetting("perf_hitch_ms");
@@ -185,7 +185,7 @@ void gameinit()
 #ifdef _DEBUG
     GameFlow::developerKeysEnabled = true;
 #else
-    // 提出用の Release ビルドでは、デバッグ用の起動を明示した場合だけ ImGui の画面を開けるようにする
+    // Release ビルドでは、起動時にデバッグ表示かタイムラインエディターを指定した場合だけ、ImGui の画面を開くキーを使えるようにする
     GameFlow::developerKeysEnabled = debugVisible || GameFlow::openAttackTimelineOnStart;
 #endif
     DebugUI::SetGameplayDefaultVisible(debugVisible);
@@ -206,13 +206,14 @@ void gameupdate(uint64_t deltatime)
 {
     auto& input = CInputManager::GetInstance();
     input.Update();
-    // キーボード・マウスとゲームパッドの入力を、攻撃・回避などの行動へまとめる。
+    // キーボード・マウスとゲームパッドの入力を、攻撃・回避などの行動へまとめる
     // CInputManager で更新した入力の状態を読むため、input.Update の後に呼ぶ
     GameInput::Get().Update();
     SoundManager::Update();
 
     // 開発中の確認用のキー操作。F1 はゲームシーンへ直接移り、F4 はデバッグ表示を切り替え、
     // F5 は進行の形（ゲームループか本編だけか）を切り替える。F5 と F4 は互いに独立している
+    // F4 は GameFlow::developerKeysEnabled が true の場合だけ受け付ける
     if (input.IsKeyTriggered(DIK_F1))
     {
         SceneManager::SetCurrentScene("GameScene");
@@ -223,7 +224,7 @@ void gameupdate(uint64_t deltatime)
     }
     else if (input.IsKeyTriggered(DIK_F5))
     {
-        // 起動引数や dev_settings.ini を渡せない環境でも、実行中に進行の形を切り替えられるようにする。
+        // 起動引数や dev_settings.ini を渡せない環境でも、実行中に進行の形を切り替えられるようにする
         // 決着がついた時点でこの値が参照されるため、戦闘中に押した場合は次の決着から反映される
         GameFlow::useGameLoop = !GameFlow::useGameLoop;
         UpdateWindowTitle();
@@ -236,7 +237,7 @@ void gameupdate(uint64_t deltatime)
     {
         SceneManager::SetCurrentScene(requestedScene);
     }
-    // 本編だけで進める場合の、決着後のやり直し。
+    // 本編だけで進める場合の、決着後のやり直し
     // シーンを作り直すことで、体力・位置・AI の状態をまとめて初期状態へ戻す
     else if (GameFlow::ConsumeRestart())
     {
@@ -302,11 +303,11 @@ void gameloop()
 {
     uint64_t delta_time = 0;    // 前のフレームの開始からの経過時間（マイクロ秒）
 
-    // フレームの上限に合わせて待つための計時。上限は dev_settings.ini の fps_limit で決まり、0 は上限なし。
+    // フレームの上限に合わせて待つための計時。上限は dev_settings.ini の fps_limit で決まり、0 は上限なし
     // 垂直同期を使う設定（vsync=1）の場合は、画面の更新の周期にも揃う
     static FPS fpsrate(ResolveFpsLimit());
 
-    // 表示待ちのフレームがたまらないよう、次のフレームを描画できるまで待つ（フリップ方式の場合）。
+    // 表示待ちのフレームがたまらないよう、次のフレームを描画できるまで待つ（フリップ方式の場合）
     // 入力はこの待ちの後に読むため、操作してから画面に表示されるまでの時間が短くなる
     Renderer::WaitForNextFrame();
 

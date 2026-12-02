@@ -75,7 +75,8 @@ float2 PSTileMax(FULLSCREEN_OUT In) : SV_Target
         {
             // 範囲外の Load は 0 を返すため、端のタイルでも範囲を確かめない
             const float2 velocity = g_Velocity.Load(int3(origin + int2(x, y), 0)).xy;
-            const float speed = dot(velocity, velocity);    // 平方根を省くため、長さの2乗で比べる
+            // 平方根を省くため、長さの2乗で比べる
+            const float speed = dot(velocity, velocity);
             if (speed > fastestSpeed)
             {
                 fastestSpeed = speed;
@@ -102,7 +103,8 @@ float2 PSNeighborMax(FULLSCREEN_OUT In) : SV_Target
         for (int x = -2; x <= 2; ++x)
         {
             const float2 velocity = g_TileVelocity.Load(int3(tile + int2(x, y), 0));
-            const float speed = dot(velocity, velocity);    // 平方根を省くため、長さの2乗で比べる
+            // 平方根を省くため、長さの2乗で比べる
+            const float speed = dot(velocity, velocity);
             if (speed > fastestSpeed)
             {
                 fastestSpeed = speed;
@@ -118,7 +120,8 @@ float2 PSNeighborMax(FULLSCREEN_OUT In) : SV_Target
 //============================================================================
 //!@{
 
-static const int SAMPLE_COUNT = 25;    //!< 色を集める点の数。少ないと細い剣の筋が点線に見える
+//! 色を集める点の数。少ないと細い剣の筋が点線に見える
+static const int SAMPLE_COUNT = 25;
 
 //! 前後関係を判定するときの深度の幅 (ワールド単位)。差がこれより小さい深度は同じ面として扱う
 static const float SOFT_DEPTH = 3.0f;
@@ -181,14 +184,16 @@ float4 PSReconstruct(FULLSCREEN_OUT In) : SV_Target
     // direction の前後 reach ピクセルの範囲に SAMPLE_COUNT 点を置いて色を集める
     const float selfSpeed = length(self.xy);
     const float noise = InterleavedGradientNoise(In.Position.xy);
-    const float spacing = 2.0f * reach / SAMPLE_COUNT;    // 点の間隔 (ピクセル)
+    // 点の間隔 (ピクセル)
+    const float spacing = 2.0f * reach / SAMPLE_COUNT;
     const int2 lastPixel = int2(ViewportSize) - 1;
 
     float3 collected = float3(0.0f, 0.0f, 0.0f);
     float collectedWeight = 0.0f;
     for (int i = 0; i < SAMPLE_COUNT; ++i)
     {
-        const float t = (i + noise) / SAMPLE_COUNT * 2.0f - 1.0f;    // -1〜1。direction の向きの位置
+        // -1〜1。direction の向きの位置
+        const float t = (i + noise) / SAMPLE_COUNT * 2.0f - 1.0f;
         const float2 samplePosition = In.Position.xy + direction * t;
         const int2 samplePixel = clamp(int2(samplePosition), int2(0, 0), lastPixel);
         const float3 other = g_Velocity.Load(int3(samplePixel, 0)).xyz;

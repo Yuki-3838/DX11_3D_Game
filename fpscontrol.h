@@ -70,7 +70,7 @@ public:
     //!@{
 
     //  フレームの開始時に呼び、前のフレームからの経過時間を返す
-    //! @return 前のフレームの開始から今回のフレームの開始までの経過時間（マイクロ秒）
+    //! @return 前のフレームの開始から現在のフレームの開始までの経過時間（マイクロ秒）
     uint64_t BeginFrame()
     {
         const auto now = std::chrono::steady_clock::now();
@@ -132,7 +132,7 @@ private:
 
     HANDLE m_timer = nullptr;    //!< 高精度の待機タイマー。作成に失敗した場合は nullptr
 
-    //! 今回のフレームの開始時刻
+    //! 現在のフレームの開始時刻
     std::chrono::steady_clock::time_point m_frameStartTime;
 
     //! 前回の BeginFrame の時刻。フレームの経過時間の計算に使う

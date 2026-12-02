@@ -1,3 +1,7 @@
+//----------------------------------------------------------------------------
+//! @file   SceneClassFactory.h
+//! @brief  シーンのクラスを名前で登録し、名前から生成するファクトリーと、自動登録のマクロ
+//----------------------------------------------------------------------------
 #pragma once
 #include <string>
 #include <memory>
@@ -6,46 +10,32 @@
 #include <cassert>
 #include "IScene.h"
 
-/**
- * @brief シーンのクラスを名前で登録・生成するためのファクトリクラス
- *
- * @details このクラスはシングルトンとして動作し、文字列名に対応する IScene 派生クラスの
- * インスタンスを生成するための関数を登録・管理します。create() 関数を通じて文字列から
- * シーンインスタンスを動的に生成できます。
- */
+//============================================================================
+//! シーンのクラスを名前で登録し、名前から生成するファクトリークラス
+//! @detail プロセスに1つだけの実体で、IScene の派生クラスを生成する関数を名前ごとに管理します。
+//!         create() に名前を渡すと、登録された関数でシーンを生成します。
+//============================================================================
 class SceneClassFactory {
 public:
-    /**
-     * @brief IScene 派生クラスのインスタンスを生成する関数型
-     */
+    //! IScene の派生クラスの実体を生成する関数の型
     using SceneCreatorFunc = std::function<std::unique_ptr<IScene>()>;
 
-    /**
-     * @brief シングルトンインスタンスを取得
-     *
-     * @return SceneClassFactory の唯一のインスタンス
-     */
+    //  プロセスに1つだけの実体を返す
     static SceneClassFactory& getInstance() {
         static SceneClassFactory instance;
         return instance;
     }
 
-    /**
-     * @brief クラス名と生成関数を登録する
-     *
-     * @param name クラス名（create() で指定するキー）
-     * @param func クラスインスタンスを生成する関数（例：std::make_unique）
-     */
+    //  クラスの名前と生成する関数を登録する。同じ名前は後から登録した関数で上書きする
+    //! @param [in] name create() で指定する名前
+    //! @param [in] func シーンの実体を生成する関数
     void registerClass(const std::string& name, SceneCreatorFunc func) {
         registry[name] = func;
     }
 
-    /**
-     * @brief 登録されたクラス名からシーンインスタンスを生成する
-     *
-     * @param name 生成したいクラスの名前（registerClass で登録されたキー）
-     * @return std::unique_ptr<IScene> 該当クラスのユニークポインタ（見つからなければ nullptr）
-     */
+    //  登録された名前からシーンの実体を生成する
+    //! @param  [in] name registerClass() で登録した名前
+    //! @return 生成したシーン。登録されていない名前の場合は、Debug 版では assert で止まり、Release 版では nullptr
     std::unique_ptr<IScene> create(const std::string& name) {
         auto it = registry.find(name);
         if (it != registry.end()) {
@@ -56,26 +46,14 @@ public:
     }
 
 private:
-    /**
-     * @brief クラス名と生成関数のマッピングテーブル
-     */
+    //! クラスの名前から生成する関数を求める表
     std::unordered_map<std::string, SceneCreatorFunc> registry;
 };
 
-/**
- * @brief クラスを SceneClassFactory に自動登録するマクロ
- *
- * @details IScene 派生クラスのソースファイルにこのマクロを記述することで、静的に
- * SceneClassFactory に登録され、文字列による動的生成が可能になります。
- *
- * 使用例：
- * @code
- * class TitleScene : public IScene { ... };
- * REGISTER_CLASS(TitleScene);
- * @endcode
- *
- * @param CLASSNAME 登録対象のクラス名
- */
+//! IScene の派生クラスを、クラス名を名前として SceneClassFactory へ自動で登録するマクロ
+//! @param  [in] CLASSNAME 登録するクラス名
+//! @detail 派生クラスのソースファイルに書くと、静的な変数の初期化で登録されます。
+//!         [例] class TitleScene : public IScene { ... }; の後に REGISTER_CLASS(TitleScene); と書く
 #define REGISTER_CLASS(CLASSNAME) \
     namespace { \
         struct CLASSNAME##Registrar { \

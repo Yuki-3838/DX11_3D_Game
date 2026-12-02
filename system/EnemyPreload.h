@@ -1,3 +1,10 @@
+//----------------------------------------------------------------------------
+//! @file   EnemyPreload.h
+//! @brief  敵のモデルとクリップを、前の場面(タイトル、リザルト)を見せている間に裏のスレッドで読む関数群
+//! @detail Wyvern は頂点が多く、Debug 版ではモデルの読み込みに約2.7秒、クリップに約0.9秒かかります。
+//!         タイトルとリザルトの画面は少なくとも数秒は出ているため、その間に読み、戦闘の開始で待たないようにします。
+//!         モデルの読み込み(AssimpPerse)は共有の作業領域を使うため、ほかのモデルを読む前に Take() で受け取ります。
+//----------------------------------------------------------------------------
 #pragma once
 
 #include <filesystem>
@@ -12,29 +19,28 @@
 #include "CAnimationMesh.h"
 #include "EnemyModelProfile.h"
 
-/**
- * 敵のモデルとクリップを、前の場面(タイトル・リザルト)を見せている間に裏のスレッドで読んでおく。
- *
- * Wyvern は頂点が多く、Debug版ではモデルの読み込みに約2.7秒、クリップに約0.9秒かかる。
- * タイトルで START を押してから飛来の場面が出るまで、その間ずっと黒い画面になっていた。
- * タイトル・リザルトの画面は少なくとも数秒は出ているので、その間に読んでおけば待たずに済む。
- *
- * 読むのは描画文脈(ID3D11DeviceContext)に触らない部分だけ(CAnimationMesh::LoadWithoutRenderResources)。
- * 描画の準備(InitRenderResources)は、受け取った GameScene がメインスレッドで行う。
- *
- * モデルの読み込み(AssimpPerse)は共有の作業領域を使うので、同時に2つ読んではいけない。
- * GameScene::init は、ほかのモデルを読む前に Take() で受け取る(読みかけなら終わるまで待つ)。
- */
+//--------------------------------------------------------------
+//! 裏のスレッドで読んだ敵のモデルとクリップ
+//! @detail 読むのは描画文脈(ID3D11DeviceContext)に触らない部分だけです(CAnimationMesh::LoadWithoutRenderResources)。
+//!         描画の準備(InitRenderResources)は、受け取った側がメインスレッドで行います。
+//--------------------------------------------------------------
 struct EnemyPreloadData
 {
-    const EnemyModelProfile* profile = nullptr;
-    std::unique_ptr<CAnimationMesh> mesh;   ///< 描画の準備はまだ(InitRenderResources を呼ぶこと)
-    std::unique_ptr<CAnimationData> clips;  ///< LoadEnemyClips の名前で入っている
+    const EnemyModelProfile* profile = nullptr;    //!< モデルの設定
+
+    //! 描画の準備はまだ済んでいない。受け取った側で InitRenderResources を呼ぶ
+    std::unique_ptr<CAnimationMesh> mesh;
+
+    //! LoadEnemyClips() で決めた名前でクリップが入っている
+    std::unique_ptr<CAnimationData> clips;
 };
 
 namespace EnemyPreload
 {
-    /** クリップを決まった名前で読む(ファイルが無いものは読まない。CAnimationData は失敗すると assert で止まるため)。 */
+    //  モデルの設定にあるクリップを決まった名前で読む
+    //! @param  [out] clips   読んだクリップを入れる先
+    //! @param  [in]  profile 敵のモデルの設定
+    //! @detail CAnimationData は読み込みに失敗すると assert で止まるため、ファイルが無いクリップは読みません。
     inline void LoadEnemyClips(CAnimationData& clips, const EnemyModelProfile& profile)
     {
         const auto load = [&clips](const std::string& path, const char* name)
@@ -62,15 +68,13 @@ namespace EnemyPreload
         load(profile.weakWalkClip, "weak_walk");
     }
 
-    /**
-     * 読んだものを返す。読み込みの中身は GameScene と同じ。
-     *
-     * モデルとクリップは互いに使わないので、クリップは別のスレッドで同時に読む。
-     * 保存ファイル(cache/)の無い初回は、順に読むとDebug版でモデル約2.1秒・クリップ16本約2.4秒かかり、
-     * タイトルですぐ START を押すと、その残りを待つことになっていた。
-     * クリップは CAnimationData が1つずつ自分の Assimp::Importer で読むので、モデルの読み込み
-     * (AssimpPerse の共有の作業領域を LoadMutex で守っている)と同時に動いてよい。
-     */
+    //  モデルとクリップを今のスレッドで読んで返す
+    //! @param  [in] profile 敵のモデルの設定
+    //! @return 読んだモデルとクリップ
+    //! @detail モデルとクリップは互いに使わないため、クリップは別のスレッドで同時に読みます。
+    //!         保存ファイル(cache/)の無い初回は、順に読むと Debug 版でモデル約2.1秒、クリップ16本で約2.4秒かかります。
+    //!         クリップは CAnimationData で1つずつ専用の Assimp::Importer を使って読むため、
+    //!         LoadMutex で守られたモデルの読み込みと同時に動かせます。
     inline std::unique_ptr<EnemyPreloadData> LoadNow(const EnemyModelProfile& profile)
     {
         auto data = std::make_unique<EnemyPreloadData>();
@@ -86,19 +90,22 @@ namespace EnemyPreload
         return data;
     }
 
+    //  Pending() の読み書きを守る排他を返す
     inline std::mutex& Mutex()
     {
         static std::mutex mutex;
         return mutex;
     }
 
+    //  裏で読んでいる結果を返す。読んでいない間は無効な future
     inline std::future<std::unique_ptr<EnemyPreloadData>>& Pending()
     {
         static std::future<std::unique_ptr<EnemyPreloadData>> pending;
         return pending;
     }
 
-    /** 裏で読み始める。読みかけ・受け取られていないものがあれば何もしない。 */
+    //  裏で読み始める。読みかけのものか、受け取られていないものがあれば何もしない
+    //! @param [in] profile 読む敵のモデルの設定。読み終えるまで破棄しない
     inline void Start(const EnemyModelProfile& profile)
     {
         std::lock_guard<std::mutex> lock(Mutex());
@@ -108,10 +115,9 @@ namespace EnemyPreload
         Pending() = std::async(std::launch::async, [target]() { return LoadNow(*target); });
     }
 
-    /**
-     * 次の戦いで使うモデル(dev_settings.ini の enemy_model。GameScene と同じ選び方)を裏で読み始める。
-     * タイトル・リザルトの init の最後(その場面のモデルを読み終えた後)に呼ぶ。
-     */
+    //  次の戦いで使うモデルを裏で読み始める
+    //! @detail モデルは dev_settings.ini の enemy_model で選び、指定が無ければ wyvern を使います。
+    //!         その場面のモデルを読み終えた後に呼びます。
     inline void StartForNextBattle()
     {
         std::string requested;
@@ -121,6 +127,7 @@ namespace EnemyPreload
         {
             if (line.rfind("enemy_model=", 0) != 0)
                 continue;
+            // "enemy_model=" の12文字の後ろを値とし、行末の改行と空白を取り除く
             requested = line.substr(12);
             while (!requested.empty() &&
                 (requested.back() == '\r' || requested.back() == ' ' || requested.back() == '\t'))
@@ -130,10 +137,9 @@ namespace EnemyPreload
         Start(SelectEnemyModelProfile(requested.empty() ? "wyvern" : requested));
     }
 
-    /**
-     * 読んでおいたものを受け取る(読みかけなら終わるまで待つ)。
-     * 読んでいない、または別のモデルを読んでいたら nullptr(呼び出し側がその場で読む)。
-     */
+    //  読んでおいたものを受け取る。読みかけなら終わるまで待つ
+    //! @param  [in] profile 使う敵のモデルの設定
+    //! @return 読んだモデルとクリップ。読んでいない場合か、別のモデルを読んでいた場合は nullptr で、呼び出し側でその場で読む
     inline std::unique_ptr<EnemyPreloadData> Take(const EnemyModelProfile& profile)
     {
         std::lock_guard<std::mutex> lock(Mutex());
@@ -144,4 +150,4 @@ namespace EnemyPreload
             return nullptr;
         return data;
     }
-}
+}    // namespace EnemyPreload

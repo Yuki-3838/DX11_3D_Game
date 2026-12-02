@@ -43,6 +43,6 @@ cbuffer MotionBlurParams : register(b10)
 struct VELOCITY_PS_IN
 {
     float4 Position : SV_POSITION;        //!< 今のフレームのクリップ空間の位置
-    float4 CurrentClip : TEXCOORD0;       //!< 除算前で読み出す Position の複製
+    float4 CurrentClip : TEXCOORD0;       //!< 除算前の Position の値
     float4 PreviousClip : TEXCOORD1;      //!< 前のフレームのクリップ空間の位置
 };

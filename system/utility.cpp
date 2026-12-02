@@ -1,3 +1,7 @@
+//----------------------------------------------------------------------------
+//! @file  utility.cpp
+//! @brief 文字コードの変換、行列と回転の計算、乱数での点の生成をまとめた補助関数の実装
+//----------------------------------------------------------------------------
 #include    "CommonTypes.h"
 #include    "utility.h"
 #include    <filesystem>
@@ -7,24 +11,40 @@
 #include    <assimp/scene.h>
 
 namespace utility {
-    // std::string 用のディレクトリ取得関数
+
+    //----------------------------------------------------------------------------
+    //! ファイルのパスから、そのファイルがあるディレクトリのパスを取得する
+    //! @param  [in] path ファイルのパス
+    //! @return ディレクトリのパス
+    //----------------------------------------------------------------------------
     std::filesystem::path get_directory(const std::string& path) {
         return std::filesystem::path(path).parent_path();
     }
 
-    // std::u8string 用のディレクトリ取得関数
+    //----------------------------------------------------------------------------
+    //! UTF-8 のファイルのパスから、そのファイルがあるディレクトリのパスを取得する
+    //! @param  [in] path ファイルのパス
+    //! @return ディレクトリのパス
+    //----------------------------------------------------------------------------
     std::filesystem::path get_directory(const std::u8string& path) {
         return std::filesystem::path(path).parent_path();
     }
 
-    // std::wstring 用のディレクトリ取得関数
+    //----------------------------------------------------------------------------
+    //! UTF-16 のファイルのパスから、そのファイルがあるディレクトリのパスを取得する
+    //! @param  [in] path ファイルのパス
+    //! @return ディレクトリのパス
+    //----------------------------------------------------------------------------
     std::filesystem::path get_directory(const std::wstring& path) {
         return std::filesystem::path(path).parent_path();
     }
 
-    // ワイド文字(utf16)をｓ−ｊｉｓに
+    //----------------------------------------------------------------------------
+    //! UTF-16 の文字列を、システムの既定のコードページ (日本語の Windows では Shift_JIS) の文字列へ変換する
+    //----------------------------------------------------------------------------
     std::string wide_to_multi_winapi(std::wstring const& src)
     {
+        // 1回目の呼び出しで終端の文字を含む変換後の長さを求め、2回目で変換する
         auto const dest_size = ::WideCharToMultiByte(
             CP_ACP,
             0U,
@@ -46,16 +66,20 @@ namespace utility {
             nullptr) == 0) {
             throw std::system_error{ static_cast<int>(::GetLastError()), std::system_category() };
         }
+        // 終端の文字を文字列に含めない
         dest.resize(std::char_traits<char>::length(dest.data()));
         dest.shrink_to_fit();
         return std::string(dest.begin(), dest.end());
     }
 
-    // utf-8をワイド文字(utf-16)に
+    //----------------------------------------------------------------------------
+    //! UTF-8 の文字列を UTF-16 の文字列へ変換する
+    //----------------------------------------------------------------------------
     std::wstring utf8_to_wide_winapi(std::string const& src)
     {
+        // 1回目の呼び出しで終端の文字を含む変換後の長さを求め、2回目で変換する
         auto const dest_size = ::MultiByteToWideChar(
-            CP_UTF8,             // ソース側がUTF-8
+            CP_UTF8,
             0U,
             src.data(),
             -1,
@@ -65,23 +89,30 @@ namespace utility {
         if (::MultiByteToWideChar(CP_UTF8, 0U, src.data(), -1, dest.data(), static_cast<int>(dest.size())) == 0) {
             throw std::system_error{ static_cast<int>(::GetLastError()), std::system_category() };
         }
+        // 終端の文字を文字列に含めない
         dest.resize(std::char_traits<wchar_t>::length(dest.data()));
         dest.shrink_to_fit();
         return std::wstring(dest.begin(), dest.end());
     }
 
-    // utf8をS-JISに
+    //----------------------------------------------------------------------------
+    //! UTF-8 の文字列を、システムの既定のコードページの文字列へ変換する
+    //----------------------------------------------------------------------------
     std::string utf8_to_multi_winapi(std::string const& src)
     {
+        // Windows API には UTF-8 から直接変換する関数がないため、UTF-16 を経由する
         auto const wide = utf8_to_wide_winapi(src);
         return wide_to_multi_winapi(wide);
     }
 
-
-    Matrix4x4 aiMtxToDxMtx(aiMatrix4x4 asimpmtx) 
+    //----------------------------------------------------------------------------
+    //! assimp の行列を DirectX の行列へ変換する
+    //----------------------------------------------------------------------------
+    Matrix4x4 aiMtxToDxMtx(aiMatrix4x4 asimpmtx)
     {
         Matrix4x4 dxmtx;
 
+        // assimp は列ベクトル、DirectX は行ベクトルを掛ける並びのため、転置して代入する
         dxmtx._11 = asimpmtx.a1; dxmtx._12 = asimpmtx.b1; dxmtx._13 = asimpmtx.c1; dxmtx._14 = asimpmtx.d1;
         dxmtx._21 = asimpmtx.a2; dxmtx._22 = asimpmtx.b2; dxmtx._23 = asimpmtx.c2; dxmtx._24 = asimpmtx.d2;
         dxmtx._31 = asimpmtx.a3; dxmtx._32 = asimpmtx.b3; dxmtx._33 = asimpmtx.c3; dxmtx._34 = asimpmtx.d3;
@@ -89,12 +120,14 @@ namespace utility {
         return dxmtx;
     }
 
+    //----------------------------------------------------------------------------
+    //! 常にカメラの方を向くビルボードのワールド行列を求める
+    //----------------------------------------------------------------------------
     Matrix4x4 CaliculateBillBoardMtx(Matrix4x4 mtxView)
     {
-        // ワールドマトリックスの初期化
         Matrix4x4 mtxWorld = Matrix4x4::Identity;
 
-        // ビルボード用行列作成
+        // 回転行列の逆行列は転置行列なので、ビュー行列の回転の部分を転置してカメラの回転を打ち消す
         mtxWorld._11 = mtxView._11;
         mtxWorld._12 = mtxView._21;
         mtxWorld._13 = mtxView._31;
@@ -108,7 +141,9 @@ namespace utility {
         return mtxWorld;
     }
 
-    // ターゲットの方向を向くクオータニオンを作成する関数(上固定なし)
+    //----------------------------------------------------------------------------
+    //! start の向きを end の向きへ回す回転を求める。上方向は固定しない
+    //----------------------------------------------------------------------------
     Quaternion CreateTargetQuaternion(
         const Vector3 start,
         const Vector3 end)
@@ -123,9 +158,9 @@ namespace utility {
         Vector3 cross = normalizedStart.Cross(normalizedEnd);
         float dotFloat = normalizedStart.Dot(normalizedEnd);
 
+        // 2つの向きがほぼ反対の場合は外積が 0 に近く回転軸が決まらないため、start に直交する軸で180度回す
+        // start が X 軸とほぼ平行で X 軸との外積が短い場合は、Y 軸を回転軸にする
         if (dotFloat < -0.999999f) {
-            // ベクトルがほぼ反対方向の場合
-            // 任意の直交ベクトルを軸として180度回転
             Vector3 orthogonal = normalizedStart.Cross(Vector3(1.0f, 0.0f, 0.0f));
 
             if (orthogonal.LengthSquared() < 0.1f) {
@@ -135,9 +170,8 @@ namespace utility {
             return Quaternion::CreateFromAxisAngle(orthogonal, DirectX::XM_PI);
         }
 
+        // 2つの向きがほぼ同じ場合も外積から回転軸が決まらないため、回転なし (0度の回転) を返す
         if (dotFloat > 0.999999f) {
-            // ベクトルがほぼ同じ方向の場合
-            // 任意の直交ベクトルを軸として0度回転
             Vector3 orthogonal = normalizedStart.Cross(Vector3(1.0f, 0.0f, 0.0f));
 
             if (orthogonal.LengthSquared() < 0.1f) {
@@ -152,7 +186,9 @@ namespace utility {
         return Quaternion::CreateFromAxisAngle(cross, angle);
     }
 
-    // ターゲットの方向を向くクオータニオンを作成する関数(上固定あり)
+    //----------------------------------------------------------------------------
+    //! start から end への向きを Z 軸とし、up を上方向に保つ回転を求める
+    //----------------------------------------------------------------------------
     Quaternion CreateLookatQuaternion(
         const Vector3 start,
         const Vector3 end,
@@ -164,13 +200,12 @@ namespace utility {
         Vector3 axisy{};
         Vector3 axisz=(end-start);
 
-        // 外積でX軸を求める
+        // up と Z 軸の両方に直交する X 軸を先に求め、Y 軸は Z 軸と X 軸から求め直す
+        // up は Z 軸と直交するとは限らないため、Y 軸にそのまま使わない
         axisx = up.Cross(axisz);
 
-        // 外積でY軸を求める
         axisy = axisz.Cross(axisx);
 
-        // 正規化
         axisx.Normalize();
         axisy.Normalize();
         axisz.Normalize();
@@ -192,6 +227,9 @@ namespace utility {
         return Quaternion::CreateFromRotationMatrix(mtx);
     }
 
+    //----------------------------------------------------------------------------
+    //! スクリーン座標と深度からワールド座標を求める
+    //----------------------------------------------------------------------------
     Vector3 UnprojectSimpleMath(
         const Vector3& screenPos,
         float viewportX, float viewportY,
@@ -219,9 +257,12 @@ namespace utility {
         return worldPos;
     }
     
+    //----------------------------------------------------------------------------
+    //! XZ 平面上の円の内側に、ランダムな点を作る。Y は 0
+    //----------------------------------------------------------------------------
     std::vector<Vector3> GenerateRandomPointInCircle(
-        float radius,                       // 半径   
-        unsigned int num) {                 // 発生させる個数
+        float radius,
+        unsigned int num) {
 
         std::vector<Vector3> points{};
 
@@ -229,13 +270,14 @@ namespace utility {
         std::mt19937    mt(rd());
 
         std::uniform_real_distribution<float> distazumith(0, 2 * PI);
+        // 中心からの距離の下限を半径の10%にして、中心の1点に重ならないようにする
         std::uniform_real_distribution<float> distradius(radius * 0.1f, radius);
 
         points.resize(num);
 
         for (auto& p : points) {
-            float azumith = distazumith(mt);    // 角度を0から2πでランダムに選択
-            float radius = distradius(mt);      // 半径をランダムに選択
+            float azumith = distazumith(mt);    // 方位角（ラジアン、0〜2π）
+            float radius = distradius(mt);      // 中心からの距離
 
             p.x = radius * cosf(azumith);
             p.z = radius * sinf(azumith);
@@ -245,10 +287,13 @@ namespace utility {
         return points;
     }
 
+    //----------------------------------------------------------------------------
+    //! 原点を頂点として上へ開く円錐の内側に、ランダムな点を作る
+    //----------------------------------------------------------------------------
     std::vector<Vector3> GeneratePointsInsideCone(
-        float radius,                   // 半径
-        float height,                   // 高さ
-        unsigned int num                // 個数
+        float radius,
+        float height,
+        unsigned int num
     )
     {
         std::vector<Vector3> points{};
@@ -259,13 +304,11 @@ namespace utility {
         std::uniform_real_distribution<float> distheight(height * 0.1f, height);
         points = GenerateRandomPointInCircle(radius, num);
 
-        // 指定の高さをセット
+        // 円の内側の点に高さを与え、その高さでの円錐の断面の半径に収まるよう水平の位置を縮める
         for (auto& p : points)
         {
             p.y = distheight(mt);
-            // 指定した高さの際の半径内に抑える
-            // 比例計算
-            // height : radius = p.y : r
+            // 断面の半径 r は高さに比例する (height : radius = p.y : r)
             float r = radius * p.y / height;
             p.x = p.x * r / radius;
             p.z = p.z * r / radius;
@@ -274,7 +317,9 @@ namespace utility {
         return points;
     }
 
-    // Windows: UTF-16(wstring) -> UTF-8(string)
+    //----------------------------------------------------------------------------
+    //! UTF-16 の文字列を UTF-8 の文字列へ変換する
+    //----------------------------------------------------------------------------
     std::string WideToUtf8(const std::wstring& ws)
     {
         if (ws.empty()) return {};
@@ -293,9 +338,12 @@ namespace utility {
         return result;
     }
 
+    //----------------------------------------------------------------------------
+    //! パスを UTF-8 の文字列へ変換する。日本語を含むパスも、システムの既定のコードページに依存せずに変換できる
+    //----------------------------------------------------------------------------
     std::string PathToUtf8String(const std::filesystem::path& p)
     {
-        // Windowsはこれが一番確実（日本語含めて安定）
+        // Windows のパスは UTF-16 で保持されているため、UTF-16 から変換すると日本語も文字化けしない
         return WideToUtf8(p.wstring());
     }
-}
+}    // namespace utility

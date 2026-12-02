@@ -33,8 +33,8 @@ struct EFFECT_PS_IN
     float4 Position : SV_POSITION;    //!< クリップ空間の位置
     float4 Diffuse  : COLOR0;         //!< エフェクトの色。a は濃さ
     float2 TexCoord : TEXCOORD0;      //!< テクスチャ座標
-    float3 Params   : TEXCOORD1;      //!< EFFECT_VS_IN の Normal の xyz
-    float4 Params2  : TEXCOORD2;      //!< EFFECT_VS_IN の BoneWeight
+    float3 Params   : TEXCOORD1;      //!< Normal の xyz
+    float4 Params2  : TEXCOORD2;      //!< BoneWeight の値
 };
 
 //----------------------------------------------------------------------------

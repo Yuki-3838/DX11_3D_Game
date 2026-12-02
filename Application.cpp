@@ -1,71 +1,73 @@
-﻿//-----------------------------------------------------------------------------
-// ヘッダーファイルを読み込む。
-//-----------------------------------------------------------------------------
+﻿//----------------------------------------------------------------------------
+//! @file  Application.cpp
+//! @brief ウィンドウの生成とメインループを持つアプリケーションクラスの実装
+//----------------------------------------------------------------------------
 #include <Windows.h>
 #include <cstdint>
 #include "Application.h"
 #include "game.h"
 #include "system/imgui/imgui.h"
 
-//-----------------------------------------------------------------------------
-// アプリケーション全体で使う定数。
-//-----------------------------------------------------------------------------
-constexpr auto ClassName = TEXT("就職作品");        //!< ウィンドウクラス名.
-constexpr auto WindowName = TEXT("就職作品");        //!< ウィンドウ名.
+//============================================================================
+//! @name ウィンドウの名前
+//============================================================================
+//!@{
 
-//-----------------------------------------------------------------------------
-// クラスで共有する静的メンバー。
-//-----------------------------------------------------------------------------
-HINSTANCE  Application::m_hInst;        //!< インスタンスハンドルです.
-HWND       Application::m_hWnd;         //!< ウィンドウハンドルです.
-uint32_t   Application::m_Width;        //!< ウィンドウの横幅です.
-uint32_t   Application::m_Height;       //!< ウィンドウの縦幅です.
+//! ウィンドウクラスの登録と解除で共通して使う名前
+constexpr auto ClassName = TEXT("就職作品");
 
-// ImGuiのWin32プロシージャハンドラ(マウス対応)
+constexpr auto WindowName = TEXT("就職作品");    //!< タイトルバーに出す名前
+
+//!@}
+//============================================================================
+//! @name 静的メンバーの定義
+//============================================================================
+//!@{
+
+HINSTANCE  Application::m_hInst;
+HWND       Application::m_hWnd;
+uint32_t   Application::m_Width;
+uint32_t   Application::m_Height;
+
+//!@}
+
+//  ImGui の Win32 のメッセージ処理。マウスとキーの入力を ImGui へ渡す
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
 
-///////////////////////////////////////////////////////////////////////////////
-// アプリケーションクラスの実装。
-///////////////////////////////////////////////////////////////////////////////
-
-/**
- * @brief コンストラクタです.
- * @param width ウィンドウの横幅です.
- * @param height ウィンドウの縦幅です.
- * @details ウィンドウのサイズを初期化し、タイマー精度を設定します。
- */
+//----------------------------------------------------------------------------
+//! ウィンドウの大きさを設定し、タイマー精度と省電力の抑制を設定する
+//----------------------------------------------------------------------------
 Application::Application(uint32_t width, uint32_t height)
 {
     m_Height = height;
     m_Width = width;
 
+    // Sleep の待ち時間を 1 ms 単位にする
     timeBeginPeriod(1);
 
-    // Windows 11 の省電力扱い(EcoQoS)を切る。
-    // 性能コアと省電力コアがあるCPUでは、省電力扱いになると省電力コアへ回され、
-    // timeBeginPeriod(1) も効かなくなる(1フレームの休みが4msのつもりで18ms延びた)。
-    // ゲームは常に性能を優先させたいので、実行速度とタイマー精度の両方の抑制を外す。
+    // Windows 11 の省電力扱い(EcoQoS)を切る
+    // 性能コアと省電力コアがある CPU では、省電力扱いになると省電力コアで実行され、
+    // timeBeginPeriod(1) も効かなくなる(1フレームの待ちを 4 ms に指定しても 18 ms ほどに延びる)
+    // ゲームは常に性能を優先させたいので、実行速度とタイマー精度の両方の抑制を外す
     PROCESS_POWER_THROTTLING_STATE throttling{};
     throttling.Version = PROCESS_POWER_THROTTLING_CURRENT_VERSION;
     throttling.ControlMask =
-        PROCESS_POWER_THROTTLING_EXECUTION_SPEED | PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION;
-    throttling.StateMask = 0;
+        PROCESS_POWER_THROTTLING_EXECUTION_SPEED | PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION;    // 抑制を管理する対象
+    throttling.StateMask = 0;    // 対象のどちらの抑制も無効にする
     SetProcessInformation(GetCurrentProcess(), ProcessPowerThrottling, &throttling, sizeof(throttling));
 }
 
-/**
- * @brief デストラクタです.
- * @details タイマー精度を元に戻します。
- */
+//----------------------------------------------------------------------------
+//! タイマー精度を元に戻す
+//----------------------------------------------------------------------------
 Application::~Application()
 {
     timeEndPeriod(1);
 }
 
-/**
- * @brief アプリケーションを実行します.
- * @details 初期化に成功した場合、メインループを開始します。
- */
+//----------------------------------------------------------------------------
+//! ウィンドウを作り、WM_QUIT を受け取るまでメインループを回す
+//----------------------------------------------------------------------------
 void Application::Run()
 {
     if (InitApp())
@@ -76,77 +78,64 @@ void Application::Run()
     TermApp();
 }
 
-/**
- * @brief アプリケーションの初期化を行います.
- * @return 初期化が成功した場合にtrueを返します。
- * @details ウィンドウの初期化が含まれます。
- */
+//----------------------------------------------------------------------------
+//! アプリケーションを初期化する
+//----------------------------------------------------------------------------
 bool Application::InitApp()
 {
-    // ウィンドウの初期化.
     if (!InitWnd())
     {
         return false;
     }
 
-    // 正常終了.
     return true;
 }
 
-/**
- * @brief アプリケーションの終了処理を行います.
- * @details ウィンドウの終了処理が含まれます。
- */
+//----------------------------------------------------------------------------
+//! アプリケーションの終了処理を行う
+//----------------------------------------------------------------------------
 void Application::TermApp()
 {
-    // ウィンドウの終了処理.
     TermWnd();
 }
 
-/**
- * @brief ウィンドウを初期化します.
- * @return 初期化に成功した場合にtrueを返します。
- * @details ウィンドウクラスの登録とウィンドウの生成を行います。
- */
+//----------------------------------------------------------------------------
+//! ウィンドウクラスを登録し、ウィンドウを作って表示する
+//----------------------------------------------------------------------------
 bool Application::InitWnd()
 {
-    // Windows の表示の拡大(125% など)で、ウィンドウを勝手に引き伸ばされないようにする。
-    // これがないと、画面の大きさも拡大後の小さな値で見えてしまい、ぼやけた表示になる。
+    // Windows の表示の拡大(125% など)で、ウィンドウを勝手に引き伸ばされないようにする
+    // これがないと、画面の大きさも拡大後の小さな値で見え、ぼやけた表示になる
     SetProcessDPIAware();
 
-    // インスタンスハンドルを取得.
     auto hInst = GetModuleHandle(nullptr);
     if (hInst == nullptr)
     {
         return false;
     }
 
-    // ウィンドウの設定.
     WNDCLASSEX wc = {};
     wc.cbSize = sizeof(WNDCLASSEX);
-    wc.style = CS_HREDRAW | CS_VREDRAW;
+    wc.style = CS_HREDRAW | CS_VREDRAW;    // 大きさが変わったときにクライアント領域全体を描き直す
     wc.lpfnWndProc = WndProc;
-    wc.hIcon = LoadIcon(hInst, IDI_APPLICATION);
+    wc.hIcon = LoadIcon(hInst, IDI_APPLICATION);    // 専用のアイコンは無いため、既定のアイコンを使う
     wc.hCursor = LoadCursor(hInst, IDC_ARROW);
     wc.hbrBackground = GetSysColorBrush(COLOR_BACKGROUND);
-    wc.lpszMenuName = nullptr;
+    wc.lpszMenuName = nullptr;    // メニューバーは出さない
     wc.lpszClassName = ClassName;
     wc.hIconSm = LoadIcon(hInst, IDI_APPLICATION);
 
-    // ウィンドウの登録.
     if (!RegisterClassEx(&wc))
     {
         return false;
     }
 
-    // インスタンスハンドル設定.
     m_hInst = hInst;
 
-    // ウィンドウの置き場所と形を決める.
-    // 枠付きのウィンドウが画面(タスクバーを除いた範囲)に収まるなら、枠付きで画面の真ん中に置く。
-    // 収まらないとき(1920x1080 の画面で 1920x1080 のゲームを出すと、タイトルバーの分だけ下が切れる)は、
-    // 枠なしで画面全体を覆う。画面の大きさとゲームの大きさが同じなら、ぴったり全部が見える。
-    // 画面のほうが小さいときは、描画は main.h の大きさのまま行い、表示のときに画面へ縮めて出す。
+    // 枠付きのウィンドウが画面(タスクバーを除いた範囲)に収まるなら、枠付きで画面の真ん中に置く
+    // 収まらないとき(1920x1080 の画面で 1920x1080 のゲームを出すと、タイトルバーのぶんだけ下が切れる)は、
+    // 枠なしで画面全体を覆う。画面の大きさとゲームの大きさが同じなら、ぴったり全部が見える
+    // 画面のほうが小さいときは、描画は main.h の大きさのまま行い、表示のときに画面へ縮めて出す
     const POINT origin{ 0, 0 };
     MONITORINFO monitor{};
     monitor.cbSize = sizeof(monitor);
@@ -179,7 +168,6 @@ bool Application::InitWnd()
         windowHeight = screen.bottom - screen.top;
     }
 
-    // ウィンドウを生成.
     m_hWnd = CreateWindowEx(
         0,
         ClassName,
@@ -199,26 +187,21 @@ bool Application::InitWnd()
         return false;
     }
 
-    // ウィンドウを表示.
     ShowWindow(m_hWnd, SW_SHOWNORMAL);
 
-    // ウィンドウを更新.
     UpdateWindow(m_hWnd);
 
-    // ウィンドウにフォーカスを設定.
+    // 起動直後からキー入力をこのウィンドウで受け取る
     SetFocus(m_hWnd);
 
-    // 正常終了.
     return true;
 }
 
-/**
- * @brief ウィンドウの終了処理を行います.
- * @details ウィンドウクラスの登録解除を行います。
- */
+//----------------------------------------------------------------------------
+//! ウィンドウクラスの登録を解除する
+//----------------------------------------------------------------------------
 void Application::TermWnd()
 {
-    // ウィンドウの登録を解除.
     if (m_hInst != nullptr)
     {
         UnregisterClass(ClassName, m_hInst);
@@ -228,10 +211,9 @@ void Application::TermWnd()
     m_hWnd = nullptr;
 }
 
-/**
- * @brief メインループを実行します.
- * @details メッセージを処理します。WM_QUITメッセージを受け取るまで続きます。
- */
+//----------------------------------------------------------------------------
+//! ゲームを初期化し、WM_QUIT を受け取るまでメッセージとゲームの更新を交互に処理する
+//----------------------------------------------------------------------------
 void Application::MainLoop()
 {
     MSG msg = {};
@@ -240,13 +222,13 @@ void Application::MainLoop()
 
     while (WM_QUIT != msg.message)
     {
+        // メッセージが無い間だけゲームを1回ぶん進め、ウィンドウの操作への応答を止めない
         if (PeekMessage(&msg, nullptr, 0, 0, PM_REMOVE) == TRUE)
         {
             TranslateMessage(&msg);
             DispatchMessage(&msg);
         }
         else {
-            // ゲームループ
             gameloop();
         }
     }
@@ -255,17 +237,12 @@ void Application::MainLoop()
 
 }
 
-/**
- * @brief ウィンドウプロシージャです.
- * @param hWnd ウィンドウハンドルです.
- * @param msg メッセージです.
- * @param wp WPARAM パラメータです.
- * @param lp LPARAM パラメータです.
- * @return 処理結果を返します.
- * @details ウィンドウのメッセージを処理します。
- */
+//----------------------------------------------------------------------------
+//! ウィンドウに送られたメッセージを処理する
+//----------------------------------------------------------------------------
 LRESULT CALLBACK Application::WndProc(HWND hWnd, UINT msg, WPARAM wp, LPARAM lp)
 {
+    // ImGui で処理したメッセージは、ゲーム側へ渡さない
     if (ImGui_ImplWin32_WndProcHandler(hWnd, msg, wp, lp))
         return true;
 
@@ -279,15 +256,15 @@ LRESULT CALLBACK Application::WndProc(HWND hWnd, UINT msg, WPARAM wp, LPARAM lp)
 
     case WM_SYSCOMMAND:
     {
-        // Altを単独で押すと、Windowsはウィンドウのメニューを開こうとしてキー入力を奪い、
-        // その後の移動キーなどが効かなくなる。ゲームではAltをカーソルの出し入れに使うので止める。
+        // Alt を単独で押すと、Windows ではウィンドウのメニューを開くためにキー入力が奪われ、
+        // その後の移動キーなどが効かなくなる。ゲームでは Alt をカーソルの出し入れに使うので止める
         if ((wp & 0xFFF0) == SC_KEYMENU)
             return 0;
     }
     break;
 
     default:
-    { /* DO_NOTHING */ }
+    { }
     break;
     }
 

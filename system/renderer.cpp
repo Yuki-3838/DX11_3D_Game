@@ -1,11 +1,8 @@
-/**
- * @file Renderer.cpp
- * @brief DirectX を用いたレンダリング処理を実装する Renderer クラスの定義（実装部）。
- *
- * このファイルでは、Direct3D デバイス、スワップチェーン、レンダーターゲット、定数バッファなどの
- * 初期化と解放、描画の開始・終了処理、各種レンダリング状態（深度、ブレンド、マトリックスなど）の設定を行います。
- */
-
+//----------------------------------------------------------------------------
+//! @file   renderer.cpp
+//! @brief  Direct3D 11 のデバイス、スワップチェーン、描画の状態、定数バッファーを管理する Renderer の実装
+//! @detail 画面の表示はフリップ方式を既定とし、表示待ちのフレームの数を制限して、入力から表示までの遅延を短くしています。
+//----------------------------------------------------------------------------
 #include <stdexcept>
 #include <vector>
 #include <fstream>
@@ -20,7 +17,12 @@
 
 namespace
 {
-// dev_settings.ini(ローカル専用)から1つの設定を読む。無ければ空文字。
+
+//----------------------------------------------------------------------------
+//! 開発用の設定ファイル dev_settings.ini から、キーに対応する値を1つ読み出す
+//! @param  [in] key 設定のキー。ファイルの行は「キー=値」の形
+//! @return 行末の改行と空白を除いた値。ファイルやキーがない場合は空の文字列
+//----------------------------------------------------------------------------
 std::string ReadRendererSetting(const std::string& key)
 {
     std::ifstream input("dev_settings.ini");
@@ -37,11 +39,13 @@ std::string ReadRendererSetting(const std::string& key)
     }
     return {};
 }
-}
 
-//------------------------------------------------------------------------------
-// スタティックメンバ変数の初期化
-//------------------------------------------------------------------------------
+}    // namespace
+
+//============================================================================
+//! @name Renderer の静的メンバー変数の定義
+//============================================================================
+//!@{
 
 D3D_FEATURE_LEVEL       Renderer::m_FeatureLevel = D3D_FEATURE_LEVEL_11_0;
 
@@ -79,65 +83,67 @@ ComPtr<ID3D11Buffer> Renderer::m_ShadowBuffer;
 ComPtr<ID3D11RasterizerState> Renderer::m_ShadowRasterizer;
 ComPtr<ID3D11Buffer> Renderer::m_TintBuffer;
 
+//!@}
+
 namespace
 {
-    // シェーダー側のcbuffer ShadowBuffer(b7)と対応させる。
+
+    //--------------------------------------------------------------
+    //! 影の描画と参照に使う定数バッファーの値
+    //! @detail シェーダーの cbuffer ShadowBuffer (b7) と、メンバーの型と並び順を一致させてください。
+    //--------------------------------------------------------------
     struct SHADOWPARAM
     {
+        //! ワールド座標からライトのクリップ空間への行列
         Matrix4x4 LightViewProjection;
-        // x: シャドウマップ1テクセルのUVサイズ(PCFの参照間隔に使う)
-        // y: 影を有効にするか(1で有効)
-        // z: 影を調べる位置を法線の向きへずらす量(ワールド単位。ノーマルオフセット)
-        // w: 予備
+
+        //! [x___]: シャドウマップ1テクセルの UV の大きさ。PCF の参照の間隔に使う
+        //! [_y__]: 1 で影を有効にする
+        //! [__z_]: 影を調べる位置を法線の向きへずらす量 (ワールド単位)。ノーマルオフセット
+        //! [___w]: 未使用
         Vector4 Params;
     };
-}
 
-//------------------------------------------------------------------------------
-// Renderer クラスの各関数の実装
-//------------------------------------------------------------------------------
+}    // namespace
 
-/**
- * @brief Renderer の初期化処理を行います。
- *
- * Direct3D デバイスとスワップチェーンの作成、レンダーターゲットビュー、デプスステンシルビュー、
- * ビューポート、ラスタライザ、ブレンドステート、深度ステンシルステート、サンプラーステート、
- * 定数バッファの生成、初期ライトおよびマテリアルの設定などを実施します。
- */
+//----------------------------------------------------------------------------
+//! デバイス、スワップチェーン、描画先、描画の状態、定数バッファーを作成する
+//----------------------------------------------------------------------------
 void Renderer::Init()
 {
     HRESULT hr = S_OK;
 
+    //--------------------------------------------------------------
+    // 画面の表示方式を決めて、デバイスとスワップチェーンを作成する
+    //--------------------------------------------------------------
     DXGI_SWAP_CHAIN_DESC swapChainDesc{};
-    swapChainDesc.BufferCount = 1;
-    swapChainDesc.BufferDesc.Width = Application::GetWidth();
-    swapChainDesc.BufferDesc.Height = Application::GetHeight();
-    swapChainDesc.BufferDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
-    swapChainDesc.BufferDesc.RefreshRate.Numerator = 60;
-    swapChainDesc.BufferDesc.RefreshRate.Denominator = 1;
-    swapChainDesc.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
-    swapChainDesc.OutputWindow = Application::GetWindow();
-    swapChainDesc.SampleDesc.Count = 1;
-    swapChainDesc.SampleDesc.Quality = 0;
-    swapChainDesc.Windowed = TRUE;
+    swapChainDesc.BufferCount = 1;                                     // コピー方式のバッファー数。フリップ方式では下で 2 に変える
+    swapChainDesc.BufferDesc.Width = Application::GetWidth();          // ウィンドウのクライアント領域の幅 (ピクセル)
+    swapChainDesc.BufferDesc.Height = Application::GetHeight();        // ウィンドウのクライアント領域の高さ (ピクセル)
+    swapChainDesc.BufferDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;      // 各色 8 ビットの表示用の形式
+    swapChainDesc.BufferDesc.RefreshRate.Numerator = 60;               // 全画面表示のときのリフレッシュレート 60 Hz の分子
+    swapChainDesc.BufferDesc.RefreshRate.Denominator = 1;              // リフレッシュレートの分母
+    swapChainDesc.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;       // 描画先として使う
+    swapChainDesc.OutputWindow = Application::GetWindow();             // 表示先のウィンドウ
+    swapChainDesc.SampleDesc.Count = 1;                                // マルチサンプリングを使わない
+    swapChainDesc.SampleDesc.Quality = 0;                              // マルチサンプリングを使わないときの品質
+    swapChainDesc.Windowed = TRUE;                                     // ウィンドウ表示で始める
 
-    // 画面の出し方。
-    // 以前は古いコピー方式(DISCARD・1枚)で、描き終えた絵が表示待ちで最大3枚溜まっていた。
-    // 60fpsは出ていても、操作してから画面に出るまでに約3フレーム以上遅れる(計測では毎フレーム
-    // Present で約10ms待っていた = 待ち行列がいっぱい)。
-    // フリップ方式にして、溜める枚数を1枚にし、フレームの頭で「次の絵を描いてよい」合図を待つ。
-    // こうすると入力を読んでから表示までが短くなる。dev_settings.ini の swap_flip=0 で以前の方式に戻せる。
+    // コピー方式 (DXGI_SWAP_EFFECT_DISCARD、バッファー1枚) では、描き終えたフレームが表示待ちで最大3枚たまり、操作してから表示されるまでに約3フレーム以上遅れる
+    // 計測では毎フレーム Present で約 10 ms 待っており、表示待ちの列が満杯だった
+    // フリップ方式にして表示待ちのフレームの数を制限し、フレームの最初に次のフレームを描いてよい合図を待つと、入力を読んでから表示されるまでが短くなる
+    // dev_settings.ini の swap_flip=0 でコピー方式にできる
     m_FlipModel = ReadRendererSetting("swap_flip") != "0";
     const bool wantVsync = ReadRendererSetting("vsync") == "1";
     m_AllowTearing = false;
     if (m_FlipModel)
     {
-        swapChainDesc.BufferCount = 2;
-        swapChainDesc.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
-        swapChainDesc.Flags = DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT;
-        // 垂直同期を外すとき。窓のままでは、画面の合成(60Hzなら60回/秒)が絵を受け取るまで次へ進めず、
-        // 垂直同期を外しても60fpsで止まる。「ティアリング許可」を付けると待たずに次を描ける
-        // (窓が合成されている間は画面は裂けない。全画面と同じ扱いになったときだけ裂けることがある)。
+        swapChainDesc.BufferCount = 2;                                                  // フリップ方式で必要な最小の数
+        swapChainDesc.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;                       // フリップ方式
+        swapChainDesc.Flags = DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT;       // 次のフレームを描いてよい合図を待てるようにする
+        // ウィンドウ表示では、画面の合成 (60 Hz なら毎秒60回) でフレームが受け取られるまで次へ進めず、垂直同期を外しても 60 fps で止まる
+        // ティアリングの許可を付けると、待たずに次のフレームを描ける
+        // ウィンドウが合成されている間は画面は裂けない。全画面と同じ扱いになったときだけ裂けることがある
         if (!wantVsync)
         {
             ComPtr<IDXGIFactory5> factory5;
@@ -162,7 +168,7 @@ void Renderer::Init()
         m_DeviceContext.GetAddressOf());
     if (FAILED(hr) && m_FlipModel)
     {
-        // フリップ方式が使えない環境(古いWindowsなど)では、以前の方式で作り直す。
+        // フリップ方式が使えない環境 (古い Windows など) では、コピー方式で作り直す
         m_FlipModel = false;
         swapChainDesc.BufferCount = 1;
         m_AllowTearing = false;
@@ -176,17 +182,17 @@ void Renderer::Init()
             &m_FeatureLevel,
             m_DeviceContext.ReleaseAndGetAddressOf());
     }
-    // 垂直同期。60Hzの画面でも120fpsで回せるよう、フリップ方式では既定で外す
-    // (フリップ方式なら画面は裂けない。画面を合成する時に一番新しい絵が使われる)。
-    // vsync=1 で画面の更新に揃える(60Hzなら60fps)。以前の方式(swap_flip=0)では常に揃える。
+    // 60 Hz の画面でも 120 fps で回せるように、フリップ方式では既定で垂直同期を外す
+    // フリップ方式では画面は裂けず、画面を合成するときに一番新しいフレームが使われる
+    // vsync=1 で画面の更新に合わせる (60 Hz なら 60 fps)。コピー方式 (swap_flip=0) では常に合わせる
     m_SyncInterval = (!m_FlipModel || wantVsync) ? 1u : 0u;
     if (m_FlipModel)
     {
         ComPtr<IDXGISwapChain2> swapChain2;
         if (SUCCEEDED(m_SwapChain.As(&swapChain2)))
         {
-            // 溜める枚数。1だと最も遅れが短いが、重いフレームが1つあるとそのまま1フレーム落ちる。
-            // 2なら1フレーム分の余裕がある(遅れは約1フレーム増える)。frame_latency=1〜3 で変えられる。
+            // 表示待ちにできるフレームの数。1 は遅延が最も短いが、重いフレームが1つあるとそのまま1フレーム落ちる
+            // 2 なら1フレーム分の余裕がある (遅延は約1フレーム増える)。dev_settings.ini の frame_latency=1〜3 で変えられる
             const std::string latencySetting = ReadRendererSetting("frame_latency");
             const UINT latency = latencySetting.empty()
                 ? 2u
@@ -196,6 +202,9 @@ void Renderer::Init()
         }
     }
 
+    //--------------------------------------------------------------
+    // 本描画の描画先と深度バッファーを作成し、描画の状態の既定値を設定する
+    //--------------------------------------------------------------
     ComPtr<ID3D11Texture2D> renderTarget;
     hr = m_SwapChain->GetBuffer(0, __uuidof(ID3D11Texture2D), reinterpret_cast<void**>(renderTarget.GetAddressOf()));
     if (SUCCEEDED(hr) && renderTarget) {
@@ -207,23 +216,22 @@ void Renderer::Init()
 
     ComPtr<ID3D11Texture2D> depthStencil;
     D3D11_TEXTURE2D_DESC textureDesc{};
-    textureDesc.Width = swapChainDesc.BufferDesc.Width;
-    textureDesc.Height = swapChainDesc.BufferDesc.Height;
-    textureDesc.MipLevels = 1;
-    textureDesc.ArraySize = 1;
-//  textureDesc.Format = DXGI_FORMAT_D16_UNORM;
-    textureDesc.Format = DXGI_FORMAT_D32_FLOAT;
-    textureDesc.SampleDesc = swapChainDesc.SampleDesc;
-    textureDesc.Usage = D3D11_USAGE_DEFAULT;
-    textureDesc.BindFlags = D3D11_BIND_DEPTH_STENCIL;
+    textureDesc.Width = swapChainDesc.BufferDesc.Width;          // バックバッファーと同じ幅
+    textureDesc.Height = swapChainDesc.BufferDesc.Height;        // バックバッファーと同じ高さ
+    textureDesc.MipLevels = 1;                                   // 深度バッファーにミップマップは不要
+    textureDesc.ArraySize = 1;                                   // 配列にしない
+    textureDesc.Format = DXGI_FORMAT_D32_FLOAT;                  // 32ビット浮動小数点の深度。ステンシルは使わない
+    textureDesc.SampleDesc = swapChainDesc.SampleDesc;           // バックバッファーとサンプル数を一致させる
+    textureDesc.Usage = D3D11_USAGE_DEFAULT;                     // GPU でだけ読み書きする
+    textureDesc.BindFlags = D3D11_BIND_DEPTH_STENCIL;            // 深度バッファーとして使う
     hr = m_Device->CreateTexture2D(&textureDesc, nullptr, depthStencil.GetAddressOf());
     if (FAILED(hr)) {
         throw std::runtime_error("Failed to create depthStencil.");
     }
 
     D3D11_DEPTH_STENCIL_VIEW_DESC depthStencilViewDesc{};
-    depthStencilViewDesc.Format = textureDesc.Format;
-    depthStencilViewDesc.ViewDimension = D3D11_DSV_DIMENSION_TEXTURE2D;
+    depthStencilViewDesc.Format = textureDesc.Format;                       // テクスチャと同じ形式
+    depthStencilViewDesc.ViewDimension = D3D11_DSV_DIMENSION_TEXTURE2D;     // マルチサンプリングなしの2次元テクスチャ
     hr = m_Device->CreateDepthStencilView(depthStencil.Get(), &depthStencilViewDesc, m_DepthStencilView.GetAddressOf());
     if (FAILED(hr)) {
         throw std::runtime_error("Failed to create depthStencilView.");
@@ -232,37 +240,36 @@ void Renderer::Init()
     m_DeviceContext->OMSetRenderTargets(1, m_RenderTargetView.GetAddressOf(), m_DepthStencilView.Get());
 
     D3D11_VIEWPORT viewport;
-    viewport.Width = static_cast<FLOAT>(Application::GetWidth());
-    viewport.Height = static_cast<FLOAT>(Application::GetHeight());
-    viewport.MinDepth = 0.0f;
-    viewport.MaxDepth = 1.0f;
-    viewport.TopLeftX = 0;
-    viewport.TopLeftY = 0;
+    viewport.Width = static_cast<FLOAT>(Application::GetWidth());       // クライアント領域全体に描く
+    viewport.Height = static_cast<FLOAT>(Application::GetHeight());     // クライアント領域全体に描く
+    viewport.MinDepth = 0.0f;                                           // 深度の範囲の最小
+    viewport.MaxDepth = 1.0f;                                           // 深度の範囲の最大
+    viewport.TopLeftX = 0;                                              // 左上の角から描く
+    viewport.TopLeftY = 0;                                              // 左上の角から描く
     m_DeviceContext->RSSetViewports(1, &viewport);
 
 
-    // --- ラスタライザステート設定 ---
     D3D11_RASTERIZER_DESC rasterizerDesc{};
-    rasterizerDesc.FillMode = D3D11_FILL_SOLID;
-    rasterizerDesc.CullMode = D3D11_CULL_BACK;
-    rasterizerDesc.DepthClipEnable = TRUE;
+    rasterizerDesc.FillMode = D3D11_FILL_SOLID;      // 面を塗りつぶす
+    rasterizerDesc.CullMode = D3D11_CULL_BACK;       // 裏向きの面を描かない
+    rasterizerDesc.DepthClipEnable = TRUE;           // 視錐台の前後の面の外側を描かない
 
     ComPtr<ID3D11RasterizerState> rs;
     m_Device->CreateRasterizerState(&rasterizerDesc, rs.GetAddressOf());
     m_DeviceContext->RSSetState(rs.Get());
 
-    // --- ブレンドステートの生成 ---
+    // EBlendState の順に作る。1つの記述を少しずつ変えて、合成なし、半透明合成、加算合成、減算合成の順に作成する
     D3D11_BLEND_DESC BlendDesc{};
-    BlendDesc.AlphaToCoverageEnable = FALSE;
-    BlendDesc.IndependentBlendEnable = TRUE;
-    BlendDesc.RenderTarget[0].BlendEnable = FALSE;
-    BlendDesc.RenderTarget[0].SrcBlend = D3D11_BLEND_SRC_ALPHA;
-    BlendDesc.RenderTarget[0].DestBlend = D3D11_BLEND_INV_SRC_ALPHA;
-    BlendDesc.RenderTarget[0].BlendOp = D3D11_BLEND_OP_ADD;
-    BlendDesc.RenderTarget[0].SrcBlendAlpha = D3D11_BLEND_ONE;
-    BlendDesc.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_ZERO;
-    BlendDesc.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_ADD;
-    BlendDesc.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
+    BlendDesc.AlphaToCoverageEnable = FALSE;                                            // アルファから被覆率を求めない
+    BlendDesc.IndependentBlendEnable = TRUE;                                            // 描画先ごとに別の合成を設定できるようにする
+    BlendDesc.RenderTarget[0].BlendEnable = FALSE;                                      // BS_NONE では合成しない
+    BlendDesc.RenderTarget[0].SrcBlend = D3D11_BLEND_SRC_ALPHA;                         // 描く色にアルファを掛ける
+    BlendDesc.RenderTarget[0].DestBlend = D3D11_BLEND_INV_SRC_ALPHA;                    // 描画先の色に (1 - アルファ) を掛ける
+    BlendDesc.RenderTarget[0].BlendOp = D3D11_BLEND_OP_ADD;                             // 2つの色を足す
+    BlendDesc.RenderTarget[0].SrcBlendAlpha = D3D11_BLEND_ONE;                          // 描くアルファをそのまま書き込む
+    BlendDesc.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_ZERO;                        // 描画先のアルファは残さない
+    BlendDesc.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_ADD;                        // アルファも足す
+    BlendDesc.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;     // RGBA の全てを書き込む
 
     m_Device->CreateBlendState(&BlendDesc, m_BlendState[0].GetAddressOf());
     BlendDesc.RenderTarget[0].BlendEnable = TRUE;
@@ -277,12 +284,12 @@ void Renderer::Init()
 
     SetBlendState(BS_ALPHABLEND);
 
-    // --- 深度ステンシルステートの設定 ---
+    // 深度テストありとなしの2つを作り、SetDepthEnable で切り替える
     D3D11_DEPTH_STENCIL_DESC depthStencilDesc{};
-    depthStencilDesc.DepthEnable = TRUE;
-    depthStencilDesc.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ALL;
-    depthStencilDesc.DepthFunc = D3D11_COMPARISON_LESS_EQUAL;
-    depthStencilDesc.StencilEnable = FALSE;
+    depthStencilDesc.DepthEnable = TRUE;                                // 深度テストを行う
+    depthStencilDesc.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ALL;       // 深度を書き込む
+    depthStencilDesc.DepthFunc = D3D11_COMPARISON_LESS_EQUAL;           // 同じ深度の面も重ねて描けるようにする
+    depthStencilDesc.StencilEnable = FALSE;                             // ステンシルは使わない
 
     m_Device->CreateDepthStencilState(&depthStencilDesc, m_DepthStateEnable.GetAddressOf());
 
@@ -292,30 +299,27 @@ void Renderer::Init()
 
     m_DeviceContext->OMSetDepthStencilState(m_DepthStateEnable.Get(), 0);
 
-    // --- サンプラーステート設定 ---
+    // ピクセルステージのスロット s0 に置く、通常のテクスチャ用のサンプラー
     D3D11_SAMPLER_DESC samplerDesc{};
-    samplerDesc.Filter = D3D11_FILTER_ANISOTROPIC;
-    samplerDesc.AddressU = D3D11_TEXTURE_ADDRESS_WRAP;
-    samplerDesc.AddressV = D3D11_TEXTURE_ADDRESS_WRAP;
-    samplerDesc.AddressW = D3D11_TEXTURE_ADDRESS_WRAP;
-//    samplerDesc.AddressU = D3D11_TEXTURE_ADDRESS_CLAMP;
-//    samplerDesc.AddressV = D3D11_TEXTURE_ADDRESS_CLAMP;
-//    samplerDesc.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
-    samplerDesc.MaxAnisotropy = 4;
-    samplerDesc.MaxLOD = D3D11_FLOAT32_MAX;
+    samplerDesc.Filter = D3D11_FILTER_ANISOTROPIC;          // 斜めから見た面のテクスチャをぼやけにくくする
+    samplerDesc.AddressU = D3D11_TEXTURE_ADDRESS_WRAP;      // 0〜1 の外側はテクスチャを繰り返す
+    samplerDesc.AddressV = D3D11_TEXTURE_ADDRESS_WRAP;      // 0〜1 の外側はテクスチャを繰り返す
+    samplerDesc.AddressW = D3D11_TEXTURE_ADDRESS_WRAP;      // 0〜1 の外側はテクスチャを繰り返す
+    samplerDesc.MaxAnisotropy = 4;                          // 異方性フィルタリングの最大の段階
+    samplerDesc.MaxLOD = D3D11_FLOAT32_MAX;                 // 全てのミップマップのレベルを使う
 
     ComPtr<ID3D11SamplerState> samplerState;
     m_Device->CreateSamplerState(&samplerDesc, samplerState.GetAddressOf());
     m_DeviceContext->PSSetSamplers(0, 1, samplerState.GetAddressOf());
 
-    // --- 定数バッファ生成 ---
+    // 定数バッファーのスロットは b0 ワールド、b1 ビュー、b2 射影、b3 マテリアル、b4 ライト、b7 影、b8 キャラクターの色の変化。シェーダーの cbuffer の register と一致させる
     D3D11_BUFFER_DESC bufferDesc{};
-    bufferDesc.ByteWidth = sizeof(Matrix4x4);
-    bufferDesc.Usage = D3D11_USAGE_DEFAULT;
-    bufferDesc.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
-    bufferDesc.CPUAccessFlags = 0;
-    bufferDesc.MiscFlags = 0;
-    bufferDesc.StructureByteStride = sizeof(float);
+    bufferDesc.ByteWidth = sizeof(Matrix4x4);               // 行列1つ分。後で用途ごとに大きさを変える
+    bufferDesc.Usage = D3D11_USAGE_DEFAULT;                 // UpdateSubresource で書き換える
+    bufferDesc.BindFlags = D3D11_BIND_CONSTANT_BUFFER;      // 定数バッファーとして使う
+    bufferDesc.CPUAccessFlags = 0;                          // Map で書き換えない
+    bufferDesc.MiscFlags = 0;                               // 特別な用途はない
+    bufferDesc.StructureByteStride = sizeof(float);         // 構造化バッファーではないため読み出されない値
 
     m_Device->CreateBuffer(&bufferDesc, nullptr, m_WorldBuffer.GetAddressOf());
     m_DeviceContext->VSSetConstantBuffers(0, 1, m_WorldBuffer.GetAddressOf());
@@ -332,19 +336,18 @@ void Renderer::Init()
     bufferDesc.ByteWidth = sizeof(LIGHT);
     m_Device->CreateBuffer(&bufferDesc, nullptr, m_LightBuffer.GetAddressOf());
 
-    // --- ライト初期化 ---
+    // 各場面で SetLight を呼ぶ前にも描画できるように、既定のライトとマテリアルを書き込んでおく
     LIGHT light{};
-    light.Enable = true;
-    light.Direction = Vector4(0.5f, -1.0f, 0.8f, 0.0f);
+    light.Enable = true;                                        // ライトを使う
+    light.Direction = Vector4(0.5f, -1.0f, 0.8f, 0.0f);         // 斜め上から差す向き。w は方向のため 0
     light.Direction.Normalize();
-    light.Ambient = Color(0.2f, 0.2f, 0.2f, 1.0f);
-    light.Diffuse = Color(1.5f, 1.5f, 1.5f, 1.0f);
+    light.Ambient = Color(0.2f, 0.2f, 0.2f, 1.0f);              // 光が当たらない面も真っ黒にしない明るさ
+    light.Diffuse = Color(1.5f, 1.5f, 1.5f, 1.0f);              // 1 を超える値で、光が当たる面を明るくする
     SetLight(light);
 
-    // --- マテリアル初期化 ---
     MATERIAL material{};
-    material.Diffuse = Color(1.0f, 1.0f, 1.0f, 1.0f);
-    material.Ambient = Color(1.0f, 1.0f, 1.0f, 1.0f);
+    material.Diffuse = Color(1.0f, 1.0f, 1.0f, 1.0f);           // 白。ライトの色をそのまま反映する
+    material.Ambient = Color(1.0f, 1.0f, 1.0f, 1.0f);           // 白。環境光をそのまま反映する
     SetMaterial(material);
 
     m_DeviceContext->VSSetConstantBuffers(3, 1, m_MaterialBuffer.GetAddressOf());
@@ -353,66 +356,65 @@ void Renderer::Init()
     m_DeviceContext->VSSetConstantBuffers(4, 1, m_LightBuffer.GetAddressOf());
     m_DeviceContext->PSSetConstantBuffers(4, 1, m_LightBuffer.GetAddressOf());
 
-    // --- シャドウマップの生成 ---
-    // 深度を書き込み、かつシェーダーから読みたいので、テクスチャはTYPELESSで作り
-    // 深度ステンシルビュー(D32_FLOAT)とシェーダーリソースビュー(R32_FLOAT)を
-    // それぞれ別のフォーマットで張る。
+    //--------------------------------------------------------------
+    // 平行光源から見た深度を書き込むシャドウマップと、影の参照に使うリソースを作成する
+    //--------------------------------------------------------------
+    // 深度を書き込み、かつシェーダーから読み出すため、テクスチャは TYPELESS で作り、
+    // 深度ステンシルビュー (D32_FLOAT) とシェーダーリソースビュー (R32_FLOAT) をそれぞれ別の形式で作成する
     D3D11_TEXTURE2D_DESC shadowTexDesc{};
-    shadowTexDesc.Width = SHADOW_MAP_SIZE;
-    shadowTexDesc.Height = SHADOW_MAP_SIZE;
-    shadowTexDesc.MipLevels = 1;
-    shadowTexDesc.ArraySize = 1;
-    shadowTexDesc.Format = DXGI_FORMAT_R32_TYPELESS;
-    shadowTexDesc.SampleDesc.Count = 1;
-    shadowTexDesc.Usage = D3D11_USAGE_DEFAULT;
-    shadowTexDesc.BindFlags = D3D11_BIND_DEPTH_STENCIL | D3D11_BIND_SHADER_RESOURCE;
+    shadowTexDesc.Width = SHADOW_MAP_SIZE;                                              // 正方形のシャドウマップの幅 (テクセル)
+    shadowTexDesc.Height = SHADOW_MAP_SIZE;                                             // 正方形のシャドウマップの高さ (テクセル)
+    shadowTexDesc.MipLevels = 1;                                                        // 深度の比較にミップマップは使わない
+    shadowTexDesc.ArraySize = 1;                                                        // 配列にしない
+    shadowTexDesc.Format = DXGI_FORMAT_R32_TYPELESS;                                    // 深度とシェーダーリソースの両方の形式で見るため
+    shadowTexDesc.SampleDesc.Count = 1;                                                 // マルチサンプリングを使わない
+    shadowTexDesc.Usage = D3D11_USAGE_DEFAULT;                                          // GPU でだけ読み書きする
+    shadowTexDesc.BindFlags = D3D11_BIND_DEPTH_STENCIL | D3D11_BIND_SHADER_RESOURCE;    // 深度の書き込みとシェーダーからの読み出しの両方に使う
     m_Device->CreateTexture2D(&shadowTexDesc, nullptr, m_ShadowTexture.GetAddressOf());
 
     D3D11_DEPTH_STENCIL_VIEW_DESC shadowDsvDesc{};
-    shadowDsvDesc.Format = DXGI_FORMAT_D32_FLOAT;
-    shadowDsvDesc.ViewDimension = D3D11_DSV_DIMENSION_TEXTURE2D;
+    shadowDsvDesc.Format = DXGI_FORMAT_D32_FLOAT;                       // 深度として書き込むときの形式
+    shadowDsvDesc.ViewDimension = D3D11_DSV_DIMENSION_TEXTURE2D;        // マルチサンプリングなしの2次元テクスチャ
     m_Device->CreateDepthStencilView(
         m_ShadowTexture.Get(), &shadowDsvDesc, m_ShadowDSV.GetAddressOf());
 
     D3D11_SHADER_RESOURCE_VIEW_DESC shadowSrvDesc{};
-    shadowSrvDesc.Format = DXGI_FORMAT_R32_FLOAT;
-    shadowSrvDesc.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
-    shadowSrvDesc.Texture2D.MipLevels = 1;
+    shadowSrvDesc.Format = DXGI_FORMAT_R32_FLOAT;                       // シェーダーから深度を読み出すときの形式
+    shadowSrvDesc.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;        // 2次元テクスチャ
+    shadowSrvDesc.Texture2D.MipLevels = 1;                              // ミップマップのレベルは1つだけ
     m_Device->CreateShaderResourceView(
         m_ShadowTexture.Get(), &shadowSrvDesc, m_ShadowSRV.GetAddressOf());
 
-    // 比較サンプラー。深度比較をハードウェアに行わせ、
-    // 4テクセルの結果を自動で補間させることで輪郭のジャギーを和らげる。
+    // 比較サンプラーで、深度の比較をテクスチャの読み出しの中で行い、
+    // 4テクセルの比較結果を補間して、影の輪郭のジャギーを和らげる
     D3D11_SAMPLER_DESC shadowSamplerDesc{};
-    shadowSamplerDesc.Filter = D3D11_FILTER_COMPARISON_MIN_MAG_LINEAR_MIP_POINT;
-    // 影マップの外側は「遮蔽なし」として扱いたいので、境界色1.0でクランプする。
-    shadowSamplerDesc.AddressU = D3D11_TEXTURE_ADDRESS_BORDER;
-    shadowSamplerDesc.AddressV = D3D11_TEXTURE_ADDRESS_BORDER;
-    shadowSamplerDesc.AddressW = D3D11_TEXTURE_ADDRESS_BORDER;
-    shadowSamplerDesc.BorderColor[0] = 1.0f;
-    shadowSamplerDesc.BorderColor[1] = 1.0f;
-    shadowSamplerDesc.BorderColor[2] = 1.0f;
-    shadowSamplerDesc.BorderColor[3] = 1.0f;
-    shadowSamplerDesc.ComparisonFunc = D3D11_COMPARISON_LESS_EQUAL;
-    shadowSamplerDesc.MaxLOD = D3D11_FLOAT32_MAX;
+    shadowSamplerDesc.Filter = D3D11_FILTER_COMPARISON_MIN_MAG_LINEAR_MIP_POINT;    // 比較結果を線形補間する
+    // シャドウマップの外側は遮蔽なしとして扱うため、境界色 1.0 (最も奥の深度) にする
+    shadowSamplerDesc.AddressU = D3D11_TEXTURE_ADDRESS_BORDER;          // 外側は境界色
+    shadowSamplerDesc.AddressV = D3D11_TEXTURE_ADDRESS_BORDER;          // 外側は境界色
+    shadowSamplerDesc.AddressW = D3D11_TEXTURE_ADDRESS_BORDER;          // 外側は境界色
+    shadowSamplerDesc.BorderColor[0] = 1.0f;                            // 最も奥の深度
+    shadowSamplerDesc.BorderColor[1] = 1.0f;                            // 最も奥の深度
+    shadowSamplerDesc.BorderColor[2] = 1.0f;                            // 最も奥の深度
+    shadowSamplerDesc.BorderColor[3] = 1.0f;                            // 最も奥の深度
+    shadowSamplerDesc.ComparisonFunc = D3D11_COMPARISON_LESS_EQUAL;     // シャドウマップの深度以下なら光が当たる
+    shadowSamplerDesc.MaxLOD = D3D11_FLOAT32_MAX;                       // ミップマップのレベルを制限しない
     m_Device->CreateSamplerState(&shadowSamplerDesc, m_ShadowSampler.GetAddressOf());
     m_DeviceContext->PSSetSamplers(1, 1, m_ShadowSampler.GetAddressOf());
 
-    // 影生成時だけ深度に傾斜バイアスを掛け、自分自身を影と誤判定する
-    // シャドウアクネ(縞模様)を防ぐ。
-    // 裏面も描く。ワイバーンの翼の膜のような厚みの無い(片面だけの)形は、
-    // 表がライトの反対を向いた瞬間に裏面カリングで消え、地面へ骨だけの影が落ちていた。
-    // 裏面はライトから見て表面より奥にあるので、光の当たる面の判定は変わらない。
+    // 影の生成のときだけ深度に傾斜バイアスを掛け、自分自身を影と誤って判定して縞模様が出るシャドウアクネを防ぐ
+    // 裏面も描く。ワイバーンの翼の膜のような厚みのない片面だけの形は、表がライトの反対を向いた瞬間に裏面カリングで消え、地面に骨だけの影が落ちる
+    // 裏面はライトから見て表面より奥にあるため、光が当たる面の判定は変わらない
     D3D11_RASTERIZER_DESC shadowRasterDesc{};
-    shadowRasterDesc.FillMode = D3D11_FILL_SOLID;
-    shadowRasterDesc.CullMode = D3D11_CULL_NONE;
-    shadowRasterDesc.DepthClipEnable = TRUE;
+    shadowRasterDesc.FillMode = D3D11_FILL_SOLID;       // 面を塗りつぶす
+    shadowRasterDesc.CullMode = D3D11_CULL_NONE;        // 表と裏の両方を描く
+    shadowRasterDesc.DepthClipEnable = TRUE;            // ライトの視錐台の外側を描かない
     // 大きすぎると、背中のとげが胴体へ落とす影のような、近い場所への影が消える
-    // (2000 / 2.0 では、とげの付け根の影がほとんど出なかった)。
-    // 光に対して斜めの面の縞は、シェーダー側で境目近くの影を弱めて抑えている。
-    shadowRasterDesc.DepthBias = 600;
-    shadowRasterDesc.SlopeScaledDepthBias = 1.5f;
-    shadowRasterDesc.DepthBiasClamp = 0.0f;
+    // DepthBias 2000、SlopeScaledDepthBias 2.0 では、とげの付け根の影がほとんど出なかった
+    // 光に対して斜めの面の縞は、シェーダーで境目の近くの影を弱めて抑える
+    shadowRasterDesc.DepthBias = 600;                   // 深度に一律に足すバイアス
+    shadowRasterDesc.SlopeScaledDepthBias = 1.5f;       // 面の傾きに比例して足すバイアスの係数
+    shadowRasterDesc.DepthBiasClamp = 0.0f;             // バイアスの上限を設けない
     m_Device->CreateRasterizerState(&shadowRasterDesc, m_ShadowRasterizer.GetAddressOf());
 
     bufferDesc.ByteWidth = sizeof(SHADOWPARAM);
@@ -420,10 +422,10 @@ void Renderer::Init()
     m_DeviceContext->VSSetConstantBuffers(7, 1, m_ShadowBuffer.GetAddressOf());
     m_DeviceContext->PSSetConstantBuffers(7, 1, m_ShadowBuffer.GetAddressOf());
 
-    // 影を使わないシーンでも未初期化の値を読まないよう、無効状態で初期化しておく。
+    // 影を使わない場面でも初期化されていない値を読み出さないように、影を無効にした値を書き込んでおく
     SetLightViewProjection(Matrix4x4::Identity, false);
 
-    // キャラクターの色変化用。既定は無効(加算量0)。
+    // キャラクターの色の変化は、既定では加える量を 0 にして無効にしておく
     bufferDesc.ByteWidth = sizeof(Vector4);
     m_Device->CreateBuffer(&bufferDesc, nullptr, m_TintBuffer.GetAddressOf());
     m_DeviceContext->VSSetConstantBuffers(8, 1, m_TintBuffer.GetAddressOf());
@@ -431,6 +433,9 @@ void Renderer::Init()
     SetCharacterTint(Vector4(0.0f, 0.0f, 0.0f, 0.0f));
 }
 
+//----------------------------------------------------------------------------
+//! キャラクターへ加える色を設定する
+//----------------------------------------------------------------------------
 void Renderer::SetCharacterTint(const Vector4& color)
 {
     if (!m_TintBuffer)
@@ -438,13 +443,9 @@ void Renderer::SetCharacterTint(const Vector4& color)
     m_DeviceContext->UpdateSubresource(m_TintBuffer.Get(), 0, nullptr, &color, 0, 0);
 }
 
-/**
- * @brief 使用していたリソースを全て解放します。
- *
- * @details
- * Direct3Dのリソースは明示的に解放しないとメモリリークが発生するため、
- * ComPtr::Reset()で安全にリソースを開放しています。
- */
+//----------------------------------------------------------------------------
+//! 作成したリソースを解放する
+//----------------------------------------------------------------------------
 void Renderer::Dispose()
 {
     for (auto& bs : m_BlendState) {
@@ -469,32 +470,23 @@ void Renderer::Dispose()
     m_Device.Reset();
 }
 
-/**
- * @brief 1フレームの描画を開始します。
- *
- * @details
- * - 画面を指定色（青色）でクリア
- * - 深度バッファも初期化
- *
- * 毎フレーム必ず呼び出して、前のフレームの残像を消します。
- */
+//----------------------------------------------------------------------------
+//! 1フレームの描画を始める。描画先と深度バッファーを消去し、本描画の描画先を設定する
+//----------------------------------------------------------------------------
 void Renderer::Begin()
 {
-    float clearColor[4] = { 0.10f, 0.18f, 0.55f, 1.0f };
+    float clearColor[4] = { 0.10f, 0.18f, 0.55f, 1.0f };    // 描かれなかった部分に見える濃い青
 
     m_DeviceContext->ClearRenderTargetView(m_RenderTargetView.Get(), clearColor);
     m_DeviceContext->ClearDepthStencilView(m_DepthStencilView.Get(), D3D11_CLEAR_DEPTH, 1.0f, 0);
-    // フリップ方式では Present のたびに描画先(画面)の割り当てが外れるので、毎フレーム付け直す。
-    // 付け直さないと、途中で付け直す処理を通らない画面(タイトルなど)は何も描かれず、消した色だけが映った。
+    // フリップ方式では Present のたびに描画先 (画面) の割り当てが外れるため、毎フレーム設定し直す
+    // 設定し直さないと、途中で描画先を設定する処理を通らない場面 (タイトルなど) では何も描かれず、消去した色だけが表示される
     RestoreMainRenderTarget();
 }
 
-/**
- * @brief 描画を終了して、画面に表示します。
- *
- * @details
- * Presentでバックバッファとフロントバッファを入れ替えます。
- */
+//----------------------------------------------------------------------------
+//! 1フレームの描画を終え、画面に表示する
+//----------------------------------------------------------------------------
 void Renderer::End()
 {
     if (!m_PendingFrameEndPng.empty())
@@ -502,19 +494,27 @@ void Renderer::End()
         SaveBackBufferPng(m_PendingFrameEndPng.c_str());
         m_PendingFrameEndPng.clear();
     }
+    // DXGI_PRESENT_ALLOW_TEARING は垂直同期を待たない場合にだけ指定できる
     m_SwapChain->Present(m_SyncInterval, (m_SyncInterval == 0 && m_AllowTearing) ? DXGI_PRESENT_ALLOW_TEARING : 0);
 }
 
+//----------------------------------------------------------------------------
+//! 表示待ちのフレームが溜まりすぎないように、次のフレームを描いてよくなるまで待つ。フレームの最初に呼ぶ
+//----------------------------------------------------------------------------
 void Renderer::WaitForNextFrame()
 {
-    // フリップ方式のときだけ。表示待ちの絵が1枚以下になるまで待つ(この後に入力を読むと、表示までが短い)。
+    // フリップ方式のときだけ、表示待ちのフレームが上限より少なくなるまで待つ。この後に入力を読むと、表示されるまでが短くなる
+    // 合図が来ない場合に止まり続けないように、待つ時間は最大 100 ミリ秒
     if (m_FrameLatencyWaitable)
         WaitForSingleObjectEx(m_FrameLatencyWaitable, 100, TRUE);
 }
 
+//----------------------------------------------------------------------------
+//! 現在のバックバッファーを PNG で保存する。Present の前に呼ぶ
+//----------------------------------------------------------------------------
 bool Renderer::SaveBackBufferPng(const wchar_t* path)
 {
-    // 同梱のDirectXTKのライブラリには画面保存(ScreenGrab)が入っていないため、WICで直接書き出す。
+    // 同梱の DirectXTK のライブラリには画面の保存 (ScreenGrab) が含まれていないため、WIC で直接書き出す
     ComPtr<ID3D11Texture2D> backBuffer;
     if (FAILED(m_SwapChain->GetBuffer(
             0, __uuidof(ID3D11Texture2D), reinterpret_cast<void**>(backBuffer.GetAddressOf()))))
@@ -528,16 +528,16 @@ bool Renderer::SaveBackBufferPng(const wchar_t* path)
     if (!bgra && !rgba)
         return false;
 
-    // CPUで読める写しを作る。マルチサンプルなら先に1枚へまとめる。
+    // CPU で読み出せる複製を作る。マルチサンプリングの場合は、先に1サンプルへまとめる
     ComPtr<ID3D11Texture2D> source = backBuffer;
     if (desc.SampleDesc.Count > 1)
     {
         D3D11_TEXTURE2D_DESC resolvedDesc = desc;
-        resolvedDesc.SampleDesc = { 1, 0 };
-        resolvedDesc.Usage = D3D11_USAGE_DEFAULT;
-        resolvedDesc.BindFlags = 0;
-        resolvedDesc.CPUAccessFlags = 0;
-        resolvedDesc.MiscFlags = 0;
+        resolvedDesc.SampleDesc = { 1, 0 };               // まとめた後は1サンプル
+        resolvedDesc.Usage = D3D11_USAGE_DEFAULT;         // ResolveSubresource の書き込み先は GPU 側のテクスチャ
+        resolvedDesc.BindFlags = 0;                       // 描画先やシェーダーリソースとしては使わない
+        resolvedDesc.CPUAccessFlags = 0;                  // CPU からは読み出さない
+        resolvedDesc.MiscFlags = 0;                       // 特別な用途はない
         ComPtr<ID3D11Texture2D> resolved;
         if (FAILED(m_Device->CreateTexture2D(&resolvedDesc, nullptr, resolved.GetAddressOf())))
             return false;
@@ -545,11 +545,11 @@ bool Renderer::SaveBackBufferPng(const wchar_t* path)
         source = resolved;
     }
     D3D11_TEXTURE2D_DESC stagingDesc = desc;
-    stagingDesc.SampleDesc = { 1, 0 };
-    stagingDesc.Usage = D3D11_USAGE_STAGING;
-    stagingDesc.BindFlags = 0;
-    stagingDesc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
-    stagingDesc.MiscFlags = 0;
+    stagingDesc.SampleDesc = { 1, 0 };                    // ステージングのテクスチャはマルチサンプリングにできない
+    stagingDesc.Usage = D3D11_USAGE_STAGING;              // CPU へ複製するためのテクスチャ
+    stagingDesc.BindFlags = 0;                            // ステージングのテクスチャはパイプラインに設定できない
+    stagingDesc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;   // Map で読み出す
+    stagingDesc.MiscFlags = 0;                            // 特別な用途はない
     ComPtr<ID3D11Texture2D> staging;
     if (FAILED(m_Device->CreateTexture2D(&stagingDesc, nullptr, staging.GetAddressOf())))
         return false;
@@ -558,8 +558,8 @@ bool Renderer::SaveBackBufferPng(const wchar_t* path)
     D3D11_MAPPED_SUBRESOURCE mapped{};
     if (FAILED(m_DeviceContext->Map(staging.Get(), 0, D3D11_MAP_READ, 0, &mapped)))
         return false;
-    // バックバッファのアルファは0のまま残っている所があり、そのまま保存すると画像が透ける。
-    // アルファを捨てて24ビット(BGR)へ詰め直す。
+    // バックバッファーのアルファは 0 のまま残っている部分があり、そのまま保存すると画像が透ける
+    // アルファを捨てて24ビット (BGR) へ詰め直す
     const UINT width = desc.Width;
     const UINT height = desc.Height;
     const UINT stride = width * 3;
@@ -578,7 +578,7 @@ bool Renderer::SaveBackBufferPng(const wchar_t* path)
     }
     m_DeviceContext->Unmap(staging.Get(), 0);
 
-    // PNGの書き出しはWIC(COM)を使う。このスレッドで初期化済みなら何もしない呼び出しになる。
+    // PNG の書き出しには WIC (COM) を使う。このスレッドで初期化済みの場合、CoInitializeEx は何もせずに S_FALSE か RPC_E_CHANGED_MODE を返す
     static const bool comReady = [] {
         const HRESULT hr = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
         return SUCCEEDED(hr) || hr == RPC_E_CHANGED_MODE || hr == S_FALSE;
@@ -612,55 +612,64 @@ bool Renderer::SaveBackBufferPng(const wchar_t* path)
     return true;
 }
 
+//----------------------------------------------------------------------------
+//! 影の描画先 (シャドウマップ) へ切り替える
+//----------------------------------------------------------------------------
 void Renderer::BeginShadowPass()
 {
     if (!m_ShadowDSV)
         return;
 
-    // 影テクスチャがピクセルシェーダーへ割り当てられたままだと、
-    // 書き込み先としてバインドできない(同じリソースの読み書き衝突)。先に外す。
+    // シャドウマップがピクセルステージのスロット t1 に設定されたままだと、同じリソースの読み出しと書き込みが重なるため、
+    // 書き込み先として設定できない。先にスロットから外す
     ID3D11ShaderResourceView* nullSrv[1] = { nullptr };
     m_DeviceContext->PSSetShaderResources(1, 1, nullSrv);
 
-    // 深度だけを書くのでレンダーターゲットは割り当てない。
+    // 深度だけを書き込むため、レンダーターゲットは設定しない
     ID3D11RenderTargetView* nullRtv[1] = { nullptr };
     m_DeviceContext->OMSetRenderTargets(1, nullRtv, m_ShadowDSV.Get());
     m_DeviceContext->ClearDepthStencilView(
         m_ShadowDSV.Get(), D3D11_CLEAR_DEPTH, 1.0f, 0);
 
     D3D11_VIEWPORT viewport{};
-    viewport.Width = static_cast<float>(SHADOW_MAP_SIZE);
-    viewport.Height = static_cast<float>(SHADOW_MAP_SIZE);
-    viewport.MinDepth = 0.0f;
-    viewport.MaxDepth = 1.0f;
-    viewport.TopLeftX = 0.0f;
-    viewport.TopLeftY = 0.0f;
+    viewport.Width = static_cast<float>(SHADOW_MAP_SIZE);       // シャドウマップ全体に描く
+    viewport.Height = static_cast<float>(SHADOW_MAP_SIZE);      // シャドウマップ全体に描く
+    viewport.MinDepth = 0.0f;                                   // 深度の範囲の最小
+    viewport.MaxDepth = 1.0f;                                   // 深度の範囲の最大
+    viewport.TopLeftX = 0.0f;                                   // 左上の角から描く
+    viewport.TopLeftY = 0.0f;                                   // 左上の角から描く
     m_DeviceContext->RSSetViewports(1, &viewport);
 
     if (m_ShadowRasterizer)
         m_DeviceContext->RSSetState(m_ShadowRasterizer.Get());
 }
 
+//----------------------------------------------------------------------------
+//! 本描画の描画先へ戻し、書き込んだシャドウマップを参照できるように設定する
+//----------------------------------------------------------------------------
 void Renderer::EndShadowPass()
 {
     RestoreMainRenderTarget();
 
-    // 影生成用に深度バイアス付きのラスタライザへ切り替えていたので、
-    // 通常の背面カリングへ戻す。戻し忘れると本描画全体にバイアスが掛かる。
+    // 影の生成のために深度バイアス付きのラスタライザの状態へ切り替えていたため、通常の裏面カリングへ戻す
+    // 戻さないと、本描画の全体にバイアスが掛かる
     DisableCulling(true);
 
-    // 書き込んだ深度を、本描画から参照できるようにt1へ割り当てる。
+    // 書き込んだ深度を本描画から読み出せるように、ピクセルステージのスロット t1 に設定する
     if (m_ShadowSRV)
         m_DeviceContext->PSSetShaderResources(1, 1, m_ShadowSRV.GetAddressOf());
 }
 
+//----------------------------------------------------------------------------
+//! ライトから見たビュー射影行列と、影の参照の設定を書き込む
+//----------------------------------------------------------------------------
 void Renderer::SetLightViewProjection(const Matrix4x4& lightViewProjection, bool enabled, float normalOffset)
 {
     if (!m_ShadowBuffer)
         return;
 
     SHADOWPARAM param{};
-    // シェーダーへは転置して渡す(このプロジェクトの他の行列と同じ扱い)。
+    // 定数バッファーの行列は列優先で読み出されるため、他の行列と同じく転置して書き込む
     param.LightViewProjection = lightViewProjection.Transpose();
     param.Params = Vector4(
         1.0f / static_cast<float>(SHADOW_MAP_SIZE),
@@ -670,37 +679,34 @@ void Renderer::SetLightViewProjection(const Matrix4x4& lightViewProjection, bool
     m_DeviceContext->UpdateSubresource(m_ShadowBuffer.Get(), 0, nullptr, &param, 0, 0);
 }
 
+//----------------------------------------------------------------------------
+//! 本描画の描画先と、画面全体のビューポートを設定する
+//----------------------------------------------------------------------------
 void Renderer::RestoreMainRenderTarget()
 {
     ID3D11RenderTargetView* renderTarget = m_RenderTargetView.Get();
     m_DeviceContext->OMSetRenderTargets(1, &renderTarget, m_DepthStencilView.Get());
 
     D3D11_VIEWPORT viewport{};
-    viewport.Width = static_cast<float>(Application::GetWidth());
-    viewport.Height = static_cast<float>(Application::GetHeight());
-    viewport.MinDepth = 0.0f;
-    viewport.MaxDepth = 1.0f;
+    viewport.Width = static_cast<float>(Application::GetWidth());       // クライアント領域全体に描く
+    viewport.Height = static_cast<float>(Application::GetHeight());     // クライアント領域全体に描く
+    viewport.MinDepth = 0.0f;                                           // 深度の範囲の最小
+    viewport.MaxDepth = 1.0f;                                           // 深度の範囲の最大
     m_DeviceContext->RSSetViewports(1, &viewport);
 }
 
-/**
- * @brief 深度テスト（Zバッファ）の有効/無効を切り替えます。
- * @param Enable trueなら有効、falseなら無効
- * @details
- * 深度テストは、奥にあるものを正しく手前のものの裏に描画するための機能です。
- */
+//----------------------------------------------------------------------------
+//! 深度テストと深度の書き込みを、有効か無効に切り替える
+//----------------------------------------------------------------------------
 void Renderer::SetDepthEnable(bool Enable)
 {
     m_DeviceContext->OMSetDepthStencilState(
         Enable ? m_DepthStateEnable.Get() : m_DepthStateDisable.Get(), 0);
 }
 
-/**
- * @brief Alpha To Coverage（半透明表現用）のON/OFFを切り替えます。
- * @param Enable trueならATC有効、falseなら無効
- * @details
- * マルチサンプリング＋アルファブレンドの高度な合成を行う機能です。
- */
+//----------------------------------------------------------------------------
+//! 半透明合成のブレンドステートと、合成なしのブレンドステートを切り替える
+//----------------------------------------------------------------------------
 void Renderer::SetATCEnable(bool Enable)
 {
     float blendFactor[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
@@ -709,12 +715,9 @@ void Renderer::SetATCEnable(bool Enable)
         blendFactor, 0xffffffff);
 }
 
-/**
- * @brief 2D描画用に、単純なワールド・ビュー・プロジェクション行列をセットします。
- *
- * @details
- * 画面左上を原点とする2D直交投影行列を生成し、各行列バッファに設定します。
- */
+//----------------------------------------------------------------------------
+//! 画面の左上を原点とし、1単位を1ピクセルとする2D描画用の行列を設定する
+//----------------------------------------------------------------------------
 void Renderer::SetWorldViewProjection2D()
 {
     Matrix4x4 world = Matrix4x4::Identity.Transpose();
@@ -735,10 +738,9 @@ void Renderer::SetWorldViewProjection2D()
     m_DeviceContext->UpdateSubresource(m_ProjectionBuffer.Get(), 0, nullptr, &projection, 0, 0);
 }
 
-/**
- * @brief 任意のワールド行列をシェーダーにセットします。
- * @param WorldMatrix ワールド行列へのポインタ
- */
+//----------------------------------------------------------------------------
+//! ワールド行列を定数バッファーへ書き込み、GetWorldMatrix で返す値として保持する
+//----------------------------------------------------------------------------
 void Renderer::SetWorldMatrix(Matrix4x4* WorldMatrix)
 {
     m_currentWorldMatrix = *WorldMatrix;
@@ -746,39 +748,35 @@ void Renderer::SetWorldMatrix(Matrix4x4* WorldMatrix)
     m_DeviceContext->UpdateSubresource(m_WorldBuffer.Get(), 0, nullptr, &mat, 0, 0);
 }
 
-/**
- * @brief 任意のビュー行列をシェーダーにセットします。
- * @param ViewMatrix ビュー行列へのポインタ
- */
+//----------------------------------------------------------------------------
+//! ビュー行列を定数バッファーへ書き込む
+//----------------------------------------------------------------------------
 void Renderer::SetViewMatrix(Matrix4x4* ViewMatrix)
 {
     Matrix4x4 mat = ViewMatrix->Transpose();
     m_DeviceContext->UpdateSubresource(m_ViewBuffer.Get(), 0, nullptr, &mat, 0, 0);
 }
 
-/**
- * @brief 任意のプロジェクション行列をシェーダーにセットします。
- * @param ProjectionMatrix 射影行列へのポインタ
- */
+//----------------------------------------------------------------------------
+//! 射影行列を定数バッファーへ書き込む
+//----------------------------------------------------------------------------
 void Renderer::SetProjectionMatrix(Matrix4x4* ProjectionMatrix)
 {
     Matrix4x4 mat = ProjectionMatrix->Transpose();
     m_DeviceContext->UpdateSubresource(m_ProjectionBuffer.Get(), 0, nullptr, &mat, 0, 0);
 }
 
-/**
- * @brief マテリアル（表面材質）情報をセットします。
- * @param Material マテリアル情報
- */
+//----------------------------------------------------------------------------
+//! マテリアルを定数バッファーへ書き込む
+//----------------------------------------------------------------------------
 void Renderer::SetMaterial(MATERIAL Material)
 {
     m_DeviceContext->UpdateSubresource(m_MaterialBuffer.Get(), 0, nullptr, &Material, 0, 0);
 }
 
-/**
- * @brief ライト（光源）情報をセットします。
- * @param Light ライト情報
- */
+//----------------------------------------------------------------------------
+//! ライトを定数バッファーへ書き込み、GetLight で返す値として保持する
+//----------------------------------------------------------------------------
 void Renderer::SetLight(LIGHT Light)
 {
     m_DeviceContext->UpdateSubresource(m_LightBuffer.Get(), 0, nullptr, &Light, 0, 0);
@@ -787,19 +785,17 @@ void Renderer::SetLight(LIGHT Light)
     m_Light = Light;
 }
 
-/**
- * @brief ライト（光源）情報を取得します
- * @param Light ライト情報
- */
+//----------------------------------------------------------------------------
+//! 最後に SetLight で設定したライトを返す
+//----------------------------------------------------------------------------
 LIGHT Renderer::GetLight()
 {
     return m_Light;
 }
 
-/**
- * @brief 指定したブレンドステートをセットします。
- * @param nBlendState 使用するブレンドステートの種類
- */
+//----------------------------------------------------------------------------
+//! ブレンドステートを切り替える。範囲外の値は無視する
+//----------------------------------------------------------------------------
 void Renderer::SetBlendState(int nBlendState)
 {
     if (nBlendState >= 0 && nBlendState < MAX_BLENDSTATE) {
@@ -808,22 +804,21 @@ void Renderer::SetBlendState(int nBlendState)
     }
 }
 
-/**
- * @brief 面の除外（カリング）を無効または有効にします。
- * @param cullflag trueでカリングON（通常）、falseでカリングOFF（両面描画）
- */
+//----------------------------------------------------------------------------
+//! 裏面カリングを有効か無効に切り替える。深度バイアスはなくなる
+//----------------------------------------------------------------------------
 void Renderer::DisableCulling(bool cullflag)
 {
     D3D11_RASTERIZER_DESC rasterizerDesc{};
-    rasterizerDesc.FillMode = D3D11_FILL_SOLID;
-    rasterizerDesc.CullMode = cullflag ? D3D11_CULL_BACK : D3D11_CULL_NONE;
-    rasterizerDesc.FrontCounterClockwise = FALSE;
-    rasterizerDesc.DepthBias = 0;
-    rasterizerDesc.SlopeScaledDepthBias = 0.0f;
-    rasterizerDesc.DepthClipEnable = TRUE;
-    rasterizerDesc.ScissorEnable = FALSE;
-    rasterizerDesc.MultisampleEnable = FALSE;
-    rasterizerDesc.AntialiasedLineEnable = FALSE;
+    rasterizerDesc.FillMode = D3D11_FILL_SOLID;                                 // 面を塗りつぶす
+    rasterizerDesc.CullMode = cullflag ? D3D11_CULL_BACK : D3D11_CULL_NONE;     // true で裏向きの面を描かない、false で両面を描く
+    rasterizerDesc.FrontCounterClockwise = FALSE;                               // 時計回りの面を表とする
+    rasterizerDesc.DepthBias = 0;                                               // 影の描画で設定したバイアスを外す
+    rasterizerDesc.SlopeScaledDepthBias = 0.0f;                                 // 影の描画で設定したバイアスを外す
+    rasterizerDesc.DepthClipEnable = TRUE;                                      // 視錐台の前後の面の外側を描かない
+    rasterizerDesc.ScissorEnable = FALSE;                                       // シザー矩形で切り取らない
+    rasterizerDesc.MultisampleEnable = FALSE;                                   // マルチサンプリングを使わない
+    rasterizerDesc.AntialiasedLineEnable = FALSE;                               // 線のアンチエイリアスを使わない
 
     ComPtr<ID3D11RasterizerState> pRasterizerState;
     HRESULT hr = m_Device->CreateRasterizerState(&rasterizerDesc, pRasterizerState.GetAddressOf());
@@ -834,38 +829,32 @@ void Renderer::DisableCulling(bool cullflag)
 }
 
 
-/**
- * @brief ラスタライザステートのフィルモード（塗りつぶし/ワイヤーフレーム）を設定します。
- * @param FillMode D3D11_FILL_SOLID または D3D11_FILL_WIREFRAME
- */
+//----------------------------------------------------------------------------
+//! 塗りつぶしとワイヤーフレームを切り替える。裏面カリングは有効になる
+//----------------------------------------------------------------------------
 void Renderer::SetFillMode(D3D11_FILL_MODE FillMode)
 {
     D3D11_RASTERIZER_DESC rasterizerDesc{};
-    rasterizerDesc.FillMode = FillMode;
-    rasterizerDesc.CullMode = D3D11_CULL_BACK;
-    rasterizerDesc.DepthClipEnable = TRUE;
-    rasterizerDesc.MultisampleEnable = FALSE;
+    rasterizerDesc.FillMode = FillMode;                 // D3D11_FILL_SOLID か D3D11_FILL_WIREFRAME
+    rasterizerDesc.CullMode = D3D11_CULL_BACK;          // 裏向きの面を描かない
+    rasterizerDesc.DepthClipEnable = TRUE;              // 視錐台の前後の面の外側を描かない
+    rasterizerDesc.MultisampleEnable = FALSE;           // マルチサンプリングを使わない
 
     ComPtr<ID3D11RasterizerState> rs;
     m_Device->CreateRasterizerState(&rasterizerDesc, rs.GetAddressOf());
     m_DeviceContext->RSSetState(rs.Get());
 }
 
-/**
- * @brief 深度テストを常にパスさせる設定に変更します。
- *
- * @details
- * - 深度テストは有効（DepthEnable = TRUE）
- * - ただし、常に「描画OK」（DepthFunc = D3D11_COMPARISON_ALWAYS）
- * - 深度バッファにも書き込む（DepthWriteMask = ALL）
- */
+//----------------------------------------------------------------------------
+//! 手前の面があっても描き、深度も書き込む状態にする
+//----------------------------------------------------------------------------
 void Renderer::SetDepthAllwaysWrite()
 {
     D3D11_DEPTH_STENCIL_DESC depthStencilDesc{};
-    depthStencilDesc.DepthEnable = TRUE;
-    depthStencilDesc.DepthFunc = D3D11_COMPARISON_ALWAYS; // 常に深度テスト成功
-    depthStencilDesc.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ALL;
-    depthStencilDesc.StencilEnable = FALSE; // ステンシルテストは無効
+    depthStencilDesc.DepthEnable = TRUE;                                // 深度を書き込むために深度テストを有効にする
+    depthStencilDesc.DepthFunc = D3D11_COMPARISON_ALWAYS;               // 深度テストは常に通る
+    depthStencilDesc.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ALL;       // 描いた面の深度で上書きする
+    depthStencilDesc.StencilEnable = FALSE;                             // ステンシルは使わない
 
     ComPtr<ID3D11DepthStencilState> pDepthStencilState;
     HRESULT hr = m_Device->CreateDepthStencilState(&depthStencilDesc, pDepthStencilState.GetAddressOf());

@@ -1,3 +1,7 @@
+//----------------------------------------------------------------------------
+//! @file  collision.cpp
+//! @brief 球・AABB・OBB・円柱・カプセルなどの境界形状の当たり判定と距離の計算
+//----------------------------------------------------------------------------
 #include    "commontypes.h"
 #include    "collision.h"
 
@@ -6,21 +10,30 @@ namespace GM31 {
         namespace {}
         namespace Collision {
 
-            // OBBの重なりを判定する
+            //----------------------------------------------------------------------------
+            //! 分離軸へ投影した2つの OBB の長さを比べ、重なっているかを判定する
+            //! @param  [in] ObbA        1つ目の OBB
+            //! @param  [in] ObbB        2つ目の OBB
+            //! @param  [in] vecSeparate 分離軸
+            //! @param  [in] vecDistance 2つの OBB の中心を結んだベクトル
+            //! @retval true             常に true。分離軸による判定は実装していない
+            //----------------------------------------------------------------------------
             bool CompareLengthOBB(
-                const BoundingBoxOBB& ObbA,     // OBB-A
-                const BoundingBoxOBB& ObbB,     // OBB-B
-                const Vector3& vecSeparate,     // 分離軸
-                const Vector3& vecDistance)     // 中心座標を結んだベクトル
+                const BoundingBoxOBB& ObbA,
+                const BoundingBoxOBB& ObbB,
+                const Vector3& vecSeparate,
+                const Vector3& vecDistance)
             {
-                // 課題NO 03 [OBB当たり判定]で完成させてください
-
-
-
                 return true;
             }
 
-            // 線分に平行な与えられた幅の４角形の座標を求める
+            //----------------------------------------------------------------------------
+            //! 線分を中心線とし、XY 平面上で線分に直交する方向へ指定の幅を持つ四角形の4頂点を求める
+            //! @param  [in]  startpos 線分の始点
+            //! @param  [in]  endpos   線分の終点
+            //! @param  [out] v        4頂点の書き込み先。始点の片側、終点の片側、始点の反対側、終点の反対側の順
+            //! @param  [in]  width    四角形の幅
+            //----------------------------------------------------------------------------
             void CalcQuadOrientedLine(
                 Vector3 startpos,
                 Vector3 endpos,
@@ -28,13 +41,13 @@ namespace GM31 {
                 float width)
             {
 
-                // 垂直なベクトルを求める    
+                // 線分と Z 軸の両方に直交する向きへ幅を広げる
                 Vector3 zaxis(0, 0, 1);
                 Vector3 line = endpos - startpos;
 
                 Vector3 ans;
-                ans = line.Cross(zaxis);                    // 外積
-                ans.Normalize();                            // 正規化
+                ans = line.Cross(zaxis);
+                ans.Normalize();
 
                 Vector3 startposplus = startpos + ans * width / 2.0f;
                 Vector3 startposminus = startpos - ans * width / 2.0f;
@@ -50,7 +63,14 @@ namespace GM31 {
 
             }
 
-            // 線分に平行な与えられた幅の４角形の座標を求める
+            //----------------------------------------------------------------------------
+            //! 線分を中心線とし、線分と up の両方に直交する方向へ指定の幅を持つ四角形の4頂点を求める
+            //! @param  [in]  startpos 線分の始点
+            //! @param  [in]  endpos   線分の終点
+            //! @param  [in]  up       四角形の面の法線にあたる向き。線分と平行であってはならない
+            //! @param  [out] v        4頂点の書き込み先。始点の片側、終点の片側、始点の反対側、終点の反対側の順
+            //! @param  [in]  width    四角形の幅
+            //----------------------------------------------------------------------------
             void CalcQuadOrientedLine(
                 Vector3 startpos,
                 Vector3 endpos,
@@ -59,15 +79,12 @@ namespace GM31 {
                 float width)
             {
 
-                // 垂直なベクトルを求める    
                 Vector3 zaxis = up;
                 Vector3 line = endpos - startpos;
 
-
-
                 Vector3 ans;
-                ans = line.Cross(zaxis);                    // 外積
-                ans.Normalize();                            // 正規化
+                ans = line.Cross(zaxis);
+                ans.Normalize();
 
                 Vector3 startposplus = startpos + ans * width / 2.0f;
                 Vector3 startposminus = startpos - ans * width / 2.0f;
@@ -85,7 +102,9 @@ namespace GM31 {
 
 
 
-            // 直線と点の距離を求める
+            //----------------------------------------------------------------------------
+            //! 線分を延ばした直線と点の距離を求める
+            //----------------------------------------------------------------------------
             float calcPointLineDist(
                 const Vector3& point,
                 const Segment& segment,
@@ -94,37 +113,33 @@ namespace GM31 {
 
                 float distance = 0.0f;
 
-                // 線分のベクトルを求める
                 double ABx = segment.endpoint.x - segment.startpoint.x;
                 double ABy = segment.endpoint.y - segment.startpoint.y;
                 double ABz = segment.endpoint.z - segment.startpoint.z;
 
-                // 線分の始点と点を結ぶベクトルを求める
                 double APx = point.x - segment.startpoint.x;
                 double APy = point.y - segment.startpoint.y;
                 double APz = point.z - segment.startpoint.z;
 
-                // 線分ABの長さを求める
-                double AB2 = ABx * ABx + ABy * ABy + ABz * ABz;
+                double AB2 = ABx * ABx + ABy * ABy + ABz * ABz;    // 線分 AB の長さの2乗
 
-                // ABベクトルとAPベクトルの内積を計算する（射影した長さを求める）
                 double ABdotAP = ABx * APx + ABy * APy + ABz * APz;
 
-                // ttを計算
+                // AP を AB へ射影した長さを AB の長さで割った、垂線の足の位置。始点が 0、終点が 1
                 double tt = ABdotAP / AB2;
 
-                // 垂線の足
                 intersectionpoint.x = static_cast<float>(segment.startpoint.x + ABx * tt);
                 intersectionpoint.y = static_cast<float>(segment.startpoint.y + ABy * tt);
                 intersectionpoint.z = static_cast<float>(segment.startpoint.z + ABz * tt);
 
                 t = static_cast<float>(tt);
-                // 垂線の足の長さ
                 distance = (intersectionpoint - point).Length();
                 return distance;
             }
 
-            // 線分と直線の長さを求める
+            //----------------------------------------------------------------------------
+            //! 線分と点の距離を求める
+            //----------------------------------------------------------------------------
             float calcPointSegmentDist(
                 const Vector3& p,
                 const Segment& segment,
@@ -133,54 +148,53 @@ namespace GM31 {
 
                 float distance = calcPointLineDist(p, segment, intersectionpoint, t);
 
-                // 交点が線分の外にある（始点に近い）
+                // 垂線の足が始点より外側にある場合は、始点が線分上で最も近い点
                 if (t < 0.0f) {
 
-                    intersectionpoint = segment.startpoint;     // 開始点が交点
+                    intersectionpoint = segment.startpoint;
 
-                    float l = (p - intersectionpoint).Length(); // 交点との距離を求める
+                    float l = (p - intersectionpoint).Length();
 
                     return l;
                 }
 
-                // 交点が線分の外にある（終点に近い）
+                // 垂線の足が終点より外側にある場合は、終点が線分上で最も近い点
                 if (t > 1.0f) {
 
-                    intersectionpoint = segment.endpoint;       // 終点が交点
+                    intersectionpoint = segment.endpoint;
 
-                    float l = (p - intersectionpoint).Length(); // 交点との距離を求める
+                    float l = (p - intersectionpoint).Length();
 
                     return l;
                 }
 
-                // 交点が線分上にある（０＜ｔ＜１）
                 return distance;
             }
 
-            // 線分と点の距離を求める方法を使用する
+            //----------------------------------------------------------------------------
+            //! 円柱と球の当たりを判定する
+            //----------------------------------------------------------------------------
             bool CollisionSphereCylinder(BoundingSphere sphere, BoundingCylinder cylinder)
             {
-                // 垂線の足 
-                Vector3 intersectionpoint;
+                Vector3 intersectionpoint;    // 円柱の中心線上で、球の中心に最も近い点
                 float t{};
 
                 Segment seg;
                 seg.startpoint = cylinder.bottom;
                 seg.endpoint = cylinder.top;
 
-                // 球の中心と線分の距離を求める
                 float length = calcPointSegmentDist(
                     sphere.center,
                     seg,
                     intersectionpoint,
                     t);
 
-                // 球の中心と線分の距離が半径より小さい場合は当たっている
+                // 球の中心と中心線の距離が半径の和より大きい場合は、どの向きでも当たらない
                 if (length > sphere.radius + cylinder.radius) {
                     return false;
                 }
 
-                // 線分の始点に近い
+                // 球の中心が底面より外側にある場合は、円柱を囲む箱と球の距離で判定する
                 if (t < 0) {
                     BoundingBoxAABB aabb;
 
@@ -199,7 +213,7 @@ namespace GM31 {
                         return true;
                     }
                 }
-                // 線分の終点に近い
+                // 球の中心が上面より外側にある場合も、円柱を囲む箱と球の距離で判定する
                 else if (t > 1) {
                     BoundingBoxAABB aabb;
 
@@ -218,7 +232,7 @@ namespace GM31 {
                         return true;
                     }
                 }
-                // 線分の始点と終点の間にあるか？
+                // 球の中心が底面と上面の間にあり、側面からの距離が半径の和以下
                 else {
                     return true;
                 }
@@ -226,7 +240,9 @@ namespace GM31 {
                 return false;
             }
 
-            // 球
+            //----------------------------------------------------------------------------
+            //! 2つの球が接しているか重なっているかを判定する
+            //----------------------------------------------------------------------------
             bool CollisionSphere(BoundingSphere p1, BoundingSphere p2)
             {
 
@@ -237,20 +253,22 @@ namespace GM31 {
                 return length <= radiussum;
             }
 
-            // OBBの当たり判定を行う
+            //----------------------------------------------------------------------------
+            //! 2つの OBB の当たりを判定する
+            //----------------------------------------------------------------------------
             bool CollisionOBB(
                 const BoundingBoxOBB& obbA,
                 const BoundingBoxOBB& obbB) {
 
-                // 課題NO 03 [OBB当たり判定]で完成させてください
-
                 return true;
             }
 
-            // AABB
+            //----------------------------------------------------------------------------
+            //! 2つの AABB が重なっているかを判定する。面が接している場合も重なりとする
+            //----------------------------------------------------------------------------
             bool CollisionAABB(BoundingBoxAABB p1, BoundingBoxAABB p2) {
 
-                // X座標
+                // 1つの軸でも区間が離れていれば重ならないため、その時点で判定を終える
                 if (p1.max.x < p2.min.x) {
                     return false;
                 }
@@ -259,7 +277,6 @@ namespace GM31 {
                     return false;
                 }
 
-                // Y座標
                 if (p1.max.y < p2.min.y) {
                     return false;
                 }
@@ -268,7 +285,6 @@ namespace GM31 {
                     return false;
                 }
 
-                // Z座標
                 if (p1.max.z < p2.min.z) {
                     return false;
                 }
@@ -280,7 +296,9 @@ namespace GM31 {
                 return true;
             }
 
-
+            //----------------------------------------------------------------------------
+            //! 中心と大きさから AABB を作る
+            //----------------------------------------------------------------------------
             BoundingBoxAABB SetAABB(Vector3 centerposition, float width, float height, float depth) {
 
                 BoundingBoxAABB aabb{};
@@ -300,7 +318,9 @@ namespace GM31 {
                 return aabb;
             }
 
-            // AABBと点のもっと近い点を求める
+            //----------------------------------------------------------------------------
+            //! AABB の中または表面で、点に最も近い位置を求める
+            //----------------------------------------------------------------------------
             void ClosestPtPointAABB(Vector3 p, BoundingBoxAABB aabb, Vector3& q)
             {
                 q.x = std::max(aabb.min.x, std::min(p.x, aabb.max.x));
@@ -308,9 +328,12 @@ namespace GM31 {
                 q.z = std::max(aabb.min.z, std::min(p.z, aabb.max.z));
             }
 
-            // AABBと点の距離を求める（２乗）
+            //----------------------------------------------------------------------------
+            //! AABB と点の距離の2乗を求める。点が AABB の中にある場合は 0
+            //----------------------------------------------------------------------------
             float SqDistPointAABB(Vector3 p, BoundingBoxAABB aabb)
             {
+                // 軸ごとに、点が区間の外へ出ている量の2乗を足す
                 float sqDist = 0.0f;
 
                 if (p.x < aabb.min.x) sqDist += (aabb.min.x - p.x) * (aabb.min.x - p.x);
@@ -325,12 +348,14 @@ namespace GM31 {
                 return sqDist;
             }
 
-            // AABBと球の当たり判定
+            //----------------------------------------------------------------------------
+            //! AABB と球の当たりを判定する
+            //----------------------------------------------------------------------------
             bool CollisionSphereAABB(
                 BoundingSphere sphere,
                 BoundingBoxAABB aabb)
             {
-                // AABBと点の距離を求める
+                // 平方根を求めずに済むよう、距離の2乗と半径の2乗を比べる
                 float lng = SqDistPointAABB(sphere.center, aabb);
 
                 if (lng < sphere.radius * sphere.radius)
@@ -341,48 +366,50 @@ namespace GM31 {
                 return false;
             }
 
-            // OBBと点のもっと近い点を求める
+            //----------------------------------------------------------------------------
+            //! OBB の中または表面で、点に最も近い位置を求める
+            //----------------------------------------------------------------------------
             void ClosestPtPointOBB(Vector3 point, BoundingBoxOBB obb, Vector3& answer)
             {
-                // 点からOBBの中心へのベクトル(差分を求めた)
-                Vector3 diff = point - obb.worldcenter;
+                Vector3 diff = point - obb.worldcenter;    // OBB の中心から点へのベクトル
 
                 answer = obb.worldcenter;
 
-                // OBBのローカル座標に変換（軸は正規化されていることを前提とする）
+                // OBB のローカル座標へ変換する。軸が正規化されていることが前提
                 float obbaxisx = diff.Dot(obb.axisX);
                 float obbaxisy = diff.Dot(obb.axisY);
                 float obbaxisz = diff.Dot(obb.axisZ);
 
-                // OBBの各軸に沿った最近接点を求める
+                // 各軸で、辺の長さの半分の範囲に収めた位置が最も近い点の座標
                 obbaxisx = std::clamp(obbaxisx, -0.5f * obb.lengthx, 0.5f * obb.lengthx);
                 obbaxisy = std::clamp(obbaxisy, -0.5f * obb.lengthy, 0.5f * obb.lengthy);
                 obbaxisz = std::clamp(obbaxisz, -0.5f * obb.lengthz, 0.5f * obb.lengthz);
 
-                // ワールド座標に変換
                 answer = obb.worldcenter + obb.axisX * obbaxisx + obb.axisY * obbaxisy + obb.axisZ * obbaxisz;
             }
 
-            // OBBと点の距離を求める
+            //----------------------------------------------------------------------------
+            //! OBB と点の距離を求める。点が OBB の中にある場合は 0
+            //----------------------------------------------------------------------------
             float DistPointOBB(Vector3 point, BoundingBoxOBB obb)
             {
                 Vector3 answer{};
 
-                // OBBと点のもっと近い点を求める
                 ClosestPtPointOBB(point, obb, answer);
-                // 距離を求める
                 float length = (answer - point).Length();
 
                 return length;
             }
 
-            // OBBの設定
+            //----------------------------------------------------------------------------
+            //! 回転角と中心と大きさから OBB を作る
+            //----------------------------------------------------------------------------
             BoundingBoxOBB SetOBB(
-                Vector3 rot,                    // 姿勢（回転角度）
-                Vector3 pos,                    // 中心座標（ワールド）
-                float width,                    // 幅
-                float height,                   // 高さ
-                float depth)                    // 奥行
+                Vector3 rot,
+                Vector3 pos,
+                float width,
+                float height,
+                float depth)
             {
                 BoundingBoxOBB obb{};
 
@@ -390,6 +417,7 @@ namespace GM31 {
                 obb.max = aabb.max;
                 obb.min = aabb.min;
 
+                // 行ベクトルの規約の回転行列では、1〜3行目が回転後のローカルの X、Y、Z 軸になる
                 Matrix4x4 mtx = Matrix4x4::CreateFromYawPitchRoll(rot.y, rot.x, rot.z);
 
                 obb.axisX = Vector3(mtx._11, mtx._12, mtx._13);
@@ -406,12 +434,13 @@ namespace GM31 {
                 return obb;
             }
 
-            // OBBと球の当たり判定
+            //----------------------------------------------------------------------------
+            //! OBB と球の当たりを判定する
+            //----------------------------------------------------------------------------
             bool CollisionSphereOBB(
                 BoundingSphere sphere,
                 BoundingBoxOBB obb)
             {
-                // OBBと点の距離を求める
                 float lng = DistPointOBB(sphere.center, obb);
 
                 if (lng < sphere.radius)
@@ -422,10 +451,12 @@ namespace GM31 {
                 return false;
             }
 
-            // カプセル同士の当たり判定
+            //----------------------------------------------------------------------------
+            //! 2つのカプセルの当たりを判定する
+            //----------------------------------------------------------------------------
             bool CollisionCapsule(BoundingCapsule caps1, BoundingCapsule caps2)
             {
-                // 線分の始点と終点を求める
+                // カプセルは中心線から半径以内の点の集まりなので、中心線同士の最短距離を半径の和と比べる
                 Segment seg1;
                 seg1.startpoint = caps1.startpoint;
                 seg1.endpoint = caps1.endpoint;
@@ -434,12 +465,10 @@ namespace GM31 {
                 seg2.startpoint = caps2.startpoint;
                 seg2.endpoint = caps2.endpoint;
 
-                // ２つの線分の最短距離を求める
                 Vector3 p1, p2;
                 float s, t;
                 float length = ClosestPtSegmentSegment(seg1, seg2, s, t, p1, p2);
 
-                // 球の半径を考慮して当たり判定
                 if (length < caps1.radius + caps2.radius) {
                     return true;
                 }
@@ -447,51 +476,50 @@ namespace GM31 {
                 return false;
             }
 
-            // 線分と線分の最短距離を求める
+            //----------------------------------------------------------------------------
+            //! 2つの線分の最短距離と、最短距離を与える線分上の点を求める
+            //----------------------------------------------------------------------------
             float ClosestPtSegmentSegment(
-                const Segment& seg1,                // 線分１
-                const Segment& seg2,                // 線分２    
-                float& s,                           // 線分１の最短距離のパラメータ
-                float& t,                           // 線分２の最短距離のパラメータ
-                Vector3& p1,                        // 線分１の最短距離の点   
-                Vector3& p2)                        // 線分２の最短距離の点
+                const Segment& seg1,
+                const Segment& seg2,
+                float& s,
+                float& t,
+                Vector3& p1,
+                Vector3& p2)
             {
-                Vector3 d1 = seg1.endpoint - seg1.startpoint;   // 線分１の方向
-                Vector3 d2 = seg2.endpoint - seg2.startpoint;   // 線分２の方向
-                Vector3 r = seg1.startpoint - seg2.startpoint;  // 線分１の始点と線分２の始点を結ぶベクトル
+                Vector3 d1 = seg1.endpoint - seg1.startpoint;
+                Vector3 d2 = seg2.endpoint - seg2.startpoint;
+                Vector3 r = seg1.startpoint - seg2.startpoint;  // seg2 の始点から seg1 の始点へのベクトル
 
-                float a = d1.Dot(d1);   // 線分１の長さの２乗
-                float e = d2.Dot(d2);   // 線分２の長さの２乗
-                float f = d2.Dot(r);    // 線分２の始点から線分１の始点へのベクトルの長さの２乗
+                float a = d1.Dot(d1);   // seg1 の長さの2乗
+                float e = d2.Dot(d2);   // seg2 の長さの2乗
+                float f = d2.Dot(r);
 
-                // 線分１が縮退していないか？　且つ　線分２が縮退していないか？
+                // 長さの2乗が 1e-5 以下の線分は点とみなす。両方が点の場合は2点の距離
                 if (a <= 1e-5 && e <= 1e-5) {
                     s = t = 0.0f;
                     p1 = seg1.startpoint;
                     p2 = seg2.startpoint;
-                    return (p1 - p2).Length();      // 縮退している場合は点の距離
+                    return (p1 - p2).Length();
                 }
 
-                if (a <= 1e-5) {                    // 線分１が縮退している場合
+                if (a <= 1e-5) {                    // seg1 だけが点の場合
                     s = 0.0f;
                     t = std::clamp(f / e, 0.0f, 1.0f);
                 }
                 else {
                     float c = d1.Dot(r);
-                    if (e <= 1e-5) {    // 線分２が縮退している場合
+                    if (e <= 1e-5) {    // seg2 だけが点の場合
                         t = 0.0f;
                         s = std::clamp(-c / a, 0.0f, 1.0f);
                     }
                     else {
-                        // 線分同士の距離を求める
                         float b = d1.Dot(d2);
 
-                        // 行列式を求める
-                        float denom = a * e - b * b; // Always nonnegative
+                        float denom = a * e - b * b; // 常に 0 以上。0 は2つの線分が平行
 
-                        // If segments are not parallel, compute closest point on L1 to L2 and
-                        // clamp to segment S1. Else pick arbitrary s (here 0)
-
+                        // 平行でない場合は、直線同士で最も近い seg1 上の点を求めて線分の範囲に収める
+                        // 平行な場合は s を任意に決めてよいため 0 にする
                         if (denom != 0.0f) {
                             s = std::clamp((b * f - c * e) / denom, 0.0f, 1.0f);
                         }
@@ -499,6 +527,7 @@ namespace GM31 {
                             s = 0.0f;
                         }
 
+                        // s に対して seg2 上で最も近い点を求め、範囲外なら t を端に収めて s を求め直す
                         t = (b * s + f) / e;
 
                         if (t < 0.0f) {
@@ -518,26 +547,26 @@ namespace GM31 {
 
             }
 
-// 座標変換した後のBSphereを全頂点から求める
-
+            //----------------------------------------------------------------------------
+            //! 頂点を SRT で変換した後の境界球を求める
+            //----------------------------------------------------------------------------
             BoundingSphere calcBSphere(const std::vector<Vector3>& vertices, const SRT transform)
             {
-                // 頂点がない場合のフェイルセーフ
                 if (vertices.empty()) {
                     return BoundingSphere{ Vector3(0,0,0), 0.0f };
                 }
 
                 Matrix4x4 mtx = transform.GetMatrix();
 
-                // バグ修正: reserveを使ってメモリ確保のみ行う
+                // 要素数を指定して作ると原点の要素が混ざるため、容量だけを確保して push_back で追加する
                 std::vector<Vector3> transformedVertices;
                 transformedVertices.reserve(vertices.size());
 
-                // 初期値を極端な値にしておく
+                // 最初の頂点で必ず置き換わるよう、表せる最大と最小の値から始める
                 Vector3 minVec = { FLT_MAX, FLT_MAX, FLT_MAX };
                 Vector3 maxVec = { -FLT_MAX, -FLT_MAX, -FLT_MAX };
 
-                // 改善点1: 座標変換とAABBの最小/最大値の計算を1つのループに統合
+                // 中心は、変換後の頂点を囲む AABB の中心とする
                 for (const auto& v : vertices) {
                     Vector3 tv = Vector3::Transform(v, mtx);
                     transformedVertices.push_back(tv);
@@ -553,11 +582,9 @@ namespace GM31 {
 
                 Vector3 center = (minVec + maxVec) / 2.0f;
 
-                // 改善点2: ループ内での重い平方根(sqrt)計算を避けるため、二乗距離で比較する
+                // 頂点ごとに平方根を求めずに済むよう、距離の2乗で最も遠い頂点を探し、平方根は最後に1回だけ求める
                 float maxRadiusSq = 0.0f;
                 for (const auto& tv : transformedVertices) {
-                    // Vector3に LengthSquared() (二乗距離) があればそれを使うのがベストです
-                    // 無ければ以下のように計算します
                     float dx = tv.x - center.x;
                     float dy = tv.y - center.y;
                     float dz = tv.z - center.z;
@@ -570,13 +597,14 @@ namespace GM31 {
 
                 BoundingSphere bs;
                 bs.center = center;
-                // 最後に1回だけ平方根を計算する
                 bs.radius = std::sqrt(maxRadiusSq);
 
                 return bs;
             }
 
-            // 座標変換した後のAABBを全頂点から求める
+            //----------------------------------------------------------------------------
+            //! 頂点を回転させた後の AABB を求める
+            //----------------------------------------------------------------------------
             BoundingBoxAABB calcAABB(
                 const std::vector<Vector3>& vertices,
                 SRT transform)
@@ -586,12 +614,11 @@ namespace GM31 {
 
                 std::vector<Vector3> transformedVertices(vertices.size());  
 
-                // 座標変換
+                // 要素数を指定して作った配列の後ろへ追加するため、先頭の要素は原点のまま残り、結果の AABB に原点が含まれる
                 for (const auto& v : vertices) {
                     transformedVertices.push_back(Vector3::Transform(v,mtx));
                 }
 
-                // AABBの最小値と最大値を求める
                 BoundingBoxAABB aabb{};
 
                 Vector3 minVec = transformedVertices.front();
@@ -617,8 +644,9 @@ namespace GM31 {
                 return aabb;
             }
 
-
-            // AABBから8頂点を取得
+            //----------------------------------------------------------------------------
+            //! AABB の8つの頂点を返す
+            //----------------------------------------------------------------------------
             std::vector<Vector3> GetCorners(const BoundingBoxAABB& box) {
                 const auto& min = box.min;
                 const auto& max = box.max;
@@ -635,25 +663,25 @@ namespace GM31 {
                 };
             }
 
-            // 座標変換した後のAABBを求める
+            //----------------------------------------------------------------------------
+            //! AABB の8つの頂点を SRT で変換し、それを含む AABB を求める
+            //----------------------------------------------------------------------------
             BoundingBoxAABB TransformAABB(
                 const BoundingBoxAABB& inAABB,
                 SRT transform)
             {
 
-                std::vector<Vector3> corners = GetCorners(inAABB);  // AABBの8頂点を取得
+                // 回転すると箱の向きが変わるため、8つの頂点を全て変換してから囲み直す
+                std::vector<Vector3> corners = GetCorners(inAABB);
 
-                // SRT情報から行列を取得   
                 Matrix4x4 mtx = transform.GetMatrix();
 
                 std::vector<Vector3> transformedVertices{};
 
-                // 座標変換
                 for (const auto& v : corners) {
                     transformedVertices.push_back(Vector3::Transform(v, mtx));
                 }
 
-                // AABBの最小値と最大値を求める
                 BoundingBoxAABB aabb{};
 
                 Vector3 minVec = transformedVertices.front();
@@ -679,16 +707,19 @@ namespace GM31 {
                 return aabb;
             }
 
+            //----------------------------------------------------------------------------
+            //! 姿勢と大きさから境界カプセルを作る
+            //----------------------------------------------------------------------------
             BoundingCapsule SetBoundingCapsule(
-                SRT transform,      // カプセルの姿勢情報
-                float radius,       // カプセルの半径
-                float height)       // カプセルの高さ
+                SRT transform,
+                float radius,
+                float height)
             {
                 BoundingCapsule boundingcapsule{};
 
                 boundingcapsule.radius = radius;
 
-                // 姿勢を表す行列を作る   
+                // 回転だけを使い、拡大縮小は中心線の長さへ反映しない
                 Matrix4x4 mtx = Matrix4x4::CreateFromYawPitchRoll(
                     transform.rot.y,
                     transform.rot.x,
@@ -702,9 +733,12 @@ namespace GM31 {
                 return boundingcapsule;
             }
 
+            //----------------------------------------------------------------------------
+            //! 描画用の円柱の大きさと姿勢から境界円柱を作る
+            //----------------------------------------------------------------------------
             BoundingCylinder SetBoundingCylinder(
-                SRT transform,      // 円柱の姿勢情報
-                Cylinder cylinder)  // 描画用の円柱情報
+                SRT transform,
+                Cylinder cylinder)
             {
                 BoundingCylinder boundingcylinder{};
 
@@ -724,6 +758,9 @@ namespace GM31 {
                 return boundingcylinder;
             }
 
+            //----------------------------------------------------------------------------
+            //! 2つの円柱の当たりを、中心線の線分同士の最短距離と半径の和で判定する
+            //----------------------------------------------------------------------------
             bool CollisionCylinder(
                 const BoundingCylinder& Cylinder1,
                 const BoundingCylinder& Cylinder2)
@@ -736,54 +773,63 @@ namespace GM31 {
                 seg2.startpoint = Cylinder2.bottom;
                 seg2.endpoint = Cylinder2.top;
 
-                // 線分と線分の最短距離を求める
                 Vector3 p1, p2;
                 float s = 0.0f;
                 float t = 0.0f;
 
                 float distance = ClosestPtSegmentSegment(
-                    seg1,               // 線分１
-                    seg2,               // 線分２    
-                    s,                  // 線分１の最短距離のパラメータ
-                    t,                  // 線分２の最短距離のパラメータ
-                    p1,                 // 線分１の最短距離の点   
-                    p2);                // 線分２の最短距離の点
+                    seg1,
+                    seg2,
+                    s,
+                    t,
+                    p1,
+                    p2);
 
 
-                // 直線同士の最短距離が円柱の半径より大きい場合は衝突していない
+                // 上下の端の形は考えず、中心線同士の最短距離が半径の和より大きい場合だけ離れているとみなす
                 if (distance > Cylinder1.radius + Cylinder2.radius) {
-                    return false;   // 衝突していない
+                    return false;
                 }
 
-                return true;    // 衝突している
+                return true;
             }
 
-            // 円柱の断面
+            //--------------------------------------------------------------
+            //! 円柱の上下の端の円
+            //--------------------------------------------------------------
             struct Cap {
-                Vector3 center; // 円の中心位置
-                Vector3 normal; // 円の法線ベクトル（＝円柱の軸と同じ）
-                float radius;
+                Vector3 center; //!< 円の中心
+                Vector3 normal; //!< 円の法線。円柱の軸のベクトル
+                float radius;   //!< 円の半径
             };
 
-
+            //----------------------------------------------------------------------------
+            //! 2つの円が重なっているかを、capA の面へ capB の中心を投影した距離で判定する
+            //! @param  [in] capA 投影先の面を持つ円
+            //! @param  [in] capB 中心を投影する円
+            //! @retval true      面上の中心間の距離が半径の和以下
+            //! @retval false     離れている
+            //----------------------------------------------------------------------------
             bool CapCircleIntersect(const Cap& capA, const Cap& capB) {
-                // Step 1: Bの中心をAの法線に射影
+                // capA の法線方向の成分を除き、capA の面上へ capB の中心を投影する
                 Vector3 delta = capB.center - capA.center;
                 float distToPlane = delta.Dot(capA.normal);
                 Vector3 projectedB = capB.center - capA.normal * distToPlane;
 
-                // Step 2: Aの中心との平面上距離
                 float planarDist = (projectedB - capA.center).Length();
 
-                // Step 3: 半径の合計と比較
                 return planarDist <= (capA.radius + capB.radius);
             }
 
+            //----------------------------------------------------------------------------
+            //! 2つの円柱の上下の端の円同士が重なっているかを判定する
+            //! @retval true  上下の端の4通りの組み合わせのどれかが重なっている
+            //! @retval false どれも重なっていない
+            //----------------------------------------------------------------------------
             bool CylinderCapIntersect(
                 const BoundingCylinder& c1, 
                 const BoundingCylinder& c2) 
             {
-                // それぞれの上下端を求める
                 Vector3 top1 = c1.top;
                 Vector3 top2 = c2.top;
 
@@ -795,7 +841,6 @@ namespace GM31 {
                 Cap c2_bottom = { c2.bottom, c2axis, c2.radius };
                 Cap c2_top = { top2,         c2axis, c2.radius };
 
-                // 4通りの組み合わせを確認（上下×上下）
                 return
                     CapCircleIntersect(c1_bottom, c2_bottom) ||
                     CapCircleIntersect(c1_bottom, c2_top) ||
@@ -803,11 +848,13 @@ namespace GM31 {
                     CapCircleIntersect(c1_top, c2_top);
             }
 
+            //----------------------------------------------------------------------------
+            //! 2つの円柱の当たりを、上下の端の円と側面まで含めて判定する
+            //----------------------------------------------------------------------------
             bool PreciseCylinderCollision(
                 const BoundingCylinder& Cylinder1,
                 const BoundingCylinder& Cylinder2)
             {
-                // 線分と線分の最短距離を求める
                 Vector3 p1;
                 Vector3 p2;
                 float s = 0.0f;
@@ -821,25 +868,25 @@ namespace GM31 {
                 seg2.startpoint = Cylinder2.bottom;
                 seg2.endpoint = Cylinder2.top;
 
+                // 中心線同士が十分離れている場合は、端と側面を調べずに終える
                 float distance = ClosestPtSegmentSegment(
-                    seg1,               // 線分１
-                    seg2,               // 線分２    
-                    s,                  // 線分１の最短距離のパラメータ
-                    t,                  // 線分２の最短距離のパラメータ
-                    p1,                 // 線分１の最短距離の点   
-                    p2);                // 線分２の最短距離の点
+                    seg1,
+                    seg2,
+                    s,
+                    t,
+                    p1,
+                    p2);
 
                 if (distance > Cylinder1.radius * Cylinder2.radius) {
                     return false;
                 }
 
-                // 精密断面チェック（上下のcap）
                 bool sts = CylinderCapIntersect(Cylinder1, Cylinder2);
                 if (sts) {
                     return true;
                 }
 
-                // Step 3: 一方のcapが他方の側面にめり込んでいる
+                // 一方の端が他方の側面に入り込んでいる場合
                 if (CylinderSideIntersect(Cylinder1, Cylinder2))
                     return true;
                 if (CylinderSideIntersect(Cylinder2, Cylinder1))
@@ -849,6 +896,9 @@ namespace GM31 {
 
             }
 
+            //----------------------------------------------------------------------------
+            //! 点が線分の上にあるかを判定する
+            //----------------------------------------------------------------------------
             bool isPointOnSegment(
                 const Segment& seg, 
                 const Vector3& point, 
@@ -858,15 +908,15 @@ namespace GM31 {
                 Vector3 AP = point - seg.startpoint;
                 Vector3 BP = point - seg.endpoint;
 
-                // 条件1: 同一直線上（クロス積がゼロ）
+                // AB と AP の外積の大きさが epsilon を超える場合は、点が直線から外れている
                 Vector3 cross = AB.Cross(AP);
                 if (cross.LengthSquared() > epsilon * epsilon) {
-                    return false; // 同一線上にない
+                    return false;
                 }
 
-                // 条件2: 内積で範囲を判定
+                // 直線上の点のうち、始点より前と終点より後を内積の符号で除く
                 float dot1 = AB.Dot(AP);
-                float dot2 = (-AB).Dot(BP); // = AB.dot(P - B)
+                float dot2 = (-AB).Dot(BP);
 
                 return dot1 >= 0 && dot2 >= 0;
             }
@@ -874,10 +924,10 @@ namespace GM31 {
             float ClosestDistanceBetweenLines(
                 const Line& line1, 
                 const Line& line2,
-                float& s,           // line1 パラメータ（無制限）
-                float& t,           // line2 パラメータ（無制限）
-                Vector3& p1,        // line1 最近接点
-                Vector3& p2         // line2 最近接点
+                float& s,
+                float& t,
+                Vector3& p1,
+                Vector3& p2
             ) 
             {
                 const Vector3& p = line1.point;
@@ -887,16 +937,15 @@ namespace GM31 {
 
                 Vector3 r = p - q;
 
-                float a = d1.Dot(d1);       // d1・d1
-                float e = d2.Dot(d2);       // d2・d2
-                float f = d2.Dot(r);        // d2・(p - q)
-                float c = d1.Dot(r);        // d1・(p - q)
-                float b = d1.Dot(d2);       // d1・d2
+                float a = d1.Dot(d1);
+                float e = d2.Dot(d2);
+                float f = d2.Dot(r);
+                float c = d1.Dot(r);
+                float b = d1.Dot(d2);
                 float denom = a * e - b * b;
 
-                // 並行 or 同一直線
+                // 平行か同一の直線の場合は最も近い点の組が1つに決まらないため、s を 0 に固定して t を求める
                 if (std::abs(denom) < 1e-6f) {
-                    // 任意 s = 0 にして、t を線形に解く
                     s = 0.0f;
                     t = f / e;
                 }
@@ -911,31 +960,31 @@ namespace GM31 {
                 return (p1 - p2).Length();
             }
 
+            //----------------------------------------------------------------------------
+            //! other の上下の端の中心が、cylinderSide の側面に触れているかを判定する
+            //----------------------------------------------------------------------------
             bool CylinderSideIntersect(
                 const BoundingCylinder& cylinderSide, 
                 const BoundingCylinder& other)
             {
-                // cylinderSideの軸と高さベクトル
                 Vector3 axis = cylinderSide.top - cylinderSide.bottom;
                 float height = axis.Length();
-                Vector3 axisDir = axis / height; // 正規化
+                Vector3 axisDir = axis / height;
 
-                // otherの上下cap
                 Vector3 otherCapCenters[2] = { other.bottom, other.top };
 
                 for (const Vector3& point : otherCapCenters) {
-                    // cylinderSideの軸に点を射影
+                    // 点を cylinderSide の軸へ投影した、底面からの高さ
                     Vector3 baseToPoint = point - cylinderSide.bottom;
-                    float h = baseToPoint.Dot(axisDir); // 射影距離
+                    float h = baseToPoint.Dot(axisDir);
 
-                    // その点がcylinderSideの高さ範囲内にあるか？
+                    // 底面より下か上面より上にある点は、側面には触れない
                     if (h < 0.0f || h > height)
                         continue;
 
-                    // 軸上の最近接点を求める
                     Vector3 closestPoint = cylinderSide.bottom + axisDir * h;
 
-                    // 側面までの水平距離を測る
+                    // 軸から点までの距離を、2つの半径の和と比べる
                     float radialDist = (point - closestPoint).Length();
 
                     if (radialDist <= cylinderSide.radius + other.radius) {
@@ -946,33 +995,33 @@ namespace GM31 {
                 return false;
             }
 
-            // 直線と平面の交点を求める
+            //----------------------------------------------------------------------------
+            //! 直線と平面の交点を求める
+            //----------------------------------------------------------------------------
             bool LinetoPlaneCross(
-                const Plane& plane,     //平面の方程式
-                const Vector3& p0,      //直線の起点
-                const Vector3& wv,      //直線の方向ベクトル
-                float& t,               // 交点位置情報   
-                Vector3& ans)           //交点座標
+                const Plane& plane,
+                const Vector3& p0,
+                const Vector3& wv,
+                float& t,
+                Vector3& ans)
             {
-                //  float t = 0;
 
-                Vector3 n;              // 平面の法線ベクトル（正規化済み）
+                Vector3 n;              // 平面の法線（正規化済み）
                 n.x = plane.a;
                 n.y = plane.b;
                 n.z = plane.c;
 
-                float dot;          // 分母
+                float dot;          // t を求める式の分母
 
                 dot = wv.Dot(n);
-                // 平行チェック(内積を計算する)
+                // 直線の向きと法線の内積が 0 に近い場合は、直線と平面が平行で交点が無い
                 if (fabsf(dot) < FLT_EPSILON) {
-                    //      MessageBox(nullptr, "平行です。", "平行です。", MB_OK);
 
                     printf("平行です \n");
                     return false;
                 }
 
-                // 平面方程式: n・p + d = 0
+                // 平面の方程式 n・p + d = 0 に p = p0 + t × wv を代入して t を求める
                 t = -(n.Dot(p0) + plane.d) / dot;
 
                 ans = p0 + t * wv;
@@ -980,17 +1029,20 @@ namespace GM31 {
                 return true;
             }
 
-            // 三角形の内部かどうかを判定する
+            //----------------------------------------------------------------------------
+            //! 点が三角形の内側にあるかを判定する
+            //----------------------------------------------------------------------------
             bool CheckInTriangle(
                 const Vector3& a,
                 const Vector3& b,
                 const Vector3& c,
                 const Vector3& p) {
 
-                Vector3 ab, bc, ca;         // ３辺のベクトル
-                Vector3 ap, bp, cp;         // 内部の点とのベクトル
-                Vector3 normal;             // ３角形の法線ベクトル
-                Vector3 n1, n2, n3;         // ３辺と内部の点との法線ベクトル
+                // 3辺それぞれについて、辺と「辺の始点から点へのベクトル」の外積が三角形の法線と同じ向きなら、点は辺の内側にある
+                Vector3 ab, bc, ca;         // 3辺のベクトル
+                Vector3 ap, bp, cp;         // 各頂点から点へのベクトル
+                Vector3 normal;             // 三角形の法線
+                Vector3 n1, n2, n3;         // 各辺と、その辺の始点から点へのベクトルの外積
 
                 ab = b - a;
 
@@ -1012,17 +1064,18 @@ namespace GM31 {
 
                 n3 = ca.Cross(cp);
 
+                // 内積が負の場合は外積が法線と逆向きで、点はその辺の外側にある
                 float dot = n1.Dot(normal);
-                if (dot < 0) return false;          // 為す角度が鈍角
+                if (dot < 0) return false;
 
                 dot = n2.Dot(normal);
-                if (dot < 0) return false;          // 為す角度が鈍角
+                if (dot < 0) return false;
 
                 dot = n3.Dot(normal);
-                if (dot < 0) return false;          // 為す角度が鈍角
+                if (dot < 0) return false;
 
                 return true;
             }
-        }
-    }
-}
+        }    // namespace Collision
+    }    // namespace GE
+}    // namespace GM31

@@ -1,35 +1,37 @@
+//----------------------------------------------------------------------------
+//! @file   vertexLightingOneSkinVSHybrid.hlsl
+//! @brief  キャラクター (スキンメッシュ) の本描画の頂点ステージで、LBS と DQS のハイブリッドのスキニングと頂点の照明を求める
+//! @detail スキニングは影生成パスと同じ skinTransform.hlsli の関数で計算します。本体と影で異なる方式を使うと、特に脚の輪郭と接地した影がずれるためです。
+//!         技術的背景と方式の選定理由は docs/スキニング技術解説.md に書いてあります。
+//----------------------------------------------------------------------------
 #include "common.hlsl"
 #include "skinTransform.hlsli"
 
-// =============================================================================
-// LBS / DQS ハイブリッドスキニング
-//
-// スキニング後の位置は、影描画パスと共有する SkinPositionHybrid で計算する。
-// 本体と影で異なる方式を使うと、特に脚の輪郭と接地影がずれるためである。
-// 詳しい技術的背景と選定理由は docs/スキニング技術解説.md を参照。
-// =============================================================================
-
+//----------------------------------------------------------------------------
+//! スキニングした頂点をクリップ空間へ変換し、影が無いときの色と影で失われる色を求める
+//! @param  [in] In スキンメッシュの頂点
+//! @return クリップ空間の位置、2つに分けた照明の色、テクスチャ座標、ライト空間の座標
+//! @detail 行列は WorldBuffer (b0)、ViewBuffer (b1)、ProjectionBuffer (b2)、ボーンは BoneMatrixBuffer (b5)、マテリアルは MaterialBuffer (b3)、光源は LightBuffer (b4) から読み出します。
+//!         C++ 側の対応は system/renderer.cpp で書き込まれる Matrix4x4 と、system/renderer.h の CBBoneCombMatrix、MATERIAL、LIGHT です。
+//----------------------------------------------------------------------------
 SKIN_PS_IN main(in VSONESKIN_IN In)
 {
     SKIN_PS_IN Out;
-    // 位置と法線を同じスキニングから求める。
-    // 以前は法線をワールド行列だけで変換していたため、ボーンを動かしても
-    // 陰影が追従せず、体を捻っても明暗が変わらなかった。
+    // 位置と法線を同じスキニングから求め、ボーンを動かしたときに陰影が追従するようにする
     SkinnedVertex skinned = SkinVertexHybrid(In, In.Normal.xyz);
     float4 skinnedPosition = skinned.position;
     matrix wvp = mul(mul(World, View), Projection);
 
     float4 worldNormal = mul(float4(skinned.normal, 0.0f), World);
     worldNormal = normalize(worldNormal);
-    // 陰影と、影に入ったときに失われる分(CalcCharacterLight を参照)。
+    // [x_]: 影が無いときの明るさ   [_y]: 影に入ったときに失われる明るさ (CalcCharacterLight を参照)
     const float2 lightParts = CalcCharacterLight(worldNormal.xyz);
 
     Out.Diffuse = In.Diffuse * Material.Diffuse * lightParts.x * Light.Diffuse;
     Out.ShadowLoss = In.Diffuse * Material.Diffuse * lightParts.y * Light.Diffuse;
     Out.ShadowLoss.a = 0.0f;
     Out.Diffuse += In.Diffuse * Material.Ambient * Light.Ambient;
-    // 鎧のキャラクターは黒に近い面が広いので、逆光でもシルエットと
-    // 装甲のディテールが読めるように弱い環境項を残す。
+    // 鎧のキャラクターは黒に近い面が広いため、逆光でも輪郭と装甲の細部が見えるように、拡散反射の色の 0.16 倍の明るさを残す
     Out.Diffuse += In.Diffuse * Material.Diffuse * 0.16f;
     Out.Diffuse += Material.Emission;
     Out.Diffuse.a = In.Diffuse.a * Material.Diffuse.a;

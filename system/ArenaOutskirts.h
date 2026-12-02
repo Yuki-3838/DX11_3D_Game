@@ -1,3 +1,7 @@
+//----------------------------------------------------------------------------
+//! @file   ArenaOutskirts.h
+//! @brief  闘技場の外に広がる、遠くほど夕焼けの空の色へ近づく模様の無い大きな円盤の地面
+//----------------------------------------------------------------------------
 #pragma once
 
 #include <algorithm>
@@ -12,27 +16,19 @@
 #include "CommonTypes.h"
 #include "renderer.h"
 
-/**
- * @class ArenaOutskirts
- * @brief 闘技場の外に広がる地面。遠くほど夕焼けの空の色へ溶けていく、模様の無い大きな円盤。
- *
- * @details
- * 以前は一辺2000の正方形に草の画像を10回くり返して貼っていた(field)。次の2つの問題があった。
- * - 闘技場の床(-0.29)と草の地面(-0.3)の高さの差が0.01しかなく、遠くでは深度の精度が足りずに
- *   草が床を突き抜けてちらついた。
- * - 敵が飛んでくる場面ではカメラが壁(高さ120)より上へ出るので、明るい緑の草と、
- *   その向こうの地面の端(空との境目)がそのまま見えていた。
- *
- * ここでは画像を使わず、頂点の色だけで「近くは土の色、遠くは空の地平線の色」に変える。
- * 端の色を空(FlightBackdrop)の地平線の色とそろえるので、地面の終わりが見えない。
- * 高さは床より十分下(OUTSKIRTS_Y)に置き、闘技場の内側では床に隠れる。
- */
+//============================================================================
+//! 闘技場の外に広がる、遠くほど夕焼けの空の色へ近づく模様の無い大きな円盤の地面
+//! @detail 画像を使わず、頂点の色だけで近くは土の色、遠くは空の地平線の色へ変えます。
+//!         端の色を FlightBackdrop の空の地平線の色と揃えるため、敵が飛んでくる場面でカメラが壁（高さ120）より上へ出ても、地面の終わりが見えません。
+//!         高さは闘技場の床（-0.29）より十分低い OUTSKIRTS_Y に置き、闘技場の内側では床に隠れます。
+//============================================================================
 class ArenaOutskirts
 {
 public:
+    //  同心円の輪を扇形に分けた頂点とインデックスを作り、マテリアルとシェーダーを用意する
     void Initialize()
     {
-        // 輪の半径。近くは細かく、遠くは粗く分ける(色の変わり方は近くの方が大きい)。
+        // 輪の半径。色の変わり方は近くの方が大きいため、近くは細かく、遠くは粗く分ける
         static const float ringRadii[] = {
             0.0f, 380.0f, 520.0f, 700.0f, 950.0f, 1300.0f, 1800.0f, 2500.0f, 3400.0f, 4500.0f, OUTER_RADIUS };
         constexpr std::size_t RING_COUNT = sizeof(ringRadii) / sizeof(ringRadii[0]);
@@ -55,8 +51,8 @@ public:
         }
         m_vertexBuffer.Create(vertices);
 
-        // 上から見て時計回り(このプロジェクトの表面の向き)。角度は+Zから+Xへ増えるので、
-        // 内側の輪の s → s+1 → 外側の輪の s の順が時計回りになる。
+        // このプロジェクトでは上から見て時計回りの面を表面とする。角度は +Z から +X へ増えるため、
+        // 内側の輪の s → s+1 → 外側の輪の s の順が時計回りになる
         std::vector<unsigned int> indices;
         indices.reserve((RING_COUNT - 1) * SEGMENTS * 6);
         for (std::size_t ring = 0; ring + 1 < RING_COUNT; ++ring)
@@ -80,19 +76,20 @@ public:
         m_indexBuffer.Create(indices);
 
         MATERIAL material{};
-        material.Ambient = Color(0.0f, 0.0f, 0.0f, 0.0f);
-        material.Diffuse = Color(1.0f, 1.0f, 1.0f, 1.0f);
-        material.Emission = Color(0.0f, 0.0f, 0.0f, 0.0f);
-        material.Specular = Color(0.0f, 0.0f, 0.0f, 0.0f);
-        material.Shiness = 0.0f;
-        material.TextureEnable = FALSE;
+        material.Ambient = Color(0.0f, 0.0f, 0.0f, 0.0f);     // 環境光の反射なし
+        material.Diffuse = Color(1.0f, 1.0f, 1.0f, 1.0f);     // 白。色は頂点色だけで決める
+        material.Emission = Color(0.0f, 0.0f, 0.0f, 0.0f);    // 自己発光なし
+        material.Specular = Color(0.0f, 0.0f, 0.0f, 0.0f);    // 鏡面反射なし
+        material.Shiness = 0.0f;                              // 鏡面反射を使わないため 0
+        material.TextureEnable = FALSE;                       // 画像を貼らない
         m_material.Create(material);
 
-        // 照明は付けない(空と同じく夕焼けの色そのままを見せる)。影だけは無照明シェーダーでも受ける。
+        // 空と同じく夕焼けの色をそのまま見せるため、照明の掛からないシェーダーを使う。影はこのシェーダーでも受ける
         m_shader.Create("shader/unlitTextureVS.hlsl", "shader/unlitTexturePS.hlsl");
         m_initialized = true;
     }
 
+    //  地面を描画する。Initialize の前に呼んだ場合は何もしない
     void Draw()
     {
         if (!m_initialized)
@@ -108,23 +105,27 @@ public:
         context->DrawIndexed(m_indexCount, 0, 0);
     }
 
-    /// 床より十分低くする。床(-0.29)との差が小さいと、遠くで深度の精度が足りずにちらつく。
+    //! 地面の高さ。闘技場の床（-0.29）との差が小さいと、遠くで深度の精度が足りずに地面が床を突き抜けてちらつくため、十分低くする
     static constexpr float OUTSKIRTS_Y = -4.0f;
 
 private:
-    // 近くの土の色から、遠くの空の地平線の色へ。
+    //  頂点の色。近くの土の色から、遠くの空の地平線の色へ変える
+    //! @param  [in] radius  頂点の中心からの距離
+    //! @param  [in] ring    輪の番号。明るさの揺らぎの種に使う
+    //! @param  [in] segment 輪の中の番号。明るさの揺らぎの種に使う
+    //! @return 頂点の色。不透明度は 1
     static Color GroundColor(float radius, std::size_t ring, std::size_t segment)
     {
-        // 壁(0.38, 0.27, 0.19)より少し暗く落ち着いた土の色。
+        // 壁の色（0.38, 0.27, 0.19）より少し暗く落ち着いた土の色
         const Color nearColor(0.30f, 0.23f, 0.18f, 1.0f);
-        // FlightBackdrop の空の地平線のすぐ下の色。カメラが壁の上へ出ても、地面の端が空に溶ける。
+        // FlightBackdrop の空の地平線のすぐ下の色。カメラが壁の上へ出ても、地面の端が空の色と区別できなくなる
         const Color horizonColor(0.97f, 0.76f, 0.52f, 1.0f);
-        // 遠くの空気の厚みで色が空へ近づく(霞)。距離に対して指数的に近づける。
+        // 遠くの空気の厚みで色が空へ近づく霞。半径 350 より外側で、距離 1500 ごとに残りの差が 1/e になる。外周では空の色と一致させる
         float haze = 1.0f - std::exp(-std::max(radius - 350.0f, 0.0f) / 1500.0f);
         if (radius >= OUTER_RADIUS)
             haze = 1.0f;
 
-        // 一色だと板に見えるので、近くだけ明るさを少し揺らす(遠くは霞で消える)。
+        // 一色だと板に見えるため、頂点ごとのハッシュ値で明るさを ±0.05 の範囲で揺らす。霞が濃い遠くほど揺らぎを小さくする
         uint32_t h = static_cast<uint32_t>(ring * 73856093u) ^ static_cast<uint32_t>(segment * 19349663u);
         h ^= h >> 13;
         h *= 0x5bd1e995u;
@@ -139,15 +140,30 @@ private:
             1.0f);
     }
 
-    static constexpr float TWO_PI = 6.2831853f;
-    // 空の球(半径6000)より少し内側。カメラは闘技場の近くにしか来ないので、端は常に地平線の近くに見える。
+    //--------------------------------------------------------------
+    //! @name 円盤の形
+    //--------------------------------------------------------------
+    //!@{
+
+    static constexpr float TWO_PI = 6.2831853f;    //!< 1周の角度（ラジアン）
+
+    //! 外周の半径。空の球（半径6000）より少し内側。カメラは闘技場の近くにしか来ないため、端は常に地平線の近くに見える
     static constexpr float OUTER_RADIUS = 5600.0f;
-    static constexpr std::size_t SEGMENTS = 64;
+
+    static constexpr std::size_t SEGMENTS = 64;    //!< 1つの輪の分割数
+
+    //!@}
+    //--------------------------------------------------------------
+    //! @name 描画リソース
+    //--------------------------------------------------------------
+    //!@{
 
     CVertexBuffer<VERTEX_3D> m_vertexBuffer;
     CIndexBuffer m_indexBuffer;
     CMaterial m_material;
     CShader m_shader;
-    unsigned int m_indexCount = 0;
-    bool m_initialized = false;
+    unsigned int m_indexCount = 0;    //!< 描画するインデックスの数
+    bool m_initialized = false;       //!< Initialize が済んだか
+
+    //!@}
 };

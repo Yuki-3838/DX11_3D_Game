@@ -1,4 +1,10 @@
-// RandomEngine.h
+//----------------------------------------------------------------------------
+//! @file   RandomEngine.h
+//! @brief  std::mt19937_64 を包み、シードの管理・名前付きの独立した乱数列・各種分布・シャッフルを提供するクラス
+//! @detail 固定シードで初期化すると同じ乱数列を再現でき、エントロピーで初期化すると実行のたびに違う乱数列になります。
+//!         stream で作る乱数列は、同じシードと同じ名前の組から常に同じ系列になります。
+//!         [例] auto& rng = RandomEngine::tls(); int x = rng.uniformInt(1, 6); auto lootRng = rng.stream("loot");
+//----------------------------------------------------------------------------
 #pragma once
 #include <algorithm>
 #include <array>
@@ -12,77 +18,73 @@
 #include <utility>
 #include <vector>
 
-/**
- * @file   RandomEngine.h
- * @brief  乱数ユーティリティ：決定論/エントロピー初期化・サブストリーム・分布・シャッフル等を提供するヘッダオンリークラス
- * @author 
- * @version 1.0
- *
- * @details
- * - 乱数エンジンに std::mt19937_64（メルセンヌツイスター64）を採用
- * - 真のエントロピー（std::random_device）＋時刻等から安全に初期化
- * - 固定シードでの決定論的な再現も可能
- * - 名前付きサブストリーム（"enemyAI" や "loot" など）を簡単に分離
- * - 各種分布：一様(整数/実数)、ベルヌーイ、正規、離散（重み付きインデックス）
- * - ユーティリティ：シャッフル、サンプリング、選択(choice)
- * - スレッドローカルのデフォルトエンジンを提供（並列対応）
- *
- * 使用例:
- *   auto& rng = RandomEngine::tls();                 // スレッドローカル RNG
- *   int x = rng.uniformInt(1, 6);                    // 1..6
- *   double y = rng.uniformReal(0.0, 1.0);            // [0,1)
- *   bool b = rng.bernoulli(0.25);                    // 25%
- *   double n = rng.normal(0.0, 1.0);                 // N(0,1)
- *   size_t i = rng.weightedIndex({0.1, 0.2, 0.7});   // 0/1/2 を重みに応じて選ぶ
- *   auto lootRng = rng.stream("loot");               // 名前で独立ストリーム
- *   std::vector<int> a{1,2,3,4,5}; rng.shuffle(a);   // シャッフル
- */
-
+//============================================================================
+//! std::mt19937_64 を包み、シードの管理・名前付きの独立した乱数列・各種分布・シャッフルを提供するクラス
+//! @detail 実数の値は double で返します。uniform01 で 53 ビットの精度を保つためです。
+//============================================================================
 class RandomEngine {
 public:
     using engine_type = std::mt19937_64;
 
-    /// @brief エントロピーから初期化
+    //--------------------------------------------------------------
+    //! @name シード
+    //--------------------------------------------------------------
+    //!@{
+
+    //  std::random_device と時刻などを混ぜたエントロピーで初期化する。実行のたびに違う乱数列になる
     RandomEngine() { reseedFromEntropy(); }
 
-    /// @brief 固定シードで決定論的に初期化
+    //  固定シードで初期化する。同じシードからは同じ乱数列になる
+    //! @param [in] seed シード
     explicit RandomEngine(uint64_t seed) { reseed(seed); }
 
-    /// @brief 現在の代表シード値（ログ/再現のメモ用）
+    //  ログに残すための代表シードを返す
+    //! @return 固定シードで初期化した場合はそのシード。エントロピーで初期化した場合は、エントロピーから求めた代表値
+    //! @detail エントロピーで初期化した場合、この値を reseed に渡しても同じ乱数列にはなりません。
+    //!         stream で作る乱数列はこの値から求めるため、そちらは同じ系列を再現できます。
     [[nodiscard]] uint64_t seedValue() const noexcept { return seed_value_; }
 
-    /// @brief 固定シードにリシード（決定論）
+    //  固定シードで初期化し直す
+    //! @param [in] seed シード
     void reseed(uint64_t seed) {
         seed_value_ = seed;
         eng_.seed(seed_value_);
     }
 
-    /// @brief 真のエントロピーからリシード（非決定論）
+    //  エントロピーで初期化し直す
     void reseedFromEntropy() {
-        auto [mix, representative] = makeSeedSeqFromEntropy(); // ← 配列を受け取る
+        auto [mix, representative] = makeSeedSeqFromEntropy();
         seed_value_ = representative;
-        std::seed_seq seq(mix.begin(), mix.end());             // ← ここで組み立て
+        std::seed_seq seq(mix.begin(), mix.end());
         eng_.seed(seq);
     }
 
-    /// @brief 生の64bit乱数（必要なら）
+    //!@}
+    //--------------------------------------------------------------
+    //! @name 乱数の生成
+    //--------------------------------------------------------------
+    //!@{
+
+    //  分布を通さない 64 ビットの乱数を返す
     uint64_t u64() { return eng_(); }
 
-    /// @brief [0,1) の一様実数（倍精度）
+    //  [0,1) の一様な実数を返す
     double uniform01() {
-        // 53bit精度で [0,1) を生成
+        // double の仮数部の精度 (53 ビット) をすべて乱数で埋める
         return std::generate_canonical<double, 53>(eng_);
     }
 
-    /// @brief (0,1) の一様実数（端点除外）
+    //  (0,1) の一様な実数を返す。0 と 1 を含まない
     double uniform01Open() {
-        // 0 と 1 を避ける工夫
+        // generate_canonical は丸めで 1.0 を返す実装があるため、0 と並べて 1 も除外する
         double x;
         do { x = uniform01(); } while (x == 0.0 || x == 1.0);
         return x;
     }
 
-    /// @brief [lo, hi] の一様整数（両端含む）
+    //  [lo, hi] の一様な整数を返す。両端を含む
+    //! @param [in] lo 最小値
+    //! @param [in] hi 最大値。lo 以上にする
     template <class Int>
     Int uniformInt(Int lo, Int hi) {
         static_assert(std::is_integral_v<Int>, "uniformInt requires integral type");
@@ -90,77 +92,132 @@ public:
         return dist(eng_);
     }
 
-    /// @brief [lo, hi) の一様実数（半開区間）
+    //  [lo, hi) の一様な実数を返す。hi は含まない
+    //! @param [in] lo 最小値
+    //! @param [in] hi 上限。この値は返らない
     double uniformReal(double lo, double hi) {
+        // 上限を hi の1つ手前の表現可能な値にして、丸めで hi が返ることを防ぐ
         std::uniform_real_distribution<double> dist(lo, std::nextafter(hi, std::numeric_limits<double>::lowest()));
         return dist(eng_);
     }
 
-    /// @brief p の確率で true（ベルヌーイ）
+    //  確率 p で true を返す
+    //! @param [in] p true になる確率 (0〜1)
     bool bernoulli(double p) {
         std::bernoulli_distribution dist(p);
         return dist(eng_);
     }
 
-    /// @brief 正規分布 N(mean, stddev^2)
+    //  正規分布 N(mean, stddev^2) に従う実数を返す
+    //! @param [in] mean   平均
+    //! @param [in] stddev 標準偏差
     double normal(double mean = 0.0, double stddev = 1.0) {
         std::normal_distribution<double> dist(mean, stddev);
         return dist(eng_);
     }
 
-    /// @brief 重み配列（非負）からインデックスを1つ返す（離散分布）
+    //  重みに比例した確率で添字を1つ返す
+    //! @param [in] weights 各添字の重み。負の値は不可で、合計が正である必要がある
     size_t weightedIndex(std::span<const double> weights) {
         std::discrete_distribution<size_t> dist(weights.begin(), weights.end());
         return dist(eng_);
     }
+
+    //  重みに比例した確率で添字を1つ返す
+    //! @param [in] weights 各添字の重み。負の値は不可で、合計が正である必要がある
     size_t weightedIndex(const std::vector<double>& weights) {
         return weightedIndex(std::span<const double>(weights.data(), weights.size()));
     }
 
-    /// @brief 範囲をシャッフル（コンテナ／イテレータ両対応）
+    //!@}
+    //--------------------------------------------------------------
+    //! @name 要素の並べ替えと抽出
+    //--------------------------------------------------------------
+    //!@{
+
+    //  イテレーターの範囲の要素を無作為に並べ替える
+    //! @param [in] first 範囲の先頭
+    //! @param [in] last  範囲の終端
     template <class It>
     void shuffle(It first, It last) {
         std::shuffle(first, last, eng_);
     }
+
+    //  コンテナの全要素を無作為に並べ替える
+    //! @param [in] c 並べ替えるコンテナ。内容は書き換えられる
     template <class Container>
     void shuffle(Container& c) { shuffle(c.begin(), c.end()); }
 
-    /// @brief 範囲から n 個を無作為抽出（非破壊）
+    //  範囲から n 個を重複なしで選び、out へ書き出す。元の範囲は変えない
+    //! @param [in]  first 範囲の先頭
+    //! @param [in]  last  範囲の終端
+    //! @param [out] out   選んだ要素の書き出し先
+    //! @param [in]  n     選ぶ個数。範囲の要素数より多い場合は全要素
     template <class It, class OutIt>
     void sample(It first, It last, OutIt out, size_t n) {
         std::sample(first, last, out, n, eng_);
     }
 
-    /// @brief コンテナからランダムに1要素を返す（要素数>0前提）
+    //  コンテナから1要素を無作為に選んで返す
+    //! @param [in] c 選ぶ元のコンテナ。空のコンテナは渡せない
     template <class Container>
     decltype(auto) choice(const Container& c) {
         size_t idx = uniformInt<size_t>(0, c.size() - 1);
         return c[idx];
     }
 
-    /// @brief 名前から独立ストリームを生成（同じ seedValue + 同じ名前 → 同じ系列）
+    //!@}
+    //--------------------------------------------------------------
+    //! @name 独立した乱数列
+    //--------------------------------------------------------------
+    //!@{
+
+    //  名前から、このインスタンスと独立した乱数列を作る
+    //! @param  [in] tag 乱数列の名前 [例] "loot"
+    //! @return 代表シードと名前のハッシュを混ぜたシードで初期化した新しいインスタンス
+    //! @detail 同じ代表シードと同じ名前の組からは、常に同じ系列になります。
     RandomEngine stream(std::string_view tag) const {
         uint64_t tagHash = fnv1a64(tag);
         uint64_t subSeed = splitmix64(seed_value_ ^ tagHash);
         return RandomEngine(subSeed);
     }
 
-    /// @brief スレッドローカルな既定エンジン（初期化はエントロピー）
+    //  スレッドごとに1つずつある既定のインスタンスを返す。エントロピーで初期化される
     static RandomEngine& tls() {
         thread_local RandomEngine s_tls;
         return s_tls;
     }
 
-    /// @brief 基礎エンジンへのアクセス（高度な用途）
+    //!@}
+    //--------------------------------------------------------------
+    //! @name 基礎エンジンの取得
+    //--------------------------------------------------------------
+    //!@{
+
+    //  標準ライブラリの分布を直接使う場合のために、内部の std::mt19937_64 を返す
     engine_type& engine() noexcept { return eng_; }
+
+    //  標準ライブラリの分布を直接使う場合のために、内部の std::mt19937_64 を返す
     const engine_type& engine() const noexcept { return eng_; }
+
+    //!@}
+    //--------------------------------------------------------------
+    //! @name 乱数の状態
+    //--------------------------------------------------------------
+    //!@{
 
 private:
     engine_type eng_{};
-    uint64_t    seed_value_{ 0 };
+    uint64_t    seed_value_{ 0 };    //!< seedValue で返す代表シード
 
-    // ---- 低レベルユーティリティ ----
+    //!@}
+    //--------------------------------------------------------------
+    //! @name シードの計算
+    //--------------------------------------------------------------
+    //!@{
 
+    //  SplitMix64 の混合関数。入力の近い値を、ビットの偏りが少ない 64 ビット値へ広げる
+    //! @param [in] x 混ぜる値
     static uint64_t splitmix64(uint64_t x) {
         x += 0x9E3779B97F4A7C15ull;
         x = (x ^ (x >> 30)) * 0xBF58476D1CE4E5B9ull;
@@ -168,6 +225,8 @@ private:
         return x ^ (x >> 31);
     }
 
+    //  FNV-1a の 64 ビット版で、乱数列の名前をハッシュ値にする
+    //! @param [in] s 乱数列の名前
     static uint64_t fnv1a64(std::string_view s) {
         uint64_t h = 1469598103934665603ull;
         for (unsigned char c : s) {
@@ -177,8 +236,9 @@ private:
         return h;
     }
 
-    // std::random_device が実装依存で弱い環境でも安全側に寄せるため、
-    // rd() 複数値 + 時刻/アドレス由来ビットを seed_seq に混ぜる
+    //  std::seed_seq の材料にする32ビット値の列と、代表シードを作る
+    //! @return first は std::random_device の16語に、代表シードと時刻を2語ずつ足した20語。second は代表シード
+    //! @detail std::random_device の品質は実装に依存するため、時刻・変数のアドレス・呼び出し回数から作った値も混ぜます。
     static std::pair<std::array<uint32_t, 16 + 4>, uint64_t> makeSeedSeqFromEntropy() {
         std::random_device rd;
         constexpr size_t kWords = 16;
@@ -191,6 +251,7 @@ private:
         uint64_t addr = splitmix64(reinterpret_cast<uintptr_t>(&seed_data) ^
             reinterpret_cast<uintptr_t>(&now));
 
+        // 同じ時刻に続けて初期化しても代表シードが重ならないように、呼び出し回数も混ぜる
         static uint64_t counter = 0;
         uint64_t cnt = ++counter;
 
@@ -207,6 +268,9 @@ private:
         mix[kWords + 2] = static_cast<uint32_t>(now);
         mix[kWords + 3] = static_cast<uint32_t>(now >> 32);
 
-        return { mix, representative };  // ← seed_seq を返さない
+        // std::seed_seq はコピーも移動もできないため、材料の配列を返して呼び出し側で組み立てる
+        return { mix, representative };
     }
+
+    //!@}
 };
