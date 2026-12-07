@@ -83,6 +83,11 @@ struct EnemyAttackClipBinding
     float impact = 0.0f;     ///< 当たる瞬間(クリップの秒。骨の動きを測って決めた)
     float clipEnd = 0.0f;    ///< 再生を終える位置(クリップの秒)
     EnemyStrikePart strikePart = EnemyStrikePart::Head;
+    // 振った部位が届く距離の内側の端(敵の中心からプレイヤーまで。表の長さ)。0 なら間合いを取り直さない。
+    // クリップは後ろ足を地面に着けたまま振るので、届く所は決まっている。これより近い相手(懐)には
+    // 予兆の前に後ろ歩きで standDistance まで下がり、止まってから振る(enemy の Retreat)。
+    float minStandDistance = 0.0f;
+    float standDistance = 0.0f;
 
     bool Valid() const { return !clipFile.empty(); }
 };
@@ -541,6 +546,15 @@ inline const EnemyModelProfile& GetWyvernProfile()
         p.biteClip = { "assets/model/Wyvern/anim/Anim_Wyvern_Bite.fbx", 0.0f, 0.63f, 1.33f, EnemyStrikePart::Head };
         // 薙ぎ払い: 体をひねって尾を右から前へ低く振り抜く(0.58秒で尾の先が正面)。
         p.sweepClip = { "assets/model/Wyvern/anim/Anim_Wyvern_Tail_Slam.fbx", 0.0f, 0.58f, 1.50f, EnemyStrikePart::Tail };
+        // 当たる距離(判定の時間の間に、正面に立つプレイヤーの体へ部位の形が触れる距離を実機で測った値。表の長さ)。
+        //   叩き付け(爪): 40〜60。正面から右へ約15度までの細い範囲
+        //   薙ぎ払い(尾): 正面で約33〜80、右前で約27〜80
+        // 敵は32以内で攻撃を決め、プレイヤーは体に押されて正面では約21まで寄れるので、
+        // そのまま振ると爪も尾も頭の上・体の外を通り過ぎ、懐では一度も当たらなかった(10回中0回)。
+        p.slamClip.minStandDistance = 42.0f;
+        p.slamClip.standDistance = 47.0f;
+        p.sweepClip.minStandDistance = 35.0f;
+        p.sweepClip.standDistance = 40.0f;
         // 地面に着いた前脚の指が後ろへ流れる速さ(クリップを測った値。歩き 約336cm/秒、走り 約1160cm/秒)。
         p.walkGroundSpeed = 336.0f;
         p.runGroundSpeed = 1160.0f;

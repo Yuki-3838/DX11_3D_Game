@@ -5967,6 +5967,16 @@ void GameScene::init()
 		m_enemyRoarAnimation != nullptr,
 		std::any_of(m_enemyAttackClipAnimations.begin(), m_enemyAttackClipAnimations.end(),
 			[](const aiAnimation* clip) { return clip != nullptr; }));
+	// 攻撃ごとのクリップで振る部位の届く距離。懐の相手には、敵がその距離まで下がってから振る。
+	// クリップが読めなかった攻撃(共通のクリップで頭を振る)は取り直さない。
+	for (const Combat::EnemyAttackKind kind :
+		{ Combat::EnemyAttackKind::Slam, Combat::EnemyAttackKind::Bite, Combat::EnemyAttackKind::Sweep })
+	{
+		const EnemyAttackClipBinding* binding = EnemyAttackBindingFor(kind);
+		enemy::setAttackStandDistance(kind,
+			binding != nullptr ? binding->minStandDistance : 0.0f,
+			binding != nullptr ? binding->standDistance : 0.0f);
+	}
 	m_enemyGenericBlend = false;
 	LogStartup("game: enemy clips loaded");
 	m_enemyPreviousTimeDrivenClip = nullptr;

@@ -181,6 +181,17 @@ public:
 	float getAttackChestLift() const;
 	// 威嚇のクリップがあるモデルだけ威嚇する。
 	static void setThreatEnabled(bool enabled) { s_threatEnabled = enabled; }
+	// 攻撃ごとに、振った部位が届く距離の内側の端と、それより近い相手から下がって取り直す距離(表の長さ)。
+	// 0 なら取り直さない。届く所はモデルのクリップで決まるので、GameScene がモデルの設定から渡す。
+	static void setAttackStandDistance(Combat::EnemyAttackKind kind, float minDistance, float standDistance)
+	{
+		const size_t index = static_cast<size_t>(kind);
+		if (index < ATTACK_KIND_COUNT)
+		{
+			s_attackMinStandDistance[index] = minDistance;
+			s_attackStandDistance[index] = standDistance;
+		}
+	}
 	// 威嚇の長さ。クリップ(Scream2 3.5秒)はこの長さに合わせて少し速く流す。
 	static constexpr float THREAT_SECONDS = 2.8f;
 
@@ -193,6 +204,9 @@ private:
 	static inline bool s_conditionFromClip = false;
 	static inline bool s_threatEnabled = false;
 	static inline bool s_attackTiltOnChest = false;
+	static constexpr size_t ATTACK_KIND_COUNT = 6; ///< Combat::EnemyAttackKind の数
+	static inline float s_attackMinStandDistance[ATTACK_KIND_COUNT] = {};
+	static inline float s_attackStandDistance[ATTACK_KIND_COUNT] = {};
 	// 胸へ移す攻撃か(火球と突進。壁にぶつかったよろめきは除く)。
 	bool attackTiltGoesToChest() const;
 	// 今の状態の式どおりの胸の上下(m_chestCarry を足す前)。
@@ -221,6 +235,8 @@ private:
 	// 攻撃すると決めたときに呼ぶ。正面がプレイヤーへ向いていれば攻撃を選んで予兆へ入り、
 	// 向いていなければ、まずその場で向き直る(Turn)。背後の相手には尾回転で応じることもある。
 	void requestAttack(float distance, const Vector3& targetPosition);
+	// 選んだ攻撃を始める。届く距離より近い相手(懐)なら、予兆の前に下がって間合いを取り直す。
+	void beginChosenAttack(float distance, const Vector3& targetPosition);
 	// 離れた相手への攻撃を続けて出せる状態か(一度出したら少し間を空ける)。
 	bool canUseRangedAttack() const;
 	// 予兆の間、どれだけの速さでプレイヤーの方へ向き直るか。
@@ -302,6 +318,14 @@ private:
 	static constexpr float BRAKE_DECEL = 200.0f;
 	static constexpr float BRAKE_DONE_SPEED = 3.0f;
 	bool m_brakingForAttack = false;
+	// 懐の相手から下がって間合いを取り直している最中の、目指す距離(表の長さ)。0 なら普通の後退。
+	// 止まりきったら、選んであった攻撃の予兆へ入る。
+	float m_spacingDistance = 0.0f;
+	bool m_spacingBraking = false;
+	// 間合いを取り直す後ろ歩きの速さ。普通の後退(飛びのく 98)より遅く、数歩で下がる。
+	static constexpr float SPACING_SPEED = 60.0f;
+	// これだけ下がっても届く距離まで離れられなければ(壁際・プレイヤーが付いてくる)、その場で振る。
+	static constexpr float SPACING_MAX_SECONDS = 0.9f;
 	static constexpr float MIN_CIRCLE_SECONDS = 0.55f;
 	static constexpr float MAX_CIRCLE_SECONDS = 1.40f;
 	static constexpr float MAX_DELTA_SECONDS = 0.1f;

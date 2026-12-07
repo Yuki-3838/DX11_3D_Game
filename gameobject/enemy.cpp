@@ -47,6 +47,8 @@ void enemy::resetEncounter()
 	m_move = Vector3(0.0f, 0.0f, 0.0f);
 	m_locomotionSpeed = 0.0f;
 	m_brakingForAttack = false;
+	m_spacingDistance = 0.0f;
+	m_spacingBraking = false;
 	m_circleDirection = 1.0f;
 	m_posture = 0.0f;
 	m_rageDamage = 0.0f;
@@ -281,7 +283,7 @@ void enemy::requestAttack(float distance, const Vector3& targetPosition)
 		if (m_behindDecisionCounter == 0)
 		{
 			selectNextAttack(distance, true);
-			enterWindup(targetPosition);
+			beginChosenAttack(distance, targetPosition);
 			return;
 		}
 	}
@@ -292,6 +294,22 @@ void enemy::requestAttack(float distance, const Vector3& targetPosition)
 		return;
 	}
 	selectNextAttack(distance);
+	beginChosenAttack(distance, targetPosition);
+}
+
+void enemy::beginChosenAttack(float distance, const Vector3& targetPosition)
+{
+	// 爪や尾は、後ろ足を地面に着けたまま振るので届く所が決まっていて、懐の相手には頭の上・体の外を通り過ぎる。
+	// 予兆の間は足が滑らないよう動かないので、間合いはその前に取り直す。
+	// 下がってから振るので、懐へ入るだけでは安全にならない(予兆を見てもう一度踏み込めば外せる)。
+	const size_t index = static_cast<size_t>(m_attackKind);
+	const float minStand = index < ATTACK_KIND_COUNT ? s_attackMinStandDistance[index] : 0.0f;
+	if (minStand > 0.0f && distance < minStand)
+	{
+		changeState(MotionState::Retreat);
+		m_spacingDistance = std::max(minStand, s_attackStandDistance[index]);
+		return;
+	}
 	enterWindup(targetPosition);
 }
 
@@ -684,7 +702,7 @@ void enemy::update(uint64_t dt)
 		if (facingErrorTo(targetPosition) <= ATTACK_ALIGN_ANGLE)
 		{
 			selectNextAttack(distance);
-			enterWindup(targetPosition);
+			beginChosenAttack(distance, targetPosition);
 		}
 		else if (m_stateTime >= TURN_TIMEOUT_SECONDS)
 		{
@@ -805,6 +823,28 @@ void enemy::update(uint64_t dt)
 		break;
 	case MotionState::Retreat:
 		faceTarget(targetPosition, deltaSec, 6.0f, APPROACH_TURN_SPEED * turnScale);
+		if (m_spacingDistance > 0.0f)
+		{
+			// 懐の相手から下がって、選んであった攻撃の届く距離を取り直す。
+			// 止まるまでに進む分(速さの2乗 / 減速の2倍)を見込んで早めに止まり始め、止まりきってから予兆へ入る
+			// (下がる勢いのまま予兆へ入ると、足を着けたクリップの構えが床を滑る)。
+			// 壁際やプレイヤーが付いてくるときは、決めた時間で諦めてその場で振る。
+			const float speed = std::abs(m_locomotionSpeed);
+			const float brakeDistance = speed * speed / (2.0f * BRAKE_DECEL);
+			if (!m_spacingBraking &&
+				(distance + brakeDistance >= m_spacingDistance || m_stateTime >= SPACING_MAX_SECONDS))
+			{
+				m_spacingBraking = true;
+			}
+			driveLocomotion(m_spacingBraking ? 0.0f : -SPACING_SPEED * moveSpeedScale(),
+				deltaSec, RETREAT_ACCEL, BRAKE_DECEL);
+			if (m_spacingBraking && std::abs(m_locomotionSpeed) <= BRAKE_DONE_SPEED)
+			{
+				m_locomotionSpeed = 0.0f;
+				enterWindup(targetPosition);
+			}
+			break;
+		}
 		driveLocomotion(-RETREAT_SPEED * moveSpeedScale(), deltaSec, RETREAT_ACCEL, LOCOMOTION_DECEL);
 		if (m_stateTime >= RETREAT_SECONDS || distance >= RETREAT_DISTANCE)
 		{
@@ -1091,6 +1131,9 @@ void enemy::changeState(MotionState nextState)
 	m_chargeStunned = false;
 	// 止まりかけの最中に怯み・咆哮などで状態が変わったら、止まる途中の攻撃は取り消す。
 	m_brakingForAttack = false;
+	// 間合いの取り直しも同じ。怯み・咆哮などで途中で状態が変わったら、選んであった攻撃は捨てる。
+	m_spacingDistance = 0.0f;
+	m_spacingBraking = false;
 	// 止まった状態から周回の歩きへ入るか(Circle の歩き出しをゆっくりにする)。
 	// 後ずさりの勢いが残っているときは、そのまま歩きへつなぐ。
 	m_circleFromStill = nextState == MotionState::Circle && std::abs(m_locomotionSpeed) < 1.0f;
@@ -1178,7 +1221,7 @@ const char* enemy::getMotionStateName() const
 	case MotionState::Windup: return "予兆";
 	case MotionState::Active: return "攻撃判定中";
 	case MotionState::Recovery: return "隙";
-	case MotionState::Retreat: return "後退";
+	case MotionState::Retreat: return m_spacingDistance > 0.0f ? "後退(間合いの取り直し)" : "後退";
 	case MotionState::Flinch: return "怯み";
 	case MotionState::Roar: return "咆哮(怒り)";
 	case MotionState::Turn: return "向き直り";
