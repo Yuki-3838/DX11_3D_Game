@@ -934,6 +934,30 @@ private:
     //! 無敵は前転0.5秒のうち0〜0.27秒。0.2秒では、予兆を見て転がっても着地際に当たることが多く、
     //! ほぼ避けられない(ダークソウルのローリングも転がりの前半が無敵)
     int m_dodgeInvincibleEndFrame = 16;
+
+    //! ジャスト回避の後の反撃で敵を怯ませるか。切ると、前転でくぐり抜けても何も起きない。見返りの有無を遊んで見比べるための切り替え
+    bool m_justDodgeCounterEnabled = true;
+
+    //! ジャスト回避の後、反撃の攻撃を始められる秒数。前転の最中は数えず、転がり終わってから数える
+    //! 前転 (0.50秒) より短くし、隙を見ずに押し続けているだけで反撃になることを避ける
+    float m_justDodgeCounterSeconds = 0.40f;
+
+    //! 反撃を始められる残りの秒数。0 なら受付していない
+    float m_justDodgeCounterTimer = 0.0f;
+
+    //! 受付の間に始めた攻撃(コンボの続きを含む)がまだ続いていて、当たれば敵を怯ませるか
+    bool m_counterAttackActive = false;
+
+    //! ジャスト回避とみなす、回避を始めてから攻撃が体に届くまでのフレーム数の上限 (60フレーム/秒)
+    //! 6フレームは0.1秒。無敵 (0〜16) のうち押し始めの一部だけにして、予兆を見て早めに転がっただけでは出ないようにする
+    int m_justDodgeWindowFrames = 6;
+
+    //! 直前に前転の無敵でくぐり抜けた一撃が、回避の何フレーム目だったか(まだ無ければ -1。調整の表示用)
+    int m_lastDodgeThroughFrame = -1;
+
+    //! 直前にくぐり抜けた一撃がジャスト回避だったか(調整の表示用)
+    bool m_lastDodgeThroughJust = false;
+
     int m_attackCancelEndFrame = 18;
     bool m_drawAttackCollisionDebug = false;
     bool m_drawAttackCollisionLabels = false;

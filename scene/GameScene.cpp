@@ -52,7 +52,9 @@
 #include <DirectXMath.h>
 #include <cstdio>
 #include <fstream>
+#include <sstream>
 #include <string>
+#include <vector>
 #include "../system/FrameProfiler.h"
 
 //----------------------------------------------------------------------------
@@ -1555,7 +1557,6 @@ void GameScene::update(uint64_t deltatime)
         UpdateInputProbe(realDeltaSeconds, probeAttack, probeDodge);
     // 決着の後は操作を受け付けない(倒れるところを見せる時間)
     const bool attackPressed = gameInput.IsTriggered(GameAction::Attack) || probeAttack;
-    const bool rawAttackTriggered = !battleFinishing && (attackPressed || autoAttack);
     // 撮影用: auto_heavy=1 で強攻撃を押し続ける。auto_dodge=1 で1.5秒ごとに回避する(どちらも動きの確認用)
     static const bool autoHeavy = GetDevSetting("auto_heavy", "0") == "1";
     static const bool autoDodge = GetDevSetting("auto_dodge", "0") == "1";
@@ -1570,6 +1571,76 @@ void GameScene::update(uint64_t deltatime)
             autoDodgeNow = true;
         }
     }
+    // 調整用: auto_dodge_on_attack=-0.10,0.00,0.10 で、敵の攻撃の判定が始まる時刻から決まった秒数ずれた時に回避する
+    // 攻撃ごとに次の値へ進み、最後まで行ったら最初へ戻る。ジャスト回避の受付の広さを戦闘記録で確かめるため
+    static const std::vector<float> autoDodgeOffsets = [] {
+        std::vector<float> offsets;
+        std::stringstream list(GetDevSetting("auto_dodge_on_attack", ""));
+        std::string item;
+        while (std::getline(list, item, ','))
+        {
+            try { offsets.push_back(std::stof(item)); }
+            catch (...) {}
+        }
+        return offsets;
+    }();
+    // 調整用: auto_counter_after_dodge=0.3,0.8 で、上の自動回避から決まった秒数後に弱攻撃を1回押す
+    // 回避ごとに次の値へ進む。反撃の受付の長さを戦闘記録で確かめるため
+    static const std::vector<float> autoCounterDelays = [] {
+        std::vector<float> delays;
+        std::stringstream list(GetDevSetting("auto_counter_after_dodge", ""));
+        std::string item;
+        while (std::getline(list, item, ','))
+        {
+            try { delays.push_back(std::stof(item)); }
+            catch (...) {}
+        }
+        return delays;
+    }();
+    static float autoCounterTimer = -1.0f;
+    static size_t autoCounterIndex = 0;
+    bool autoCounterNow = false;
+    if (autoCounterTimer >= 0.0f && !autoCounterDelays.empty())
+    {
+        autoCounterTimer += deltaSeconds;
+        const float delay = autoCounterDelays[autoCounterIndex % autoCounterDelays.size()];
+        if (autoCounterTimer >= delay)
+        {
+            autoCounterTimer = -1.0f;
+            ++autoCounterIndex;
+            autoCounterNow = true;
+            LogCombatEvent("auto_counter_after_dodge", "", delay);
+        }
+    }
+    static float autoDodgeWindupTime = 0.0f;
+    static size_t autoDodgeIndex = 0;
+    static bool autoDodgeSent = false;
+    if (!autoDodgeOffsets.empty() && !m_enemies.empty())
+    {
+        const enemy::MotionState enemyState = m_enemies.front()->getMotionState();
+        if (enemyState == enemy::MotionState::Windup || enemyState == enemy::MotionState::Active)
+        {
+            autoDodgeWindupTime += deltaSeconds;
+            const float anticipation =
+                Combat::EnemyAttackOf(m_enemies.front()->getAttackKind()).frames.anticipationSeconds;
+            const float offset = autoDodgeOffsets[autoDodgeIndex % autoDodgeOffsets.size()];
+            if (!autoDodgeSent && autoDodgeWindupTime - anticipation >= offset)
+            {
+                autoDodgeSent = true;
+                autoDodgeNow = true;
+                autoCounterTimer = 0.0f;
+                LogCombatEvent("auto_dodge_on_attack", "", offset);
+            }
+        }
+        else if (autoDodgeWindupTime > 0.0f)
+        {
+            // 回避は1回の攻撃に1度だけにするため、攻撃が終わるまで次の値へ進めない
+            autoDodgeWindupTime = 0.0f;
+            autoDodgeSent = false;
+            ++autoDodgeIndex;
+        }
+    }
+    const bool rawAttackTriggered = !battleFinishing && (attackPressed || autoAttack || autoCounterNow);
     const bool rawHeavyAttackTriggered = !battleFinishing && (gameInput.IsTriggered(GameAction::HeavyAttack) || autoHeavy);
     const bool rawDodgeTriggered = !battleFinishing && (gameInput.IsTriggered(GameAction::Dodge) || probeDodge || autoDodgeNow);
     const bool playerDodgeActive = m_player->isDodging();
@@ -1677,6 +1748,18 @@ void GameScene::update(uint64_t deltatime)
     if (bufferedAttack || bufferedHeavyAttack)
         LogCombatEvent("buffer_used", bufferedHeavyAttack ? "heavy" : "attack", attackStarted ? 1.0f : 0.0f,
             attackStarted ? "attack_started" : "passed_to_combo");
+    // ジャスト回避の後の反撃の受付は、前転の最中は減らさず、転がり終わってから数える
+    // 前転の長さは攻撃が届いた時刻によって残りが変わるため、転がっている間に数えると受付の長さが毎回変わる
+    // 回避中に押した攻撃は先行入力で転がり終わりに出るので、それも反撃になる
+    if (m_justDodgeCounterTimer > 0.0f && !playerDodgeActive)
+        m_justDodgeCounterTimer = std::max(0.0f, m_justDodgeCounterTimer - deltaSeconds);
+    if (attackStarted && m_justDodgeCounterTimer > 0.0f)
+    {
+        // この攻撃(コンボの続きを含む)が終わるまでに当たれば、反撃として敵を怯ませる
+        m_counterAttackActive = true;
+        m_justDodgeCounterTimer = 0.0f;
+        LogCombatEvent("counter_attack_start");
+    }
     if (attackStarted)
         LogCombatEvent("player_attack_start",
             heavyAttackInput ? "heavy" : (playerWasRunning ? "dash" : "weak"),
@@ -2187,6 +2270,9 @@ void GameScene::update(uint64_t deltatime)
                 : Combat::PlayerWeakAttack();
             const float postureDamage = static_cast<float>(playerAttack.postureDamage) *
                 (punishHit ? Combat::Tuning::PUNISH_POSTURE_MULTIPLIER : 1.0f);
+            // 反撃で怯ませるのは1回の攻撃につき1度だけにする。コンボの2段目以降まで必ず怯むと、怯みが途切れず続く
+            const bool counterHit = m_counterAttackActive;
+            m_counterAttackActive = false;
             // 与えたダメージは怒りにも溜まる。しきい値を超えると敵が咆哮して怒り状態へ入る
             // 怯みより優先する(吠えている最中にのけぞらせると、どちらの動きか分からなくなる)
             // 倒した一撃では怒りも怯みも出さない(このすぐ後で倒れる演出へ入る)
@@ -2202,6 +2288,15 @@ void GameScene::update(uint64_t deltatime)
                 // 怯みより強く長く揺らす。「相手の圧が一段上がった」ことを体で伝える
                 m_camera.TriggerShake(3.0f, 0.55f);
                 m_playerAnimator.TriggerHitStop(0.10f);
+            }
+            else if (counterHit && m_enemies.front()->flinchFromCounter(m_player->getSRT().pos))
+            {
+                // ジャスト回避からの反撃は、怯み値に関係なく怯ませる。怯み値は溜めず、攻撃で怯ませるときのしきい値を変えない
+                // 手応えは怯み値で怯ませたときと同じにして、どちらも「竜の体勢を崩した」と伝える
+                m_combat.CancelEnemyAttack();
+                m_playerAnimator.TriggerHitStop(0.12f);
+                m_camera.TriggerShake(2.2f, 0.30f);
+                LogCombatEvent("counter_hit", "enemy_flinch");
             }
             else if (m_enemies.front()->addPostureDamage(postureDamage, m_player->getSRT().pos))
             {
@@ -2230,6 +2325,12 @@ void GameScene::update(uint64_t deltatime)
                     heavyHit ? 20 : 14,
                     hitScale);
             }
+        }
+        // 反撃が空振りか回避の取り消しで終わったら、反撃の扱いを解く。残すと、後で始めた別の攻撃まで反撃になる
+        if (m_counterAttackActive && !m_combat.IsPlayerAttacking())
+        {
+            m_counterAttackActive = false;
+            LogCombatEvent("counter_missed");
         }
 
         // 被弾側の手応え。与ダメージより強く揺らし、画面端を赤くする
@@ -2279,8 +2380,34 @@ void GameScene::update(uint64_t deltatime)
             }
         }
 
+        // ジャスト回避: 当たるはずだった一撃を、転がり始めてすぐの無敵でくぐり抜けたら、反撃の受付を開く
+        // 受付の間に攻撃を始めて当てると敵が怯む(命中の処理を参照)。回避しただけでは何も起きない
+        // 時間をゆっくりにする演出は入れない。見返りは「反撃で竜の体勢を崩せる」ことだけにする
+        // 吹き飛ばしの無敵で抜けた場合と、予兆を見て早めに転がっただけの場合は開かない
+        if (m_combat.DidEnemyAttackGetDodged() && m_player->isDodging() && !m_player->isKnockedBack())
+        {
+            const int dodgeFrame = m_player->getDodgeFrame();
+            const bool justDodge = dodgeFrame <= m_justDodgeWindowFrames;
+            m_lastDodgeThroughFrame = dodgeFrame;
+            m_lastDodgeThroughJust = justDodge;
+            if (justDodge && m_justDodgeCounterEnabled)
+            {
+                m_justDodgeCounterTimer = m_justDodgeCounterSeconds;
+                // 見切ったことを伝える軽い揺れ。被弾の揺れより弱くし、食らったと誤解させない
+                m_camera.TriggerShake(0.8f, 0.15f);
+            }
+            LogCombatEvent("dodge_through", justDodge ? "just" : "early",
+                static_cast<float>(dodgeFrame), justDodge && m_justDodgeCounterEnabled ? "counter_open" : "");
+        }
+
         if (m_combat.DidEnemyHitLand())
         {
+            // 被弾したら反撃の受付も、始めていた反撃も取り消す。読み合いに負けた後まで見返りを残さないため
+            m_justDodgeCounterTimer = 0.0f;
+            m_counterAttackActive = false;
+            // 部位の形の判定では enemy_hit_check が書かれないため、当たったこと自体を記録する
+            LogCombatEvent("enemy_hit_landed", m_player->isDodging() ? "during_dodge" : "",
+                m_player->isDodging() ? static_cast<float>(m_player->getDodgeFrame()) : -1.0f);
             m_camera.TriggerShake(2.6f, 0.35f);
             m_playerDamageFlashTime = 0.45f;
 
@@ -2388,6 +2515,9 @@ void GameScene::BeginBattleFinish(bool victory)
     m_battleFinishRoarPlayed = false;
     m_lockOnTarget = false;
     m_bufferedAction = BufferedAction::None;
+    m_justDodgeCounterTimer = 0.0f;
+    m_counterAttackActive = false;
+    m_lastDodgeThroughFrame = -1;
     m_combat.CancelPlayerAttack();
     m_combat.CancelEnemyAttack();
     GameFlow::SetResult(victory ? GameFlow::Result::Victory : GameFlow::Result::Defeat);
@@ -9490,6 +9620,26 @@ void GameScene::DebugCombat()
         m_dodgeInvincibleStartFrame, m_dodgeInvincibleEndFrame);
     ImGui::Checkbox("回避中に押した攻撃を、回避の終わりまで覚えておく", &m_holdAttackBufferDuringDodge);
     ImGui::TextDisabled("切ると以前の扱い(押してから0.3秒で消える。回避の前半に押すと出ない)");
+    ImGui::SeparatorText("ジャスト回避 (60フレーム/秒)");
+    ImGui::Checkbox("ジャスト回避の後の反撃で敵を怯ませる", &m_justDodgeCounterEnabled);
+    ImGui::SliderInt("ジャストの受付", &m_justDodgeWindowFrames, 0, 24);
+    ImGui::Text("回避を始めて 0 〜 %d フレーム目に攻撃が届けばジャスト", m_justDodgeWindowFrames);
+    ImGui::SliderFloat("反撃の受付 (秒)", &m_justDodgeCounterSeconds, 0.0f, 1.5f, "%.2f");
+    ImGui::TextDisabled("転がり終わってからこの秒数以内に攻撃を始め、それが当たれば怯む(回避中の先行入力も可)");
+    if (m_counterAttackActive)
+        ImGui::Text("反撃: 攻撃中(当たれば怯む)");
+    else if (m_justDodgeCounterTimer > 0.0f)
+        ImGui::Text("反撃: 受付中 残り %.2f 秒", m_justDodgeCounterTimer);
+    else
+        ImGui::TextDisabled("反撃: 受付なし");
+    if (m_justDodgeWindowFrames > m_dodgeInvincibleEndFrame)
+        ImGui::TextDisabled("無敵の終了 (%d) より後は無敵でないため、実際は %d までになる",
+            m_dodgeInvincibleEndFrame, m_dodgeInvincibleEndFrame);
+    if (m_lastDodgeThroughFrame >= 0)
+        ImGui::Text("直前にくぐり抜けた一撃: %d フレーム目 (%s)", m_lastDodgeThroughFrame,
+            m_lastDodgeThroughJust ? "ジャスト" : "早い");
+    else
+        ImGui::TextDisabled("直前にくぐり抜けた一撃: まだ無い");
     ImGui::SeparatorText("攻撃中の移動・回避キャンセル (60フレーム/秒)");
     ImGui::SliderInt("回避キャンセルの終了", &m_attackCancelEndFrame, 0, 60);
     ImGui::Text("攻撃中の移動: 不可  /  回避キャンセル: 0 〜 %d フレーム目",
