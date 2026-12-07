@@ -120,6 +120,14 @@ inline constexpr float ENEMY_HIT_RANGE = 42.0f;
 // Active開始から実際にダメージが発生するまでの時間(叩き付けが当たる瞬間)。
 inline constexpr float ENEMY_FIRST_HIT_TIME = ENEMY_SLAM_CLIP.FirstHitSeconds();
 
+//! 怒っている間の叩き付けの2連で、右の前脚の判定が消えてから左の前脚の判定が出るまでの秒数
+//! 1発目を前転でくぐった後、無敵が切れてから2発目へ反応できる長さにする
+inline constexpr float ENEMY_SLAM_COMBO_GAP = 0.50f;
+
+//! 2連の2発目の判定が出る前に、左の前脚を振り上げて見せる秒数
+//! ENEMY_SLAM_COMBO_GAP より短く、差の 0.05 秒は1発目の振り下ろしの後の姿勢を見せる長さ
+inline constexpr float ENEMY_SLAM_COMBO_SECOND_WINDUP = 0.45f;
+
 // --- 敵の攻撃(噛みつき): 速い。予兆が短く、隙も小さい ---
 // 「様子見しすぎると刺される」役割。射程は短いので、距離を取っていれば安全。
 // 隙が小さいので、これに反撃を欲張ると次の攻撃を食らう。
@@ -1011,14 +1019,56 @@ inline float EnemySpinClipSeconds(int phase, float phaseTime, float phaseSeconds
  * 2回目が当たらない作りにすると「1回避けたら残りは無視してよい」ことになり、
  * 「回り切るまで踏み込まない」という読み合いが消える。
  */
-inline int EnemyMaxHitsOf(EnemyAttackKind kind, int spinHalfTurns)
+inline int EnemyMaxHitsOf(EnemyAttackKind kind, int spinHalfTurns, bool slamCombo = false)
 {
     // 火球は敵の体では当てない(当たり判定は飛んでいく火球が持つ)。
     if (kind == EnemyAttackKind::Fireball)
         return 0;
+    // 叩き付けの2連は、右と左の振り下ろしで1回ずつ当たる
+    if (kind == EnemyAttackKind::Slam && slamCombo)
+        return 2;
     if (kind != EnemyAttackKind::TailSpin)
         return 1;
     return std::clamp(spinHalfTurns, 1, Tuning::ENEMY_SPIN_MAX_HALF_TURNS);
+}
+
+//  叩き付けの2連の判定時間。右の判定、間、左の判定を足した長さ（秒）
+inline constexpr float EnemySlamComboActiveSeconds()
+{
+    return Tuning::ENEMY_ACTIVE * 2.0f + Tuning::ENEMY_SLAM_COMBO_GAP;
+}
+
+//  叩き付けの2連で、判定の開始から左の前脚の判定が出るまでの秒数
+inline constexpr float EnemySlamComboSecondStartSeconds()
+{
+    return Tuning::ENEMY_ACTIVE + Tuning::ENEMY_SLAM_COMBO_GAP;
+}
+
+//--------------------------------------------------------------
+//! 叩き付けの2連で、判定の開始からの経過時間がどちらの振り下ろしにあたるか
+//! @detail 戦闘判定 (OneVsOneCombat) とアニメーション (GameScene) が同じ区切りを使い、
+//!         見えている振り下ろしと当たる時間をそろえます。
+//--------------------------------------------------------------
+struct EnemySlamComboPhase
+{
+    int segmentIndex = 0;             //!< 0 が右の前脚、1 が左の前脚
+    bool pausing = false;             //!< 右の判定が消えてから左の判定が出るまでの間。この間は当てない
+    float segmentStartSeconds = 0.0f; //!< いまの振り下ろしの判定が出た時刻（判定の開始からの秒）
+};
+
+//  判定の開始からの経過秒から、2連のどちらの振り下ろしにあたるかを求める
+inline EnemySlamComboPhase EnemySlamComboPhaseAt(float activeTime)
+{
+    EnemySlamComboPhase out{};
+    const float secondStart = EnemySlamComboSecondStartSeconds();
+    if (activeTime >= secondStart)
+    {
+        out.segmentIndex = 1;
+        out.segmentStartSeconds = secondStart;
+        return out;
+    }
+    out.pausing = activeTime > Tuning::ENEMY_ACTIVE;
+    return out;
 }
 
 /** 尾の判定が当たらない懐の距離。これより近いと尾は頭上を通る。 */

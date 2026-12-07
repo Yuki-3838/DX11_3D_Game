@@ -192,6 +192,14 @@ public:
 			s_attackStandDistance[index] = standDistance;
 		}
 	}
+
+	//  怒っている間の叩き付けを、右の前脚の後に左の前脚でも振り下ろす2連にするか
+	//! @param  [in] enabled 左の前脚の振り下ろしをモデルで見せられる場合だけ true。既定は false
+	static void setSlamComboEnabled(bool enabled) { s_slamComboEnabled = enabled; }
+
+	//  いまの叩き付けが2連か。攻撃を選んだときに決め、その攻撃が終わるまで変えない
+	bool isSlamCombo() const { return m_slamCombo && m_attackKind == Combat::EnemyAttackKind::Slam; }
+
 	// 威嚇の長さ。クリップ(Scream2 3.5秒)はこの長さに合わせて少し速く流す。
 	static constexpr float THREAT_SECONDS = 2.8f;
 
@@ -204,6 +212,7 @@ private:
 	static inline bool s_conditionFromClip = false;
 	static inline bool s_threatEnabled = false;
 	static inline bool s_attackTiltOnChest = false;
+	static inline bool s_slamComboEnabled = false;    //!< setSlamComboEnabled で渡された値。全個体で共通
 	static constexpr size_t ATTACK_KIND_COUNT = 6; ///< Combat::EnemyAttackKind の数
 	static inline float s_attackMinStandDistance[ATTACK_KIND_COUNT] = {};
 	static inline float s_attackStandDistance[ATTACK_KIND_COUNT] = {};
@@ -382,6 +391,7 @@ private:
 	Combat::EnemyAttackKind m_forcedAttackKind = Combat::EnemyAttackKind::Slam;
 	// 尾回転。半回転の回数(1か2)、回る向き(+1/-1)、回り始めたときの向き。
 	int m_spinHalfTurns = 1;
+	bool m_slamCombo = false;    //!< 怒っている間に叩き付けを選んだときに true。叩き付け以外の攻撃では見ない
 	float m_spinSign = 1.0f;
 	float m_spinStartYaw = 0.0f;
 	bool m_spinSignChosen = false; ///< この溜めで回る向きを決めたか

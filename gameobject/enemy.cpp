@@ -109,6 +109,8 @@ float enemy::activeSeconds() const
 	// 戦闘判定(OneVsOneCombat)も同じ計算をするので、判定とアニメーションの時間はそろう。
 	if (m_attackKind == Combat::EnemyAttackKind::TailSpin)
 		return Combat::EnemySpinActiveSeconds(m_spinHalfTurns);
+	if (isSlamCombo())
+		return Combat::EnemySlamComboActiveSeconds();
 	return getAttackData().frames.activeSeconds;
 }
 
@@ -435,6 +437,12 @@ void enemy::selectNextAttack(float distance, bool playerBehind)
 			? Combat::Tuning::ENEMY_SPIN_MAX_HALF_TURNS
 			: 1;
 	}
+
+	// 怒っている間の叩き付けは、右の前脚の後に左の前脚でも振り下ろす
+	// 1発目を避けた後に踏み込むと2発目に当たるので、怒る前と同じ間合いでは反撃できなくなる
+	// 予兆は怒る前と同じ右の振り上げなので、2発目が来ることは怒っているかどうかで見分ける
+	m_slamCombo = s_slamComboEnabled && isEnraged() &&
+		m_attackKind == Combat::EnemyAttackKind::Slam;
 
 	// 離れた相手への攻撃を出したら、しばらくは出さない(歩いて近づいてくる)。
 	// 怒っている間は間隔が短い。

@@ -356,6 +356,12 @@ private:
 	const EnemyAttackClipBinding* EnemyAttackBindingFor(Combat::EnemyAttackKind kind) const;
 	bool GetEnemyBoneWorld(EnemyBone role, Vector3& out) const;
 	bool GetEnemyStrikeSegment(EnemyStrikePart part, Vector3& root, Vector3& tip) const;
+
+	//  叩き付け・噛みつき・薙ぎ払いで、いま振っている部位
+	//! @param  [in] binding 攻撃の種類の専用クリップ。nullptr なら共通の攻撃クリップで頭を振り下ろす
+	//! @return 専用クリップで振る部位。叩き付けの2連で左右反転している間は左前脚の爪
+	EnemyStrikePart GetEnemyAttackStrikePart(const EnemyAttackClipBinding* binding) const;
+
 	// --- 部位ごとの当たり判定(CombatHitShapes.h)。骨の位置から毎フレーム作る ---
 	// 敵の受ける形(頭・首・胴・尾・脚・翼)。プレイヤーの剣が当たるかはこれで見る。
 	Combat::HitShapeList BuildEnemyHurtShapes() const;
@@ -371,8 +377,21 @@ private:
 	std::array<std::string, static_cast<size_t>(CanonicalJoint::Count)> m_playerJointBones;
 	void ResolvePlayerJointBones();
 	// 攻撃する部位の先端の前のフレームの位置(EnemyStrikePart の並び)。速く振ったときのすり抜けを防ぐ。
-	std::array<Vector3, 3> m_enemyStrikePreviousTip{};
-	std::array<bool, 3> m_enemyStrikePreviousTipValid{};
+	std::array<Vector3, static_cast<size_t>(EnemyStrikePart::Count)> m_enemyStrikePreviousTip{};
+	std::array<bool, static_cast<size_t>(EnemyStrikePart::Count)> m_enemyStrikePreviousTipValid{};
+
+	//! 叩き付けの2連の2発目で、右前脚のクリップの姿勢を左右反転して左前脚で振っている間 true
+	//! 当たり判定と軌跡は、この値が true の間は左前脚の爪から作る
+	bool m_enemyComboMirrored = false;
+
+	//! 左右反転へ切り替えた瞬間の、反転前の骨のローカル行列。右前脚の振り下ろしの後の姿勢から短くつなぐ
+	std::unordered_map<std::string, Matrix4x4> m_enemyComboBlendFromPose;
+
+	float m_enemyComboBlendTime = 0.0f;    //!< 左右反転へ切り替えてからの秒数
+
+	//! 左右反転へ切り替えるときのつなぎの長さ（秒）。左前脚を振り上げて見せる Combat::Tuning::ENEMY_SLAM_COMBO_SECOND_WINDUP より短くし、振り上げの途中で反転後の姿勢になる
+	static constexpr float ENEMY_COMBO_MIRROR_BLEND_SECONDS = 0.15f;
+
 	int m_enemyAnimationFrame = 0;
 	// 次のキーまでの進み具合(0〜1)。経過時間で進める(fpsに依存させない)。
 	float m_enemyAnimationTick = 0.0f;

@@ -58,6 +58,7 @@ enum class EnemyBone : unsigned char
     ChestTwist,  ///< 胸から前を左右へひねる背骨(BreathSpine より先)。無いモデルはひねらない
     BackAnkleL,  ///< 後脚の足首(かかと。尾回転で後ろ足を地面に固定するIKで使う)。無いモデルは空
     BackAnkleR,
+    LeftClaw,    //!< 左前脚の先。叩き付けの2連で左右反転した2発目の爪の通り道。無いモデルは空
     Count
 };
 
@@ -67,6 +68,8 @@ enum class EnemyStrikePart : unsigned char
     Head,       ///< 首の先→口先
     RightClaw,  ///< 右前脚の爪
     Tail,       ///< 尾
+    LeftClaw,   //!< 左前脚の爪。右前脚のクリップを左右反転して振る叩き付けの2連の2発目だけで使う
+    Count       //!< 部位の数。部位ごとの配列の大きさに使う
 };
 
 /**
@@ -88,6 +91,11 @@ struct EnemyAttackClipBinding
     // 予兆の前に後ろ歩きで standDistance まで下がり、止まってから振る(enemy の Retreat)。
     float minStandDistance = 0.0f;
     float standDistance = 0.0f;
+
+    //! 叩き付けの2連の2発目で、左右反転したクリップを再生し始める位置（クリップの秒）
+    //! 前脚を振り上げている途中の時刻を選び、1発目の振り下ろしの後に短い振り上げを見せてから impact へ進める
+    //! 0 なら2連にしない
+    float comboClipStart = 0.0f;
 
     bool Valid() const { return !clipFile.empty(); }
 };
@@ -436,6 +444,7 @@ inline const EnemyModelProfile& GetWyvernProfile()
         set(EnemyBone::BackFootL, "back_toe_Middle1_L");
         set(EnemyBone::BackFootR, "back_toe_Middle1_R");
         set(EnemyBone::RightClaw, "front_toe_Middle3_R");
+        set(EnemyBone::LeftClaw, "front_toe_Middle3_L");
         // 息づかい: spine2 から先(胸・肩・首・頭)を持ち上げ、前足は足首からのIKで地面に残す。
         set(EnemyBone::BreathSpine, "spine2");
         set(EnemyBone::FrontAnkleL, "front_Foot_L");
@@ -555,6 +564,9 @@ inline const EnemyModelProfile& GetWyvernProfile()
         p.slamClip.standDistance = 47.0f;
         p.sweepClip.minStandDistance = 35.0f;
         p.sweepClip.standDistance = 40.0f;
+        // 叩き付けの2連の2発目は、右前脚が振り上げの途中まで上がった 0.30 秒から再生する
+        // 振り上げきる 0.5 秒より前から再生し、左前脚が上がっていく動きを見せる
+        p.slamClip.comboClipStart = 0.30f;
         // 地面に着いた前脚の指が後ろへ流れる速さ(クリップを測った値。歩き 約336cm/秒、走り 約1160cm/秒)。
         p.walkGroundSpeed = 336.0f;
         p.runGroundSpeed = 1160.0f;

@@ -353,9 +353,12 @@ void OneVsOneCombat::Update(
 		const float enemyWindup = enemyAttack.frames.anticipationSeconds;
 		// 尾回転は「半回転 → 一拍 → 半回転」で、回数によって判定の長さが変わる。
 		// 敵AI(enemy::activeSeconds)と同じ計算をして、時刻をそろえる。
+		// 叩き付けの2連は、敵AI(enemy::activeSeconds)と同じく右・間・左を足した長さにする
+		const bool slamCombo = m_enemySlamCombo && m_enemyAttackKind == Combat::EnemyAttackKind::Slam;
 		const float enemyActive =
 			m_enemyAttackKind == Combat::EnemyAttackKind::TailSpin
 				? Combat::EnemySpinActiveSeconds(m_enemySpinHalfTurns)
+				: slamCombo ? Combat::EnemySlamComboActiveSeconds()
 				: enemyAttack.frames.activeSeconds;
 		const float enemyRecovery = enemyAttack.frames.recoverySeconds;
 
@@ -386,10 +389,14 @@ void OneVsOneCombat::Update(
 			const bool continuous = Combat::EnemyAttackHitsContinuously(m_enemyAttackKind);
 			// 尾回転は半回転ごとに1回まで当たる。半回転の間の一拍では判定を出さない
 			// (尾が止まっているので、そこへ歩いて当たるのは見た目と合わない)。
-			const int maxHits = Combat::EnemyMaxHitsOf(m_enemyAttackKind, m_enemySpinHalfTurns);
+			const int maxHits = Combat::EnemyMaxHitsOf(m_enemyAttackKind, m_enemySpinHalfTurns, slamCombo);
 			const Combat::EnemySpinPhase spinPhase =
 				Combat::EnemySpinPhaseAt(m_enemyAttack.elapsed, m_enemySpinHalfTurns);
-			const bool spinPausing = tailArc && spinPhase.pausing;
+			// 叩き付けの2連も、右の判定が消えてから左の判定が出るまでの間は当てない
+			// 前脚を振り上げている間に爪の形がプレイヤーに重なっても、振り下ろしではないため
+			const Combat::EnemySlamComboPhase comboPhase =
+				Combat::EnemySlamComboPhaseAt(m_enemyAttack.elapsed);
+			const bool strikePausing = (tailArc && spinPhase.pausing) || (slamCombo && comboPhase.pausing);
 			// 部位の形(攻撃する形とプレイヤーの受ける形)がそろっていれば、それで当たりを見る。
 			// 以前の「距離と角度(扇形)」では、前脚を振り下ろす攻撃で爪の内側(懐)に入っていても
 			// 扇形の中にいるだけで当たっていた(審査会での指摘)。
@@ -397,14 +404,17 @@ void OneVsOneCombat::Update(
 			m_collisionDebug.enemyAttackUsesShapes = useShapes;
 			if (useShapes &&
 				m_enemyAttack.hitCount < maxHits &&
-				!spinPausing &&
+				!strikePausing &&
 				// 尾回転は回り始めの時刻から、ほかは判定が出ている間ずっと見る。
 				// 判定の時間(Active)そのものが「振り下ろしの前後だけ」に絞ってあるので、
 				// その間に爪・頭・尾が実際にプレイヤーの体へ触れたときだけ当てる。
 				m_enemyAttack.elapsed >= (tailArc ? firstHitTime : 0.0f))
 			{
 				// 尾回転は半回転ごとに1回まで(同じ半回転の中で重なり続けても1回)。
-				const int segment = tailArc ? spinPhase.segmentIndex : 0;
+				// 叩き付けの2連は、右と左の振り下ろしごとに1回まで
+				const int segment = tailArc ? spinPhase.segmentIndex
+					: slamCombo ? comboPhase.segmentIndex
+					: 0;
 				if (segment != m_enemyAttack.lastHitSegment)
 				{
 					m_collisionDebug.enemyAttackLive = true;
@@ -433,8 +443,11 @@ void OneVsOneCombat::Update(
 			}
 			else if (!useShapes &&
 				m_enemyAttack.hitCount < maxHits &&
-				!spinPausing &&
-				m_enemyAttack.elapsed >= firstHitTime)
+				!strikePausing &&
+				// 叩き付けの2連では、振り下ろしごとに当たる瞬間を1回だけ見る
+				// 右の判定のうちに2回目を見ると、左の振り下ろしを待たずに2回とも当たる
+				(!slamCombo || m_enemyAttack.hitCount <= comboPhase.segmentIndex) &&
+				m_enemyAttack.elapsed >= firstHitTime + (slamCombo ? comboPhase.segmentStartSeconds : 0.0f))
 			{
 				// --- 従来の判定(骨が取れないモデル用): 距離と正面からの角度 ---
 				// 射程は攻撃の種類ごとに違う。噛みつきは近距離だけ、薙ぎ払いは広い。

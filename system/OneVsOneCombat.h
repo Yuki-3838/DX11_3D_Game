@@ -69,6 +69,10 @@ public:
 	// 判定の長さ(半回転と一拍の合計)も、いつ止まっているかも、ここから同じ計算で求める。
 	// 別々に持つと「見た目は止まっているのに当たる」といったずれが生まれる。
 	void SetEnemySpinHalfTurns(int halfTurns) { m_enemySpinHalfTurns = halfTurns; }
+
+	//  敵の叩き付けを、右と左の2連として判定するか。敵AIで攻撃を選んだときの値を毎フレーム渡す
+	//! @param  [in] slamCombo true なら判定時間を Combat::EnemySlamComboActiveSeconds にし、振り下ろしごとに1回ずつ当てる
+	void SetEnemySlamCombo(bool slamCombo) { m_enemySlamCombo = slamCombo; }
 	// プレイヤーが走っているか。走りながら弱攻撃を押すとダッシュ攻撃になる(Update前に設定する)。
 	void SetPlayerSprinting(bool sprinting) { m_playerSprinting = sprinting; }
 	// 部位ごとの判定の形(Update前に毎フレーム設定する。骨の位置から作る)。
@@ -272,6 +276,7 @@ private:
     Combat::EnemyAttackKind m_enemyAttackKind = Combat::EnemyAttackKind::Slam;
     float m_enemyFacingYaw = 0.0f;
     int m_enemySpinHalfTurns = 1;
+    bool m_enemySlamCombo = false;    //!< SetEnemySlamCombo で渡された値。叩き付け以外の攻撃では見ない
     bool m_playerSprinting = false;
     AttackState m_playerAttack{};
     AttackState m_enemyAttack{};

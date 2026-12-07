@@ -329,6 +329,18 @@ public:
 	/** IKで書き換えたローカル行列を、親子関係とGPUへ渡す行列へ反映する。 */
 	void RefreshBoneMatrices(BoneCombMatrix& bonecombarray);
 
+	//  名前の末尾が _L と _R の骨が1組以上あり、MirrorCurrentPose で姿勢を左右反転できるか
+	bool CanMirrorPose() const;
+
+	//  直前に当てたクリップの姿勢を、体の中心を通る面で左右反転する
+	//! @param  [in,out] bonecombarray 反転後のスキニング行列の書き込み先
+	//! @retval true     反転した
+	//! @retval false    左右の骨の組が無いか、直前に当てたクリップの姿勢が無いため、姿勢を変えていない
+	//! @detail 右の前脚で振るクリップから、左の前脚で振る姿勢を作るために使います。
+	//!         体の中心の面は、名前の末尾が _L と _R の骨の組の休止姿勢の位置から求めます。
+	//!         クリップを当てた直後に呼びます。GetLastSampledPose の姿勢も反転後の値へ書き換えるので、次のつなぎは反転後の姿勢から始まります。
+	bool MirrorCurrentPose(BoneCombMatrix& bonecombarray);
+
 	/**
 	 * @brief 再生中のクリップの姿勢へ、骨ごとの回転を「足す」。
 	 *
