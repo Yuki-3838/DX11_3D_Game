@@ -4240,14 +4240,19 @@ void GameScene::UpdateEnemyAnimation(float deltaSeconds)
         m_enemyHopOffsetY = hopProgress >= 0.0f
             ? ENEMY_SPIN_HOP_HEIGHT * 4.0f * hopProgress * (1.0f - hopProgress)
             : 0.0f;
+        // 叩き付けの2連では、2発目の前に体が向き直って間合いを詰め直すため、振り上げる前左の足のほかの3本を地面に留める
+        // 判定が終わるまで留め、隙に入ってから元の位置へ踏み戻す。振り下ろしの最中に足を踏み戻すと、爪の動きより足の動きが目立つ
+        const bool slamComboFootPlant = m_enemyFootPlantEnabled && m_enemyComboMirrored && !enemyDead &&
+            state == enemy::MotionState::Active;
         ApplyEnemyFootPlant(
             (m_enemyFootPlantEnabled && tailSpinAttack && !enemyDead && !spinFromClip &&
                 (state == enemy::MotionState::Windup || state == enemy::MotionState::Active)) ||
-                enemyTurnFootPlant,
+                enemyTurnFootPlant || slamComboFootPlant,
             spinning,
             hopProgress,
             enemyTurnFootPlant,
-            deltaSeconds);
+            deltaSeconds,
+            slamComboFootPlant ? ENEMY_SLAM_COMBO_PLANT_MASK : ENEMY_ALL_FEET_MASK);
     }
     // 敵の静的AABBだけでは、スキニングで脚や胴が沈んだ姿勢のときに
     // 実頂点の最下点を拾えない。描画専用の接地オフセットだけを現在姿勢に
@@ -7281,7 +7286,7 @@ void GameScene::PushEnemyBodyOutOfWalls()
 //! 体が回る間、地面に着いた足を留め、離れすぎた足を持ち上げて踏み替えさせる
 //----------------------------------------------------------------------------
 void GameScene::ApplyEnemyFootPlant(
-    bool active, bool frontAirborne, float hopProgress, bool turnInPlace, float deltaSeconds)
+    bool active, bool frontAirborne, float hopProgress, bool turnInPlace, float deltaSeconds, unsigned plantMask)
 {
     if (!m_enemyAnimationMesh || !m_enemyProfile || m_enemies.empty() || !m_enemies.front())
         return;
@@ -7330,6 +7335,11 @@ void GameScene::ApplyEnemyFootPlant(
         }
     };
 
+    // 留めるのをやめた後も、足を元の位置へ戻しきるまでは、留めていた間と同じ足の組を扱う
+    if (active)
+        m_enemyFootPlantMask = plantMask;
+    else
+        plantMask = m_enemyFootPlantMask;
     // 入りはすぐ効かせる(留める場所が前の更新の足の位置なので、効かせても足は飛ばない)
     const bool starting = active && m_enemyFootPlantWeight <= 0.0f;
     if (active)
@@ -7364,7 +7374,7 @@ void GameScene::ApplyEnemyFootPlant(
         }
         for (int i = 0; i < 4; ++i)
         {
-            if (!m_enemyFootLastWorldValid[i])
+            if (!m_enemyFootLastWorldValid[i] || (plantMask & (1u << i)) == 0)
                 continue;
             EnemyPlantedFoot& foot = m_enemyPlantedFeet[i];
             foot = EnemyPlantedFoot{};
@@ -7496,6 +7506,12 @@ void GameScene::ApplyEnemyFootPlant(
             continue;
         m_enemyFootClipModel[i] = toeModel;
         m_enemyFootClipModelValid[i] = true;
+        // 留めない足はクリップの動きのまま描き、体の高さを決める足にも数えない
+        if ((plantMask & (1u << i)) == 0)
+        {
+            foot = EnemyPlantedFoot{};
+            continue;
+        }
         // クリップのままの足の位置(ワールド)と、体の回転・移動だけでその位置が動く速さ(クリップの足運びは含めない)
         const Vector3 natural = Vector3::Transform(toeModel, modelToWorld);
         Vector3 carried = (natural - Vector3::Transform(toeModel, prevModelToWorld)) / dt;

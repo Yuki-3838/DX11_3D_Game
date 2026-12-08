@@ -874,6 +874,12 @@ void enemy::update(uint64_t dt)
             moveInFacingDirection(
                 Combat::Tuning::ENEMY_CHARGE_SPEED * accel * (2.0f - accel) * deltaSec);
         }
+        else if (isSlamCombo())
+        {
+            // クリップで見せる攻撃のうち、叩き付けの2連だけは2発目の前に体を動かす
+            // 地面に着いた足が床を滑らないよう、描画の側で振っていない3本の足を地面に留めて踏み替えさせる
+            trackForSlamComboSecondHit(targetPosition, distance, deltaSec);
+        }
         else if (!isAttackFromClip())
         {
             // 判定が出ている間は踏み込ませ、攻撃の有効時間を動きでも分かるようにする
@@ -963,6 +969,37 @@ void enemy::update(uint64_t dt)
 
     // シーン側で update の前後の座標の差から壁やほかの敵との衝突を補正するため、ここで決めた移動を仮に反映する
     m_srt.pos += m_move;
+}
+
+//----------------------------------------------------------------------------
+//! 叩き付けの2連で左の前脚を振り上げている間、プレイヤーへ向き直り、爪が届く距離まで間合いを詰め直す
+//----------------------------------------------------------------------------
+void enemy::trackForSlamComboSecondHit(const Vector3& targetPosition, float distance, float deltaSec)
+{
+    // 追い直すのは左の前脚を振り上げている間だけ。振り下ろし始めたら向きと位置を変えず、振り下ろしを見て避ける余地を残す
+    const float trackStart = Combat::EnemySlamComboSecondWindupStartSeconds();
+    const float trackEnd = Combat::EnemySlamComboSecondStartSeconds();
+    if (m_stateTime < trackStart || m_stateTime >= trackEnd)
+        return;
+    turnTowardYaw(angleToTarget(targetPosition) + COMBO_AIM_YAW_OFFSET, deltaSec, 8.0f,
+        COMBO_TRACK_TURN_SPEED * moveSpeedScale());
+
+    // 爪が届く距離のデータが無いモデルは、向き直るだけにする
+    const float standDistance = s_attackStandDistance[static_cast<size_t>(Combat::EnemyAttackKind::Slam)];
+    if (standDistance <= 0.0f)
+        return;
+    // 振り上げの始めと終わりで速さを 0 にする山形の重み。急に動き出したり止まったりすると、留めた足の踏み替えが間に合わずに足が床を滑る
+    const float progress = (m_stateTime - trackStart) / (trackEnd - trackStart);
+    const float envelope = std::sin(std::clamp(progress, 0.0f, 1.0f) * PI);
+    const float speed = std::clamp((distance - standDistance) * COMBO_TRACK_GAIN,
+        -COMBO_TRACK_BACK_SPEED, COMBO_TRACK_FORWARD_SPEED) * envelope;
+    // 向き直りの途中でも、正面ではなくプレイヤーの方向へ動く。横へ抜けた相手に正面へ進むと、離れていくことがある
+    const float x = targetPosition.x - m_srt.pos.x;
+    const float z = targetPosition.z - m_srt.pos.z;
+    const float length = std::sqrt(x * x + z * z);
+    if (length < 0.001f)
+        return;
+    m_move = Vector3(x / length, 0.0f, z / length) * (speed * deltaSec * Combat::EnemyReachScale());
 }
 
 //----------------------------------------------------------------------------

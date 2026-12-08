@@ -1240,6 +1240,15 @@ inline constexpr float EnemySlamComboSecondStartSeconds()
     return Tuning::ENEMY_ACTIVE + Tuning::ENEMY_SLAM_COMBO_GAP;
 }
 
+//  叩き付けの2連で、判定の開始から左の前脚を振り上げ始めるまでの時間を求める
+//! @return 判定の開始からの時間（秒）
+//! @detail 振り上げている間に、敵はプレイヤーへ向き直って間合いを詰め直します。
+//!         1発目は懐の相手から下がって間合いを取ってから振るため、1発目を避けて動いたプレイヤーには2発目が届かなくなるからです。
+inline constexpr float EnemySlamComboSecondWindupStartSeconds()
+{
+    return EnemySlamComboSecondStartSeconds() - Tuning::ENEMY_SLAM_COMBO_SECOND_WINDUP;
+}
+
 //--------------------------------------------------------------
 //! 叩き付けの2連で、判定の開始からの経過時間がどちらの振り下ろしにあたるか
 //! @detail 戦闘判定とアニメーションで同じ区切りを使い、見えている振り下ろしと当たる時間をそろえます。

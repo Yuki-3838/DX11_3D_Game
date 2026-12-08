@@ -420,7 +420,17 @@ private:
 
     //  hopProgress: 尾回転で跳んでいる区間の中の進み(0〜1)。跳んでいなければ負
     //  turnInPlace: その場で向き直っている(尾回転より遅く回るので、大きくゆっくり踏み替える)
-    void ApplyEnemyFootPlant(bool active, bool frontAirborne, float hopProgress, bool turnInPlace, float deltaSeconds);
+    //  plantMask: 地面に留める足。ビット 0〜3 が前左・前右・後左・後右。外した足はクリップの動きのまま描く
+    void ApplyEnemyFootPlant(bool active, bool frontAirborne, float hopProgress, bool turnInPlace, float deltaSeconds,
+        unsigned plantMask = ENEMY_ALL_FEET_MASK);
+
+    static constexpr unsigned ENEMY_ALL_FEET_MASK = 0x0Fu;    //!< ApplyEnemyFootPlant で4本とも地面に留める
+
+    //! 叩き付けの2連の2発目で地面に留める足。左右反転した姿勢で振り上げる前左の足 (ビット 0) だけを外す
+    static constexpr unsigned ENEMY_SLAM_COMBO_PLANT_MASK = 0x0Eu;
+
+    //! 足を留めている間に使っている plantMask。留めるのをやめて足を元の位置へ戻していく間も、同じ足の組を扱う
+    unsigned m_enemyFootPlantMask = ENEMY_ALL_FEET_MASK;
 
     //! 向き直りの踏み替えにかける時間(秒)と、踏み出すまでに足が離れる距離(脚の長さに対する割合)
     //! dev_settings.ini の enemy_turn_step_seconds / enemy_turn_step_distance で調整できる
