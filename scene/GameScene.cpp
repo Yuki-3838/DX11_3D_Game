@@ -2149,6 +2149,20 @@ void GameScene::update(uint64_t deltatime)
     }
     m_enemyHitFlashTime = std::max(0.0f, m_enemyHitFlashTime - deltaSeconds);
     m_playerDamageFlashTime = std::max(0.0f, m_playerDamageFlashTime - deltaSeconds);
+    m_justDodgeFlashTime = std::max(0.0f, m_justDodgeFlashTime - deltaSeconds);
+    // 剣の光は受付が開いたら0.06秒で付け、閉じたら0.12秒で消す
+    // 反撃が当たった瞬間に受付が閉じるので、消えるのが遅いと崩した後まで光って見える
+    {
+        const bool glowOn = m_justDodgeCueEnabled && IsCounterReady();
+        const float speed = glowOn ? (1.0f / 0.06f) : (1.0f / 0.12f);
+        const float target = glowOn ? 1.0f : 0.0f;
+        const float step = speed * deltaSeconds;
+        m_counterSwordGlow = m_counterSwordGlow < target
+            ? std::min(target, m_counterSwordGlow + step)
+            : std::max(target, m_counterSwordGlow - step);
+        // 脈打ちときらめきの回転に使う時刻。光っていない間は進めない
+        m_counterSwordGlowPhase = m_counterSwordGlow > 0.0f ? m_counterSwordGlowPhase + deltaSeconds : 0.0f;
+    }
 
     // 壁への寄せ(衝突)より先に攻撃中の寄せを決める
     // SetCollisionDistanceは基準距離を上限としてクランプするため、
@@ -2395,6 +2409,9 @@ void GameScene::update(uint64_t deltatime)
                 m_justDodgeCounterTimer = m_justDodgeCounterSeconds;
                 // 見切ったことを伝える軽い揺れ。被弾の揺れより弱くし、食らったと誤解させない
                 m_camera.TriggerShake(0.8f, 0.15f);
+                // 見切った瞬間に体を一瞬青く光らせる。同じ色が剣に残り、受付の間は剣が光り続ける
+                if (m_justDodgeCueEnabled)
+                    m_justDodgeFlashTime = m_justDodgeFlashSeconds;
             }
             LogCombatEvent("dodge_through", justDodge ? "just" : "early",
                 static_cast<float>(dodgeFrame), justDodge && m_justDodgeCounterEnabled ? "counter_open" : "");
@@ -2518,6 +2535,7 @@ void GameScene::BeginBattleFinish(bool victory)
     m_justDodgeCounterTimer = 0.0f;
     m_counterAttackActive = false;
     m_lastDodgeThroughFrame = -1;
+    m_justDodgeFlashTime = 0.0f;
     m_combat.CancelPlayerAttack();
     m_combat.CancelEnemyAttack();
     GameFlow::SetResult(victory ? GameFlow::Result::Victory : GameFlow::Result::Defeat);
@@ -2854,6 +2872,48 @@ void GameScene::BeginAttackTimeline(Combat::PlayerAttackSlot slot)
     m_attackTimelineActive = true;
     // 技の使い始めより前から数え始める(使い始めちょうどに置いたイベントも起こすため)
     m_lastAttackEventClipTime = Combat::EditablePlayerAttack(slot).clipStart - 0.0001f;
+}
+
+//----------------------------------------------------------------------------
+//! 反撃の受付の間、剣の刃に沿って光を描く
+//----------------------------------------------------------------------------
+void GameScene::DrawCounterSwordGlow()
+{
+    if (m_counterSwordGlow <= 0.0f || !m_playerAnimationMesh)
+        return;
+    Vector3 base{};
+    Vector3 tip{};
+    Vector3 previousTip{};
+    if (!m_playerAnimationMesh->GetSwordWorldSweep(base, tip, previousTip))
+        return;
+    const Vector3 blade = tip - base;
+    const float bladeLength = blade.Length();
+    if (bladeLength < 0.0001f)
+        return;
+    // 太さは刃の長さに対する割合にする。剣のモデルを差し替えて大きさが変わっても、見え方が変わらないようにするため
+    const float halfWidth = bladeLength * m_counterSwordGlowWidth;
+    const Color cue(m_justDodgeCueColor[0], m_justDodgeCueColor[1], m_justDodgeCueColor[2], 1.0f);
+    // 光り続けているだけだと飾りに見えるので、わずかに脈打たせて「今だけ」の状態だと分かるようにする
+    const float pulse = 0.85f + 0.15f * std::sin(m_counterSwordGlowPhase * 14.0f);
+    const float alpha = m_counterSwordGlow * m_counterSwordGlowStrength * pulse;
+    const Vector3 axis = blade / bladeLength;
+
+    m_counterSwordGlowBatch.Begin(m_camera.GetViewMatrix());
+    // 刃を包むぼんやりした光。柄の側と剣先の外まで少しはみ出させ、刃の形が光の中に浮かぶようにする
+    // 加算だけだと明るい床の上では白く飛んで色が残らないため、半分ほどは半透明で青を乗せる
+    m_counterSwordGlowBatch.Stretched(
+        base - axis * (bladeLength * 0.08f), tip + axis * (bladeLength * 0.15f), halfWidth,
+        Fx::WithAlpha(cue, alpha * 0.60f), { Fx::Glow, 0.35f, 0.0f, 1.0f });
+    // 刃に沿った細い芯。白へ寄せて、光っているのが刃だと分かるようにする
+    m_counterSwordGlowBatch.Stretched(
+        base, tip, halfWidth * 0.35f,
+        Fx::WithAlpha(cue, alpha * 0.90f), { Fx::Streak, 1.0f, 0.6f, 1.0f });
+    // 剣先のきらめき。ゆっくり回し、止まっていても光っていると分かるようにする
+    m_counterSwordGlowBatch.Sprite(
+        tip, halfWidth * 1.4f, m_counterSwordGlowPhase * 1.5f,
+        Fx::WithAlpha(cue, alpha * 0.70f), { Fx::Glint, 1.0f, 0.8f, 1.0f });
+    // 体より奥にある光は隠す。体の向こうで剣が光って見えると、どこが光っているのか分からなくなる
+    m_counterSwordGlowBatch.Flush(true, false);
 }
 
 //----------------------------------------------------------------------------
@@ -4890,7 +4950,18 @@ void GameScene::draw(uint64_t deltatime)
         ShaderManager::Get<CShader>("Shader3DSkin")->SetGPU();
         m_playerBoneComb.Update();
         m_playerBoneComb.SetGPU();
+        // ジャスト回避が決まった瞬間の光。出だしを最も強くし、残り時間の2乗で素早く引かせる
+        // 長く残すと被弾のフラッシュと紛れるため、「一瞬光った」と分かる長さに留める
+        if (m_justDodgeFlashTime > 0.0f && m_justDodgeFlashSeconds > 0.0f)
+        {
+            const float t = std::clamp(m_justDodgeFlashTime / m_justDodgeFlashSeconds, 0.0f, 1.0f);
+            Renderer::SetCharacterTint(Vector4(
+                m_justDodgeCueColor[0], m_justDodgeCueColor[1], m_justDodgeCueColor[2],
+                t * t * m_justDodgeFlashStrength));
+        }
         m_playerAnimationMesh->Draw();
+        // 他の描画へ影響しないよう必ず戻す
+        Renderer::SetCharacterTint(Vector4(0.0f, 0.0f, 0.0f, 0.0f));
     }
 
     for (auto& e : m_enemies) {
@@ -4924,7 +4995,14 @@ void GameScene::draw(uint64_t deltatime)
     { PROFILE_SCOPE("光のにじみ(準備)"); EffectGlow::Get().BeginEffects(); }
     // 剣の軌跡は半透明なので、キャラクターを描いた後に重ねる
     // 色は金色寄りにする。白に近い色は、明るい灰色のマス目の床に溶けてほとんど見えない
-    { PROFILE_SCOPE("剣の軌跡"); m_playerWeaponTrail.Draw(Color(1.0f, 0.78f, 0.30f, 1.0f)); }
+    // 反撃の受付中と反撃の攻撃中は、ジャスト回避の合図と同じ青へ寄せ、「この一振りで崩せる」と見せる
+    {
+        PROFILE_SCOPE("剣の軌跡");
+        const Color normalTrail(1.0f, 0.78f, 0.30f, 1.0f);
+        const Color counterTrail(m_justDodgeCueColor[0], m_justDodgeCueColor[1], m_justDodgeCueColor[2], 1.0f);
+        m_playerWeaponTrail.Draw(Fx::Lerp(normalTrail, counterTrail, m_counterSwordGlow));
+    }
+    { PROFILE_SCOPE("反撃の剣の光"); DrawCounterSwordGlow(); }
     // 命中の火花と閃光。カメラへ正対させるためビュー行列を渡す
     // 色は火花側が寿命に応じて白熱→橙→赤と変えるので、ここでは指定しない
     { PROFILE_SCOPE("火花・閃光"); m_hitEffect.Draw(m_camera.GetViewMatrix()); }
@@ -6123,6 +6201,8 @@ void GameScene::init()
     // 剣の軌跡。刃のワールド座標だけを渡す作りなので、
     // 武器やキャラクターのモデルが変わっても初期化はこのままでよい
     m_playerWeaponTrail.Initialize();
+    // 反撃の受付中の剣の光。刃を包む光・芯・剣先のきらめきの3枚
+    m_counterSwordGlowBatch.Initialize(8);
     m_hitEffect.Initialize();
     m_enemyFireball.Initialize();
     m_enemyMotionFx.Initialize();
@@ -9640,6 +9720,20 @@ void GameScene::DebugCombat()
             m_lastDodgeThroughJust ? "ジャスト" : "早い");
     else
         ImGui::TextDisabled("直前にくぐり抜けた一撃: まだ無い");
+    ImGui::SeparatorText("ジャスト回避の合図");
+    ImGui::Checkbox("合図を出す(体が光り、反撃の受付の間は剣が光る)", &m_justDodgeCueEnabled);
+    ImGui::ColorEdit3("合図の色", m_justDodgeCueColor);
+    ImGui::SliderFloat("体が光る秒数", &m_justDodgeFlashSeconds, 0.0f, 0.6f, "%.2f");
+    ImGui::SliderFloat("体が光る強さ", &m_justDodgeFlashStrength, 0.0f, 1.0f, "%.2f");
+    ImGui::SliderFloat("剣の光の太さ (刃の長さに対する割合)", &m_counterSwordGlowWidth, 0.02f, 0.4f, "%.2f");
+    ImGui::SliderFloat("剣の光の強さ", &m_counterSwordGlowStrength, 0.0f, 1.0f, "%.2f");
+    // 敵の攻撃を待たずに見た目を確かめるためのボタン。体を光らせ、反撃の受付を開く
+    // 受付の0.4秒では剣の光をよく見られないため、1.5秒開く(この間の攻撃は本当に反撃になる)
+    if (ImGui::Button("合図を試す(反撃の受付を1.5秒開く)"))
+    {
+        m_justDodgeFlashTime = m_justDodgeFlashSeconds;
+        m_justDodgeCounterTimer = std::max(m_justDodgeCounterSeconds, 1.5f);
+    }
     ImGui::SeparatorText("攻撃中の移動・回避キャンセル (60フレーム/秒)");
     ImGui::SliderInt("回避キャンセルの終了", &m_attackCancelEndFrame, 0, 60);
     ImGui::Text("攻撃中の移動: 不可  /  回避キャンセル: 0 〜 %d フレーム目",

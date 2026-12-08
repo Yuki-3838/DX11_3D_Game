@@ -1,4 +1,4 @@
-//----------------------------------------------------------------------------
+﻿//----------------------------------------------------------------------------
 //! @file   GameScene.h
 //! @brief  ドラゴンとの一騎打ちを進める戦闘の場面
 //! @detail 飛来の場面・登場演出・戦闘・決着の演出までを1つの場面で扱います。
@@ -957,6 +957,44 @@ private:
 
     //! 直前にくぐり抜けた一撃がジャスト回避だったか(調整の表示用)
     bool m_lastDodgeThroughJust = false;
+
+    //! ジャスト回避の合図(体が一瞬光り、反撃の受付の間は剣が光る)を出すか。合図の有無を遊んで見比べるための切り替え
+    bool m_justDodgeCueEnabled = true;
+
+    //! ジャスト回避の合図の色。体・剣・反撃の軌跡に同じ色を使い、「よけた → この剣で崩せる」をつなげて見せる
+    //! 被弾の赤・剣の軌跡の金色・敵の軌跡の赤と見分けられる青にする
+    //! 白に寄せると、明るい砂色の床の上で剣の光が溶けて見えなくなる
+    float m_justDodgeCueColor[3] = { 0.30f, 0.62f, 1.0f };
+
+    //! ジャスト回避が決まった瞬間に体が光る秒数
+    float m_justDodgeFlashSeconds = 0.22f;
+
+    //! 体が光る強さ。最初のコマの値で、残り時間に合わせて弱める
+    float m_justDodgeFlashStrength = 0.45f;
+
+    //! 体が光る残りの秒数
+    float m_justDodgeFlashTime = 0.0f;
+
+    //! 剣の光の太さ。刃の両側へ広げる幅の半分を、刃の長さに対する割合で表す
+    float m_counterSwordGlowWidth = 0.18f;
+
+    //! 剣の光の強さ
+    float m_counterSwordGlowStrength = 1.0f;
+
+    //! 剣の光の今の濃さ (0〜1)。受付が開くと素早く上げ、閉じたら素早く下げる。いきなり消えるとちらついて見えるため
+    float m_counterSwordGlow = 0.0f;
+
+    //! 剣が光り始めてからの秒数。脈打ちと剣先のきらめきの回転に使う
+    float m_counterSwordGlowPhase = 0.0f;
+
+    //! 反撃の受付中(前転中を含む)か、反撃の攻撃がまだ続いているか
+    bool IsCounterReady() const { return m_justDodgeCounterTimer > 0.0f || m_counterAttackActive; }
+
+    //  反撃の受付の間、剣の刃に沿って光を描く。光のにじみの準備と合成の間で呼ぶ
+    void DrawCounterSwordGlow();
+
+    //! 剣の光を描く板
+    EffectBatch m_counterSwordGlowBatch;
 
     int m_attackCancelEndFrame = 18;
     bool m_drawAttackCollisionDebug = false;
