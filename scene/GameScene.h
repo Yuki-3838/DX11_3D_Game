@@ -663,6 +663,9 @@ private:
     //  足の接地(フットロック)。移動中、接地している足のつま先をワールドへ固定して脚をIKで合わせる
     void UpdateFootLock(float deltaSeconds);
 
+    //  技の間、地面に着いている足が滑らないようにキャラクターの位置をずらす(技の表の anchorPlantedFoot)
+    void UpdatePlantedFootAnchor();
+
     //  撮影・調整用: 動かない・攻撃しない・倒れない敵(練習台)をプレイヤーの正面へ置く
     void PlaceTrainingDummy();
 
@@ -722,6 +725,12 @@ private:
     FootLock::Settings m_footLockSettings{};
     FootLock::FootState m_footLockLeft{};
     FootLock::FootState m_footLockRight{};
+
+    //! UpdatePlantedFootAnchor の基準の足。-1 は基準なし、0 は左、1 は右
+    int m_anchorFoot = -1;
+
+    //! 前のフレームでの基準の足の位置 (モデルの空間)
+    Vector3 m_anchorFootModel{};
     CAnimationMesh::LegIKChain m_leftLegChain{};
     CAnimationMesh::LegIKChain m_rightLegChain{};
     bool m_legChainsResolved = false;

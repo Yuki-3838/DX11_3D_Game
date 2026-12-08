@@ -130,6 +130,10 @@ public:
     //!         膝を伸ばしただけでも腰は上がるため、腰の高さからは判断できません (弱攻撃の2段目と3段目で0.8〜0.9単位上がる)。そのため技ごとに決めます。
     bool AttackLeavesGround() const { return m_attackLeavesGround; }
 
+    //  再生中の技が、地面に着いた足を基準に体を動かす技かを返す
+    //! @detail 技の表の anchorPlantedFoot です。
+    bool AttackAnchorsPlantedFoot() const { return m_attackAnchorsPlantedFoot && m_motionPlaying; }
+
     //  弱攻撃の1段目を再生する
     void PlayAttackMotion();
 
@@ -541,8 +545,11 @@ private:
     //! 脚のつなぎの長さを次の更新で決めるか
     bool m_attackLegBlendPending = false;
 
-    //! 地面を離れる技か (ダッシュ攻撃と前転)
+    //! 地面を離れる技か (ダッシュ攻撃・前転・強3。技の表の leavesGround)
     bool m_attackLeavesGround = false;
+
+    //! 地面に着いた足を基準に体を動かす技か (技の表の anchorPlantedFoot)
+    bool m_attackAnchorsPlantedFoot = false;
 
     //! 技の間、脚を移動クリップから取るか。技の初めに決めて、終わるまで変えない
     //! 毎フレーム判断し直すと、踏み込みで体が動いた拍子に脚の取り方が入れ替わり、その1フレームだけ足が別の場所へ跳ぶ
@@ -570,6 +577,15 @@ private:
     //! 攻撃クリップの腰の高さを、技を始めた瞬間の高さへそろえるためのずらし量
     //! クリップの中での腰の上下動 (踏み切り・沈み込み) はそのまま残す
     float m_attackHipsHeightOffset = 0.0f;
+
+    //! 腰の高さの基準にするクリップの時刻 (PlayerComboStep::hipsReferenceSeconds)。負なら技を始めた瞬間の高さへそろえる
+    float m_attackHipsReferenceSeconds = -1.0f;
+
+    //! 基準の時刻で合わせるときの、直前の姿勢とのつなぎ目の差。技を始めてから短い時間で 0 へ戻す
+    float m_attackHipsTransitionOffset = 0.0f;
+
+    //! つなぎ目の差を戻し始めてからの経過時間 (秒)
+    float m_attackHipsTransitionElapsed = 0.0f;
 
     //! 腰の高さのずらし量を次の更新で決めるか
     bool m_attackHipsOffsetPending = false;

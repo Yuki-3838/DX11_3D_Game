@@ -1334,6 +1334,11 @@ void CCharacterAnimator::PlayImportedComboStep(
     m_attackRootMotionScale = step.rootMotionScale;
     m_attackOffHandClipAmount = std::clamp(step.offHandClipAmount, 0.0f, 1.0f);
     m_attackSwordArmClipAmount = std::clamp(step.swordArmClipAmount, 0.0f, 1.0f);
+    m_attackHipsReferenceSeconds = step.hipsReferenceSeconds;
+    m_attackAnchorsPlantedFoot = step.anchorPlantedFoot;
+    // 跳ぶ技は、接地の計算で体を地面へ引き下ろさない
+    if (step.leavesGround)
+        m_attackLeavesGround = true;
 }
 
 //----------------------------------------------------------------------------
@@ -1854,6 +1859,7 @@ void CCharacterAnimator::BeginAttackBlend()
     m_attackHipsOffsetPending = true;
     m_attackLowerBodyPending = true;
     // 既定は地面を離れない技。離れる技 (ダッシュ攻撃) だけ、この後で true にする
+    m_attackAnchorsPlantedFoot = false;
     m_attackLeavesGround = false;
     m_attackBlendFromPose = m_lastRenderedPose;
     m_attackBlendTime = 0.0f;
@@ -1881,6 +1887,8 @@ void CCharacterAnimator::PlayImportedAttackAnimation(
     m_importedClipKeysPerSecond = 0.0f;
     m_attackOffHandClipAmount = 1.0f;
     m_attackSwordArmClipAmount = 1.0f;
+    m_attackHipsReferenceSeconds = -1.0f;
+    m_attackAnchorsPlantedFoot = false;
     // 踏み込みはクリップの先頭から数える。前の攻撃の残りは持ち越さない
     m_rootMotionPreviousTime = 0.0f;
     m_pendingRootMotionRight = 0.0f;
@@ -2156,10 +2164,35 @@ void CCharacterAnimator::Update(
                             ? heightOf(previous->second)
                             : heightOf(restPelvis);
                         m_attackHipsHeightOffset = standing - heightOf(pelvis);
+                        m_attackHipsTransitionOffset = 0.0f;
+                        m_attackHipsTransitionElapsed = 0.0f;
+                        if (m_attackHipsReferenceSeconds >= 0.0f)
+                        {
+                            // 基準の時刻 (クリップの立ち姿) の腰を、休止姿勢の腰の高さへそろえる
+                            // 技の間はクリップ本来の上下動 (跳ぶ・沈む) がそのまま出る
+                            // 直前の姿勢とのつなぎ目の差は別に持ち、短い時間で 0 へ戻す (始めた瞬間に腰が跳ばない)
+                            const float clipSeconds = ClipSeconds(m_importedAttackAnimation);
+                            const float referenceTime = clipSeconds > 0.0f
+                                ? std::clamp(m_attackHipsReferenceSeconds / clipSeconds, 0.0f, 0.9999f)
+                                : 0.0f;
+                            const float referenceHeight = heightOf(mesh.SampleHipsInPlace(
+                                m_importedAttackAnimation, referenceTime, m_pelvis, m_attackHipsRotationMode));
+                            const float clipOffset = heightOf(restPelvis) - referenceHeight;
+                            m_attackHipsTransitionOffset = m_attackHipsHeightOffset - clipOffset;
+                            m_attackHipsHeightOffset = clipOffset;
+                        }
                     }
-                    if (axis == 0) pelvis._41 += m_attackHipsHeightOffset;
-                    else if (axis == 1) pelvis._42 += m_attackHipsHeightOffset;
-                    else pelvis._43 += m_attackHipsHeightOffset;
+                    // つなぎ目の差を 0.25 秒で 0 へ戻す (なめらかに)
+                    constexpr float HIPS_TRANSITION_SECONDS = 0.25f;
+                    const float transitionRate = std::clamp(
+                        m_attackHipsTransitionElapsed / HIPS_TRANSITION_SECONDS, 0.0f, 1.0f);
+                    const float transitionLeft =
+                        1.0f - transitionRate * transitionRate * (3.0f - 2.0f * transitionRate);
+                    m_attackHipsTransitionElapsed += deltaSeconds;
+                    const float hipsOffset = m_attackHipsHeightOffset + m_attackHipsTransitionOffset * transitionLeft;
+                    if (axis == 0) pelvis._41 += hipsOffset;
+                    else if (axis == 1) pelvis._42 += hipsOffset;
+                    else pelvis._43 += hipsOffset;
                 }
 
                 // 攻撃の出だしは直前の姿勢 (歩き・待機) から短く補間する
