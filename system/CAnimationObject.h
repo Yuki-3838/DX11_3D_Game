@@ -1,23 +1,69 @@
+//----------------------------------------------------------------------------
+//! @file  CAnimationObject.h
+//! @brief 骨で変形するメッシュの再生位置と骨の行列をまとめて更新し、描画するクラス
+//----------------------------------------------------------------------------
 #pragma once
-#include	"commontypes.h"
-#include	"BoneCombMatrix.h"
-#include	"CAnimationMeshBlender.h"
 
+#include    "commontypes.h"
+#include    "BoneCombMatrix.h"
+#include    "CAnimationMeshBlender.h"
+
+//============================================================================
+//! 骨で変形するメッシュの再生位置を進め、骨の行列を定数バッファへ転送して描画するクラス
+//============================================================================
 class CAnimationObject
 {
-	// �{�[���R���r�l�[�V�����s��p�萔�o�b�t�@���e
-	BoneCombMatrix m_BoneCombMatrix{};							// 20240723
+    //--------------------------------------------------------------
+    //! @name 再生状態
+    //--------------------------------------------------------------
+    //!@{
 
-	// �A�j���[�V�������b�V��
-	CAnimationMeshBlender*	m_AnimMesh = nullptr;
+    //! 骨ごとの合成行列と、その行列を頂点シェーダーへ渡す定数バッファ
+    BoneCombMatrix m_BoneCombMatrix{};
 
-	// ���݃t���[��
-	float m_CurrentFrame = 0;
+    //! 更新と描画に使うメッシュ。所有権は持たず、SetAnimationMesh で渡された側が寿命を管理する
+    CAnimationMeshBlender*  m_AnimMesh = nullptr;
+
+    //! 再生位置（フレーム）。整数へ切り捨てた値をクリップのフレーム番号として使う
+    float m_CurrentFrame = 0;
+
+    //!@}
+    //--------------------------------------------------------------
+    //! @name 初期化
+    //--------------------------------------------------------------
+    //!@{
+
 public:
-	void Init();
-	void Update(float dt);
-	void BlendUpdate(float dt);
-	void Draw();
-	void SetAnimationMesh(CAnimationMeshBlender* animmesh) { m_AnimMesh = animmesh; }
+    //  骨の行列を転送する定数バッファを生成する。Update、BlendUpdate、Draw より前に1回呼ぶ
+    void Init();
+
+    //!@}
+    //--------------------------------------------------------------
+    //! @name 更新と描画
+    //--------------------------------------------------------------
+    //!@{
+
+    //  再生位置のフレームの姿勢を骨の行列へ反映し、再生位置を進める
+    //! @param [in] dt 再生位置を進める量（フレーム）
+    void Update(float dt);
+
+    //  2つのクリップを混ぜた姿勢を骨の行列へ反映し、再生位置を進める
+    //! @param [in] dt 再生位置を進める量（フレーム）
+    void BlendUpdate(float dt);
+
+    //  骨の行列を定数バッファへ転送して設定し、メッシュを描画する
+    void Draw();
+
+    //!@}
+    //--------------------------------------------------------------
+    //! @name 設定
+    //--------------------------------------------------------------
+    //!@{
+
+    //  更新と描画に使うメッシュを設定する
+    //! @param [in] animmesh 所有権を移さずに参照するメッシュ。このオブジェクトより長く生存させる
+    void SetAnimationMesh(CAnimationMeshBlender* animmesh) { m_AnimMesh = animmesh; }
+
+    //!@}
 };
 

@@ -1,3 +1,7 @@
+//----------------------------------------------------------------------------
+//! @file   ArenaWallVisual.h
+//! @brief  闘技場を囲む石の城壁の見た目を作って描画するクラス
+//----------------------------------------------------------------------------
 #pragma once
 
 #include <algorithm>
@@ -17,279 +21,339 @@
 #include "renderer.h"
 #include "stb_image.h"
 
-/**
- * @class ArenaWallVisual
- * @brief 闘技場を囲む石の城壁の見た目。胸壁の付いた石壁のモデルを、壁の多角形に沿って16枚並べる。
- *
- * @details
- * モデルは Poly Haven「Modular Fort 01」(CC0) の厚い石壁(wall_thick_straight_01)。
- * tools/blender_make_arena_wall.py で1枚だけ取り出し、OBJ にしてある。
- *
- * - 衝突は今までどおり GameScene の m_walls(厚さ8の板)が受け持つ。ここは見た目だけ。
- *   壁の内側の面を m_walls の内側の面にそろえ、厚みは外側へ伸ばす(闘技場は狭くならない)。
- * - 16枚を起動時に1つの頂点バッファへ焼き込み、マテリアル(石積み・縁石)ごとに1回ずつ描く。
- * - 照明はシェーダーではなく頂点の色で付ける。ゲームの照明シェーダーだと、光の反対を向いた半周の壁が
- *   ほぼ真っ黒になる(暗い側は明るさ0.15しか残らない)。空の夕日(FlightBackdrop)の向きから光が来るとして、
- *   日の当たる面を明るく、足元を暗くする。影(キャラクターが落とす影)は無照明シェーダーでも受ける。
- * - 遠くの壁で石の目地がちらつかないよう、写真は縮小版(ミップマップ)まで作って使う。
- */
+//============================================================================
+//! 胸壁の付いた石壁のモデルを、闘技場の壁の多角形に沿って並べて描画するクラス
+//! @detail モデルは Poly Haven の「Modular Fort 01」(CC0) の厚い石壁 (wall_thick_straight_01) を1枚分だけ OBJ にしたものです。
+//!         このクラスは見た目だけを受け持ち、衝突判定は行いません。壁の内側の面を衝突用の壁の内側の面に合わせ、
+//!         厚みは外側へ伸ばすため、見た目の壁で闘技場が狭くなることはありません。
+//!         全枚数の頂点を起動時に1つの頂点バッファへまとめ、マテリアル (石積み・縁石) ごとに1回ずつ描画します。
+//!         ゲームの照明シェーダーでは、光と反対を向いた半周の壁の明るさが 0.15 まで下がり、ほぼ黒になります。
+//!         そのため照明は頂点カラーで付け、夕日の向きから光が来るとして日の当たる面を明るく、足元を暗くします。
+//!         キャラクターが落とす影は、照明のないシェーダーでも描画されます。
+//!         遠くの壁で石の目地がちらつかないように、テクスチャはミップマップまで作って使います。
+//============================================================================
 class ArenaWallVisual
 {
 public:
-	/**
-	 * @param radius 中心から壁(m_walls のパネルの中心)までの距離。
-	 * @param segments 壁の枚数。パネル i は角度 2πi/segments に置く(m_walls と同じ並び)。
-	 * @param height 壁の高さ(胸壁の上端まで)。
-	 * @param collisionDepth 衝突用の壁の厚み。見た目の内側の面をその内側の面にそろえる。
-	 */
-	bool Initialize(float radius, int segments, float height, float collisionDepth)
-	{
-		m_ready = false;
-		CStaticMesh mesh;
-		mesh.Load(MODEL_PATH, TEXTURE_DIRECTORY, true);
-		const std::vector<VERTEX_3D>& sourceVertices = mesh.GetVertices();
-		const std::vector<unsigned int>& sourceIndices = mesh.GetIndices();
-		if (sourceVertices.empty() || sourceIndices.empty())
-		{
-			std::cout << "[ArenaWall] model load failed: " << MODEL_PATH << std::endl;
-			return false;
-		}
+    //--------------------------------------------------------------
+    //! @name 初期化
+    //--------------------------------------------------------------
+    //!@{
 
-		// モデルの大きさ(メートル)。内側の面が z=0、厚みは +z へ伸びる向きに書き出してある。
-		Vector3 minimum(1e9f, 1e9f, 1e9f), maximum(-1e9f, -1e9f, -1e9f);
-		for (const VERTEX_3D& v : sourceVertices)
-		{
-			minimum = Vector3::Min(minimum, v.Position);
-			maximum = Vector3::Max(maximum, v.Position);
-		}
-		const Vector3 size = maximum - minimum;
-		// 書き出し方を変えて厚みが -z へ伸びていたら、向きを裏返して使う。
-		const bool mirrorZ = std::fabs(minimum.z) > std::fabs(maximum.z);
-		if (size.y <= 0.0f || size.x <= 0.0f)
-			return false;
+    //  石壁のモデルとテクスチャを読み込み、segments 枚の壁を1つの頂点バッファとインデックスバッファにまとめる
+    //! @param  [in] radius         中心から衝突用の壁の板の中心までの距離 (メートル)
+    //! @param  [in] segments       壁の枚数。i 枚目は Y 軸回りの角度 2πi/segments に置き、衝突用の壁と同じ並びにする
+    //! @param  [in] height         胸壁の上端までの壁の高さ (メートル)
+    //! @param  [in] collisionDepth 衝突用の壁の厚み (メートル)。見た目の内側の面を衝突用の壁の内側の面に合わせるために使う
+    //! @retval true                モデルと全テクスチャを読み込めた
+    //! @retval false               モデルかテクスチャを読み込めなかった。Draw では何も描画しない
+    bool Initialize(float radius, int segments, float height, float collisionDepth)
+    {
+        m_ready = false;
+        CStaticMesh mesh;
+        mesh.Load(MODEL_PATH, TEXTURE_DIRECTORY, true);
+        const std::vector<VERTEX_3D>& sourceVertices = mesh.GetVertices();
+        const std::vector<unsigned int>& sourceIndices = mesh.GetIndices();
+        if (sourceVertices.empty() || sourceIndices.empty())
+        {
+            std::cout << "[ArenaWall] model load failed: " << MODEL_PATH << std::endl;
+            return false;
+        }
 
-		const float step = 6.2831853f / static_cast<float>(segments);
-		const float innerRadius = radius - collisionDepth * 0.5f;
-		// 壁の根元は、外の地面(ArenaOutskirts::OUTSKIRTS_Y = -4)より下から始める。
-		// 床(-0.29)から立ち上げると、壁の外側の根元と外の地面との間に隙間が見える。
-		const float baseY = -5.0f;
-		// 高さを壁の高さに合わせる倍率。厚みにも同じ倍率を使い、石の形を崩さない。
-		const float scaleY = (height - baseY) / size.y;
-		const float depth = size.z * scaleY;
-		// 横は、外側の面の角どうしがつながる幅まで伸ばす(角に隙間ができると、上から見たときに外が見える)。
-		// 内側では隣の壁へ少し食い込むが、凸多角形の内側から見ると食い込んだ部分は隣の壁の裏に隠れる。
-		const float outerChord = 2.0f * (innerRadius + depth) * std::tan(step * 0.5f);
-		const float scaleX = outerChord / size.x;
-		m_thickness = depth;
+        // モデルの大きさ (メートル)。モデルは内側の面が z=0 で、厚みが +z へ伸びる向きで書き出されている
+        Vector3 minimum(1e9f, 1e9f, 1e9f), maximum(-1e9f, -1e9f, -1e9f);
+        for (const VERTEX_3D& v : sourceVertices)
+        {
+            minimum = Vector3::Min(minimum, v.Position);
+            maximum = Vector3::Max(maximum, v.Position);
+        }
+        const Vector3 size = maximum - minimum;
+        // 厚みが -z へ伸びる向きで書き出されたモデルでも使えるように、その場合は z を反転する
+        const bool mirrorZ = std::fabs(minimum.z) > std::fabs(maximum.z);
+        if (size.y <= 0.0f || size.x <= 0.0f)
+            return false;
 
-		// 夕日の方向(FlightBackdrop の太陽と同じ。カメラは -Z 側を見ていて、日は -Z 側の低い空にある)。
-		Vector3 toSun(0.16f, 0.30f, -0.94f);
-		toSun.Normalize();
+        const float step = 6.2831853f / static_cast<float>(segments);    // 壁1枚分の角度 (ラジアン)。2π を枚数で割った値
+        const float innerRadius = radius - collisionDepth * 0.5f;
+        // 壁の根元は、闘技場の外の地面 (ArenaOutskirts::OUTSKIRTS_Y = -4) より下から始める
+        // 床の高さ (-0.29) から立ち上げると、壁の外側の根元と外の地面との間に隙間が見える
+        const float baseY = -5.0f;
+        // 高さを壁の高さに合わせる倍率。厚みにも同じ倍率を使い、石の縦横の比率を保つ
+        const float scaleY = (height - baseY) / size.y;
+        const float depth = size.z * scaleY;
+        // 横幅は、隣り合う壁の外側の面の角どうしがつながる幅まで伸ばす。角に隙間があると、上から見たときに外が見える
+        // 内側では隣の壁へ少し入り込むが、凸多角形の内側から見ると、入り込んだ部分は隣の壁の裏に隠れる
+        const float outerChord = 2.0f * (innerRadius + depth) * std::tan(step * 0.5f);
+        const float scaleX = outerChord / size.x;
+        m_thickness = depth;
 
-		std::vector<VERTEX_3D> vertices;
-		std::vector<unsigned int> indices;
-		vertices.reserve(sourceVertices.size() * segments);
-		indices.reserve(sourceIndices.size() * segments);
-		m_batches.clear();
+        // 夕日の方向。FlightBackdrop の太陽と同じ値で、カメラが向く -Z 側の低い空にある
+        Vector3 toSun(0.16f, 0.30f, -0.94f);
+        toSun.Normalize();
 
-		// マテリアル(サブセット)ごとに、16枚分のインデックスを続けて並べる。1回の描画で16枚を描ける。
-		const std::vector<SUBSET>& subsets = mesh.GetSubsets();
-		std::vector<std::pair<unsigned int, unsigned int>> ranges;   // (元のインデックス開始, 数)と VertexBase
-		std::vector<unsigned int> subsetVertexBase;
-		if (subsets.empty())
-		{
-			ranges.push_back({ 0u, static_cast<unsigned int>(sourceIndices.size()) });
-			subsetVertexBase.push_back(0u);
-		}
-		for (const SUBSET& subset : subsets)
-		{
-			ranges.push_back({ subset.IndexBase, subset.IndexNum });
-			subsetVertexBase.push_back(subset.VertexBase);
-		}
+        std::vector<VERTEX_3D> vertices;
+        std::vector<unsigned int> indices;
+        vertices.reserve(sourceVertices.size() * segments);
+        indices.reserve(sourceIndices.size() * segments);
+        m_batches.clear();
 
-		// まず全部の頂点を16枚分作る。
-		const unsigned int vertexCount = static_cast<unsigned int>(sourceVertices.size());
-		for (int i = 0; i < segments; ++i)
-		{
-			const float angle = step * static_cast<float>(i);
-			const Matrix4x4 rotation = Matrix4x4::CreateRotationY(angle);
-			const Vector3 inner(std::sin(angle) * innerRadius, baseY, std::cos(angle) * innerRadius);
-			for (const VERTEX_3D& source : sourceVertices)
-			{
-				Vector3 local(
-					source.Position.x * scaleX,
-					(source.Position.y - minimum.y) * scaleY,
-					(mirrorZ ? -source.Position.z : source.Position.z) * scaleY);
-				Vector3 normal(
-					source.Normal.x / scaleX,
-					source.Normal.y / scaleY,
-					(mirrorZ ? -source.Normal.z : source.Normal.z) / scaleY);
-				if (normal.LengthSquared() > 0.0f)
-					normal.Normalize();
-				VERTEX_3D v = source;
-				v.Position = Vector3::Transform(local, rotation) + inner;
-				v.Normal = Vector3::TransformNormal(normal, rotation);
-				v.Diffuse = Shade(v.Normal, local.y / (height - baseY), toSun);
-				vertices.push_back(v);
-			}
-		}
-		// 次にマテリアルごとに、16枚分のインデックスを並べる。
-		for (std::size_t s = 0; s < ranges.size(); ++s)
-		{
-			Batch batch;
-			batch.indexStart = static_cast<unsigned int>(indices.size());
-			for (int i = 0; i < segments; ++i)
-			{
-				const unsigned int base = vertexCount * static_cast<unsigned int>(i) + subsetVertexBase[s];
-				for (unsigned int k = 0; k + 2 < ranges[s].second; k += 3)
-				{
-					const unsigned int a = sourceIndices[ranges[s].first + k];
-					const unsigned int b = sourceIndices[ranges[s].first + k + 1];
-					const unsigned int c = sourceIndices[ranges[s].first + k + 2];
-					// 裏返したときは三角形の回り方も逆にする(表の面が見えるように)。
-					indices.push_back(base + a);
-					indices.push_back(base + (mirrorZ ? c : b));
-					indices.push_back(base + (mirrorZ ? b : c));
-				}
-			}
-			batch.indexCount = static_cast<unsigned int>(indices.size()) - batch.indexStart;
-			const std::string materialName = s < subsets.size() ? subsets[s].MtrlName : std::string("wall");
-			batch.texture = TextureFor(materialName);
-			if (batch.indexCount > 0)
-				m_batches.push_back(batch);
-		}
+        // マテリアル (サブセット) ごとに全枚数分のインデックスを続けて並べ、1回の描画で全枚数を描画できるようにする
+        const std::vector<SUBSET>& subsets = mesh.GetSubsets();
+        std::vector<std::pair<unsigned int, unsigned int>> ranges;   // サブセットごとの (元のインデックスの開始位置, インデックスの数)
+        std::vector<unsigned int> subsetVertexBase;
+        if (subsets.empty())
+        {
+            ranges.push_back({ 0u, static_cast<unsigned int>(sourceIndices.size()) });
+            subsetVertexBase.push_back(0u);
+        }
+        for (const SUBSET& subset : subsets)
+        {
+            ranges.push_back({ subset.IndexBase, subset.IndexNum });
+            subsetVertexBase.push_back(subset.VertexBase);
+        }
 
-		m_vertexBuffer.Create(vertices);
-		m_indexBuffer.Create(indices);
+        // 壁ごとに元の頂点全体を複製するため、i 枚目の頂点は vertexCount * i から始まる
+        const unsigned int vertexCount = static_cast<unsigned int>(sourceVertices.size());
+        for (int i = 0; i < segments; ++i)
+        {
+            const float angle = step * static_cast<float>(i);
+            const Matrix4x4 rotation = Matrix4x4::CreateRotationY(angle);
+            const Vector3 inner(std::sin(angle) * innerRadius, baseY, std::cos(angle) * innerRadius);
+            for (const VERTEX_3D& source : sourceVertices)
+            {
+                Vector3 local(
+                    source.Position.x * scaleX,
+                    (source.Position.y - minimum.y) * scaleY,
+                    (mirrorZ ? -source.Position.z : source.Position.z) * scaleY);
+                // 軸ごとに違う倍率で拡大した面の法線は、各軸の倍率で割ってから正規化すると面に垂直なまま保たれる
+                Vector3 normal(
+                    source.Normal.x / scaleX,
+                    source.Normal.y / scaleY,
+                    (mirrorZ ? -source.Normal.z : source.Normal.z) / scaleY);
+                if (normal.LengthSquared() > 0.0f)
+                    normal.Normalize();
+                VERTEX_3D v = source;
+                v.Position = Vector3::Transform(local, rotation) + inner;
+                v.Normal = Vector3::TransformNormal(normal, rotation);
+                v.Diffuse = Shade(v.Normal, local.y / (height - baseY), toSun);
+                vertices.push_back(v);
+            }
+        }
+        for (std::size_t s = 0; s < ranges.size(); ++s)
+        {
+            Batch batch;
+            batch.indexStart = static_cast<unsigned int>(indices.size());
+            for (int i = 0; i < segments; ++i)
+            {
+                const unsigned int base = vertexCount * static_cast<unsigned int>(i) + subsetVertexBase[s];
+                for (unsigned int k = 0; k + 2 < ranges[s].second; k += 3)
+                {
+                    const unsigned int a = sourceIndices[ranges[s].first + k];
+                    const unsigned int b = sourceIndices[ranges[s].first + k + 1];
+                    const unsigned int c = sourceIndices[ranges[s].first + k + 2];
+                    // z を反転したモデルでは三角形の頂点の巡回の向きも逆になるため、b と c を入れ替えて表面を外へ向ける
+                    indices.push_back(base + a);
+                    indices.push_back(base + (mirrorZ ? c : b));
+                    indices.push_back(base + (mirrorZ ? b : c));
+                }
+            }
+            batch.indexCount = static_cast<unsigned int>(indices.size()) - batch.indexStart;
+            const std::string materialName = s < subsets.size() ? subsets[s].MtrlName : std::string("wall");
+            batch.texture = TextureFor(materialName);
+            if (batch.indexCount > 0)
+                m_batches.push_back(batch);
+        }
 
-		MATERIAL material{};
-		material.Ambient = Color(0.0f, 0.0f, 0.0f, 0.0f);
-		material.Diffuse = Color(1.0f, 1.0f, 1.0f, 1.0f);
-		material.Emission = Color(0.0f, 0.0f, 0.0f, 0.0f);
-		material.Specular = Color(0.0f, 0.0f, 0.0f, 0.0f);
-		material.Shiness = 0.0f;
-		material.TextureEnable = TRUE;
-		m_material.Create(material);
-		m_shader.Create("shader/unlitTextureVS.hlsl", "shader/unlitTexturePS.hlsl");
+        m_vertexBuffer.Create(vertices);
+        m_indexBuffer.Create(indices);
 
-		m_ready = !m_batches.empty();
-		for (const Batch& batch : m_batches)
-			m_ready = m_ready && batch.texture != nullptr;
-		std::cout << "[ArenaWall] model=" << MODEL_PATH << " panels=" << segments
-			<< " tris=" << indices.size() / 3 << " thickness=" << depth << std::endl;
-		return m_ready;
-	}
+        // 明るさは頂点カラーで付けるため、マテリアルはテクスチャの色をそのまま出す白にする
+        MATERIAL material{};
+        material.Ambient = Color(0.0f, 0.0f, 0.0f, 0.0f);
+        material.Diffuse = Color(1.0f, 1.0f, 1.0f, 1.0f);
+        material.Emission = Color(0.0f, 0.0f, 0.0f, 0.0f);
+        material.Specular = Color(0.0f, 0.0f, 0.0f, 0.0f);    // 石の表面に光沢を出さない
+        material.Shiness = 0.0f;
+        material.TextureEnable = TRUE;
+        m_material.Create(material);
+        m_shader.Create("shader/unlitTextureVS.hlsl", "shader/unlitTexturePS.hlsl");
 
-	void Draw()
-	{
-		if (!m_ready)
-			return;
-		Matrix4x4 world = Matrix4x4::Identity;
-		Renderer::SetWorldMatrix(&world);
-		ID3D11DeviceContext* context = Renderer::GetDeviceContext();
-		context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-		m_shader.SetGPU();
-		m_material.SetGPU();
-		m_vertexBuffer.SetGPU();
-		m_indexBuffer.SetGPU();
-		for (const Batch& batch : m_batches)
-		{
-			context->PSSetShaderResources(0, 1, &batch.texture);
-			context->DrawIndexed(batch.indexCount, batch.indexStart, 0);
-		}
-	}
+        m_ready = !m_batches.empty();
+        for (const Batch& batch : m_batches)
+            m_ready = m_ready && batch.texture != nullptr;
+        std::cout << "[ArenaWall] model=" << MODEL_PATH << " panels=" << segments
+            << " tris=" << indices.size() / 3 << " thickness=" << depth << std::endl;
+        return m_ready;
+    }
 
-	bool IsReady() const { return m_ready; }
-	/// 見た目の壁の厚み(内側の面から外へ)。
-	float GetThickness() const { return m_thickness; }
+    //!@}
+    //--------------------------------------------------------------
+    //! @name 描画
+    //--------------------------------------------------------------
+    //!@{
+
+    //  全枚数の壁を、マテリアルごとに1回ずつ描画する。Initialize に失敗している場合は何もしない
+    void Draw()
+    {
+        if (!m_ready)
+            return;
+        // 頂点の位置は Initialize でワールド座標へ変換済みのため、ワールド行列は単位行列にする
+        Matrix4x4 world = Matrix4x4::Identity;
+        Renderer::SetWorldMatrix(&world);
+        ID3D11DeviceContext* context = Renderer::GetDeviceContext();
+        context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        m_shader.SetGPU();
+        m_material.SetGPU();
+        m_vertexBuffer.SetGPU();
+        m_indexBuffer.SetGPU();
+        for (const Batch& batch : m_batches)
+        {
+            context->PSSetShaderResources(0, 1, &batch.texture);
+            context->DrawIndexed(batch.indexCount, batch.indexStart, 0);
+        }
+    }
+
+    //!@}
+    //--------------------------------------------------------------
+    //! @name 取得
+    //--------------------------------------------------------------
+    //!@{
+
+    //  Initialize でモデルと全テクスチャを読み込めたかを返す
+    //! @retval true  描画できる
+    //! @retval false Initialize を呼んでいない、または読み込みに失敗した
+    bool IsReady() const { return m_ready; }
+
+    //  内側の面から外側の面までの見た目の壁の厚み (メートル) を返す
+    //! @return Initialize の前は 0
+    float GetThickness() const { return m_thickness; }
+
+    //!@}
 
 private:
-	static constexpr const char* MODEL_PATH = "assets/model/ModularFort/arena_wall_thick.obj";
-	static constexpr const char* TEXTURE_DIRECTORY = "assets/model/ModularFort/textures";
+    //--------------------------------------------------------------
+    //! @name 読み込むファイルの場所
+    //--------------------------------------------------------------
+    //!@{
 
-	struct Batch
-	{
-		unsigned int indexStart = 0;
-		unsigned int indexCount = 0;
-		ID3D11ShaderResourceView* texture = nullptr;
-	};
+    //! 石壁1枚分のモデル
+    static constexpr const char* MODEL_PATH = "assets/model/ModularFort/arena_wall_thick.obj";
 
-	// 頂点の明るさ。日の当たり方・空からの光・足元の暗さを足し合わせる。
-	static Color Shade(const Vector3& normal, float heightRatio, const Vector3& toSun)
-	{
-		const float sun = std::max(normal.Dot(toSun), 0.0f);
-		const float sky = 0.5f + 0.5f * std::clamp(normal.y, -1.0f, 1.0f);
-		// 地面に近いほど暗い(地面との接地の影)。
-		const float ground = 0.62f + 0.38f * std::sqrt(std::clamp(heightRatio, 0.0f, 1.0f));
-		const float light = (0.58f + 0.30f * sky + 0.55f * sun) * ground;
-		// 夕日の色をわずかに乗せる。
-		return Color(light * 1.10f, light * 1.00f, light * 0.90f, 1.0f);
-	}
+    //! 石壁のテクスチャを置いたフォルダー
+    static constexpr const char* TEXTURE_DIRECTORY = "assets/model/ModularFort/textures";
 
-	// マテリアル名(modular_fort_01_wall_1 など)から、色の画像を選ぶ。
-	ID3D11ShaderResourceView* TextureFor(const std::string& materialName)
-	{
-		const char* key = "wall";
-		if (materialName.find("trim") != std::string::npos)
-			key = "trim";
-		else if (materialName.find("plaster") != std::string::npos)
-			key = "plaster";
-		for (auto& entry : m_textures)
-		{
-			if (entry.first == key)
-				return entry.second.Get();
-		}
-		Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> view;
-		const std::string path = std::string(TEXTURE_DIRECTORY) + "/modular_fort_01_" + key + "_diff_2k.jpg";
-		if (!LoadTextureWithMips(path, view))
-			return nullptr;
-		m_textures.push_back({ key, view });
-		return view.Get();
-	}
+    //!@}
 
-	static bool LoadTextureWithMips(
-		const std::string& path, Microsoft::WRL::ComPtr<ID3D11ShaderResourceView>& view)
-	{
-		int width = 0, height = 0, channels = 0;
-		unsigned char* pixels = stbi_load(path.c_str(), &width, &height, &channels, 4);
-		if (pixels == nullptr)
-		{
-			std::cout << "[ArenaWall] texture load failed: " << path << std::endl;
-			return false;
-		}
-		// GenerateMips を使うため、描画先としても使える指定にする。
-		D3D11_TEXTURE2D_DESC desc{};
-		desc.Width = static_cast<UINT>(width);
-		desc.Height = static_cast<UINT>(height);
-		desc.MipLevels = 0;
-		desc.ArraySize = 1;
-		desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
-		desc.SampleDesc.Count = 1;
-		desc.Usage = D3D11_USAGE_DEFAULT;
-		desc.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
-		desc.MiscFlags = D3D11_RESOURCE_MISC_GENERATE_MIPS;
+    //--------------------------------------------------------------
+    //! 1回の DrawIndexed で描画するマテリアル1つ分のインデックスの範囲
+    //--------------------------------------------------------------
+    struct Batch
+    {
+        unsigned int indexStart = 0;    //!< インデックスバッファ内の開始位置
+        unsigned int indexCount = 0;    //!< 全枚数分のインデックスの数
+        //! このマテリアルの色のテクスチャ。所有者は m_textures で、ここでは参照だけを持つ
+        ID3D11ShaderResourceView* texture = nullptr;
+    };
 
-		Microsoft::WRL::ComPtr<ID3D11Texture2D> texture;
-		bool ok = SUCCEEDED(Renderer::GetDevice()->CreateTexture2D(&desc, nullptr, texture.GetAddressOf()));
-		if (ok)
-		{
-			ID3D11DeviceContext* context = Renderer::GetDeviceContext();
-			context->UpdateSubresource(texture.Get(), 0, nullptr, pixels, static_cast<UINT>(width) * 4, 0);
-			ok = SUCCEEDED(Renderer::GetDevice()->CreateShaderResourceView(
-				texture.Get(), nullptr, view.ReleaseAndGetAddressOf()));
-			if (ok)
-				context->GenerateMips(view.Get());
-		}
-		stbi_image_free(pixels);
-		return ok;
-	}
+    //  日の当たり方・空からの光・足元の暗さを掛け合わせて、頂点の明るさを計算する
+    //! @param  [in] normal      ワールド座標の単位法線
+    //! @param  [in] heightRatio 壁の根元を 0、上端を 1 とした頂点の高さの割合
+    //! @param  [in] toSun       頂点から太陽へ向かう単位ベクトル
+    //! @return 頂点カラー。アルファは 1
+    static Color Shade(const Vector3& normal, float heightRatio, const Vector3& toSun)
+    {
+        const float sun = std::max(normal.Dot(toSun), 0.0f);
+        // 上を向いた面ほど空からの光を多く受ける。真下向きで 0、真上向きで 1
+        const float sky = 0.5f + 0.5f * std::clamp(normal.y, -1.0f, 1.0f);
+        // 地面に接する部分の影として、根元ほど暗くする。根元で 0.62 倍、上端で 1 倍
+        const float ground = 0.62f + 0.38f * std::sqrt(std::clamp(heightRatio, 0.0f, 1.0f));
+        const float light = (0.58f + 0.30f * sky + 0.55f * sun) * ground;
+        // 赤を強め青を弱めて、夕日の色をわずかに加える
+        return Color(light * 1.10f, light * 1.00f, light * 0.90f, 1.0f);
+    }
 
-	CVertexBuffer<VERTEX_3D> m_vertexBuffer;
-	CIndexBuffer m_indexBuffer;
-	CMaterial m_material;
-	CShader m_shader;
-	std::vector<Batch> m_batches;
-	std::vector<std::pair<std::string, Microsoft::WRL::ComPtr<ID3D11ShaderResourceView>>> m_textures;
-	float m_thickness = 0.0f;
-	bool m_ready = false;
+    //  マテリアル名 (modular_fort_01_wall_1 など) に対応する色のテクスチャを返す。初めての種類は読み込んで保持する
+    //! @param  [in] materialName モデルのマテリアル名。trim、plaster を含む名前はその種類、それ以外は wall として扱う
+    //! @retval nullptr           テクスチャを読み込めなかった
+    ID3D11ShaderResourceView* TextureFor(const std::string& materialName)
+    {
+        const char* key = "wall";
+        if (materialName.find("trim") != std::string::npos)
+            key = "trim";
+        else if (materialName.find("plaster") != std::string::npos)
+            key = "plaster";
+        for (auto& entry : m_textures)
+        {
+            if (entry.first == key)
+                return entry.second.Get();
+        }
+        Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> view;
+        const std::string path = std::string(TEXTURE_DIRECTORY) + "/modular_fort_01_" + key + "_diff_2k.jpg";
+        if (!LoadTextureWithMips(path, view))
+            return nullptr;
+        m_textures.push_back({ key, view });
+        return view.Get();
+    }
+
+    //  画像ファイルを RGBA 8 ビットで読み込み、全ミップレベルを生成したテクスチャを作る
+    //! @param  [in]  path 画像ファイルのパス
+    //! @param  [out] view 作ったテクスチャのシェーダーリソースビュー
+    //! @retval true       作成できた
+    //! @retval false      画像の読み込みかテクスチャの作成に失敗した
+    static bool LoadTextureWithMips(
+        const std::string& path, Microsoft::WRL::ComPtr<ID3D11ShaderResourceView>& view)
+    {
+        int width = 0, height = 0, channels = 0;
+        unsigned char* pixels = stbi_load(path.c_str(), &width, &height, &channels, 4);
+        if (pixels == nullptr)
+        {
+            std::cout << "[ArenaWall] texture load failed: " << path << std::endl;
+            return false;
+        }
+        // GenerateMips はレンダーターゲットとしても使えるテクスチャにしか使えないため、描画先にもできる指定にする
+        D3D11_TEXTURE2D_DESC desc{};
+        desc.Width = static_cast<UINT>(width);
+        desc.Height = static_cast<UINT>(height);
+        desc.MipLevels = 0;                                  // 0 で、1x1 までの全ミップレベルの領域を確保する
+        desc.ArraySize = 1;
+        desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;            // stbi_load で RGBA 各 8 ビットに揃えた画素の並びと同じ形式
+        desc.SampleDesc.Count = 1;                           // マルチサンプリングを使わない
+        desc.Usage = D3D11_USAGE_DEFAULT;                    // 作成後は UpdateSubresource で一度だけ書き込む
+        desc.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;    // GenerateMips の条件で描画先にも指定する
+        desc.MiscFlags = D3D11_RESOURCE_MISC_GENERATE_MIPS;  // GenerateMips を使うための指定
+
+        Microsoft::WRL::ComPtr<ID3D11Texture2D> texture;
+        bool ok = SUCCEEDED(Renderer::GetDevice()->CreateTexture2D(&desc, nullptr, texture.GetAddressOf()));
+        if (ok)
+        {
+            ID3D11DeviceContext* context = Renderer::GetDeviceContext();
+            // 最上位のミップレベルだけを書き込み、残りのレベルは GenerateMips で縮小して作る
+            context->UpdateSubresource(texture.Get(), 0, nullptr, pixels, static_cast<UINT>(width) * 4, 0);
+            ok = SUCCEEDED(Renderer::GetDevice()->CreateShaderResourceView(
+                texture.Get(), nullptr, view.ReleaseAndGetAddressOf()));
+            if (ok)
+                context->GenerateMips(view.Get());
+        }
+        stbi_image_free(pixels);
+        return ok;
+    }
+
+    //--------------------------------------------------------------
+    //! @name 描画リソース
+    //--------------------------------------------------------------
+    //!@{
+
+    CVertexBuffer<VERTEX_3D> m_vertexBuffer;    //!< 全枚数分の頂点。ワールド座標に変換済み
+    CIndexBuffer m_indexBuffer;                 //!< マテリアルごとに全枚数分を続けて並べたインデックス
+    CMaterial m_material;
+    CShader m_shader;
+    std::vector<Batch> m_batches;               //!< マテリアルごとの描画範囲
+
+    //! テクスチャの種類 (wall、trim、plaster) ごとの読み込み済みテクスチャ。同じ種類を2回読み込まないために保持する
+    std::vector<std::pair<std::string, Microsoft::WRL::ComPtr<ID3D11ShaderResourceView>>> m_textures;
+
+    //!@}
+
+    float m_thickness = 0.0f;    //!< 見た目の壁の厚み (メートル)。内側の面から外側の面まで
+    bool m_ready = false;        //!< Initialize でモデルと全テクスチャを読み込めたか
 };

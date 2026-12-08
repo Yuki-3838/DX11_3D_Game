@@ -1,106 +1,118 @@
-#include	<iostream>
-#include	<array>
+//----------------------------------------------------------------------------
+//! @file  TriangleDrawer.cpp
+//! @brief 3ã¤ã®é ‚ç‚¹ã‚’çµã¶ç·šã‚’ã€ãƒ¯ãƒ¼ãƒ«ãƒ‰åº§æ¨™ã§å˜è‰²æç”»ã™ã‚‹ãƒ‡ãƒãƒƒã‚°ç”¨ã®é–¢æ•°ç¾¤
+//! @detail é ‚ç‚¹ãƒãƒƒãƒ•ã‚¡ã¨ãƒãƒ†ãƒªã‚¢ãƒ«ã¯ãƒ•ã‚¡ã‚¤ãƒ«ã‚¹ã‚³ãƒ¼ãƒ—ã§1çµ„ã ã‘æŒã¡ã€æç”»ã®ãŸã³ã«é ‚ç‚¹ã®ä½ç½®ã¨è‰²ã‚’æ›¸ãæ›ãˆã¾ã™ã€‚
+//----------------------------------------------------------------------------
+#include    <iostream>
+#include    <array>
 
-#include	"CommonTypes.h"
-#include	"CIndexBuffer.h"
-#include	"CVertexBuffer.h"
-#include	"TriangleDrawer.h"
-#include	"CMaterial.h"
+#include    "CommonTypes.h"
+#include    "CIndexBuffer.h"
+#include    "CVertexBuffer.h"
+#include    "TriangleDrawer.h"
+#include    "CMaterial.h"
 #include    "CShader.h"
 
-// •`‰æ‚Ìˆ×‚Ìî•ñiƒƒbƒVƒ…‚ÉŠÖ‚í‚éî•ñj
-static CIndexBuffer				g_IndexBuffer;				// ƒCƒ“ƒfƒbƒNƒXƒoƒbƒtƒ@
-static CVertexBuffer<VERTEX_3D>	g_VertexBuffer;				// ’¸“_ƒoƒbƒtƒ@
+//============================================================================
+//! @name æç”»ã«ä½¿ã†ãƒªã‚½ãƒ¼ã‚¹
+//============================================================================
+//!@{
 
-static std::vector<VERTEX_3D>		g_v;
+static CIndexBuffer             g_IndexBuffer;
+static CVertexBuffer<VERTEX_3D> g_VertexBuffer;
+
+//! 3ã¤ã®é ‚ç‚¹ã€‚ä½ç½®ã¯æç”»ã®ãŸã³ã«æ›¸ãæ›ãˆã‚‹
+static std::vector<VERTEX_3D>       g_v;
 
 static CMaterial g_material;
 static CShader g_shader;
 
+//!@}
+
+//----------------------------------------------------------------------------
+//! æç”»ã«ä½¿ã†é ‚ç‚¹ãƒãƒƒãƒ•ã‚¡ã€ãƒãƒ†ãƒªã‚¢ãƒ«ã€ã‚·ã‚§ãƒ¼ãƒ€ãƒ¼ã‚’ä½œã‚‹
+//----------------------------------------------------------------------------
 void TriangleDrawerInit()
 {
-	g_v.resize(3);
+    g_v.resize(3);
 
-	g_v[0].Position = Vector3(-1, 0, 0);
-	g_v[1].Position = Vector3(0, 1, 0);
-	g_v[2].Position = Vector3(1, 0, 0);
+    // ä½ç½®ã¯ TriangleDrawerDraw() ã§ä¸Šæ›¸ãã™ã‚‹ãŸã‚ã€ã“ã“ã§ã¯ä»®ã®å€¤ã‚’å…¥ã‚Œã‚‹
+    g_v[0].Position = Vector3(-1, 0, 0);
+    g_v[1].Position = Vector3(0, 1, 0);
+    g_v[2].Position = Vector3(1, 0, 0);
 
-	g_v[0].Diffuse = Color(1, 1, 1, 1);
-	g_v[1].Diffuse = Color(1, 1, 1, 1);
-	g_v[2].Diffuse = Color(1, 1, 1, 1);
+    // è‰²ã¯ãƒãƒ†ãƒªã‚¢ãƒ«ã®æ‹¡æ•£è‰²ã§ä»˜ã‘ã‚‹ãŸã‚ã€é ‚ç‚¹ã®è‰²ã¯ç™½ã«ã™ã‚‹
+    g_v[0].Diffuse = Color(1, 1, 1, 1);
+    g_v[1].Diffuse = Color(1, 1, 1, 1);
+    g_v[2].Diffuse = Color(1, 1, 1, 1);
 
-	g_v[0].Normal = Vector3(0, 0, 1);
-	g_v[1].Normal = Vector3(0, 0, 1);
-	g_v[2].Normal = Vector3(0, 0, 1);
+    g_v[0].Normal = Vector3(0, 0, 1);
+    g_v[1].Normal = Vector3(0, 0, 1);
+    g_v[2].Normal = Vector3(0, 0, 1);
 
-	g_v[0].TexCoord = Vector2(0, 0);
-	g_v[1].TexCoord = Vector2(0, 0);
-	g_v[2].TexCoord = Vector2(0, 0);
+    // ãƒ†ã‚¯ã‚¹ãƒãƒ£ã¯ä½¿ã‚ãªã„ãŸã‚ã€UV ã¯ 0 ã«ã™ã‚‹
+    g_v[0].TexCoord = Vector2(0, 0);
+    g_v[1].TexCoord = Vector2(0, 0);
+    g_v[2].TexCoord = Vector2(0, 0);
 
-	// ’¸“_ƒoƒbƒtƒ@¶¬
-	g_VertexBuffer.Create(g_v);
+    g_VertexBuffer.Create(g_v);
 
-	// ƒCƒ“ƒfƒbƒNƒXƒoƒbƒtƒ@¶¬
-	std::vector<uint32_t> indices = {0,1,2};
-	g_IndexBuffer.Create(indices);
+    std::vector<uint32_t> indices = {0,1,2};
+    g_IndexBuffer.Create(indices);
 
-	MATERIAL mtrl;
-	// ƒ}ƒeƒŠƒAƒ‹¶¬
-	mtrl.Ambient = Color(0, 0, 0, 0);
-	mtrl.Diffuse = Color(1, 1, 1, 1);
-	mtrl.Emission = Color(0, 0, 0, 0);
-	mtrl.Specular = Color(0, 0, 0, 0);
-	mtrl.Shiness = 0;
-	mtrl.TextureEnable = FALSE;
+    MATERIAL mtrl;
+    // æ‹¡æ•£è‰²ã ã‘ã§è‰²ã‚’ä»˜ã‘ã€ç’°å¢ƒå…‰ã€ç™ºå…‰ã€é¡é¢åå°„ã¯ä½¿ã‚ãªã„
+    mtrl.Ambient = Color(0, 0, 0, 0);
+    mtrl.Diffuse = Color(1, 1, 1, 1);
+    mtrl.Emission = Color(0, 0, 0, 0);
+    mtrl.Specular = Color(0, 0, 0, 0);
+    mtrl.Shiness = 0;
+    mtrl.TextureEnable = FALSE;
 
-	g_material.Create(mtrl);
+    g_material.Create(mtrl);
 
-	// ƒVƒF[ƒ_[‚Ì‰Šú‰»
-	g_shader.Create(
-		"shader/unlitTextureVS.hlsl",			// ’¸“_ƒVƒF[ƒ_[
-		"shader/unlitTexturePS.hlsl",			// ƒsƒNƒZƒ‹ƒVƒF[ƒ_[
-		"shader/GeometryShader.hlsl"			// ƒWƒIƒƒgƒŠƒVƒF[ƒ_
-	);
+    g_shader.Create(
+        "shader/unlitTextureVS.hlsl",           // é ‚ç‚¹ã‚·ã‚§ãƒ¼ãƒ€ãƒ¼
+        "shader/unlitTexturePS.hlsl",           // ãƒ”ã‚¯ã‚»ãƒ«ã‚·ã‚§ãƒ¼ãƒ€ãƒ¼
+        "shader/GeometryShader.hlsl"            // ã‚¸ã‚ªãƒ¡ãƒˆãƒªã‚·ã‚§ãƒ¼ãƒ€ãƒ¼
+    );
 
 }
 
+//----------------------------------------------------------------------------
+//! 3ã¤ã®é ‚ç‚¹ã‚’é †ã«çµã¶ç·šã‚’æç”»ã™ã‚‹
+//----------------------------------------------------------------------------
 void TriangleDrawerDraw(
-	std::array<Vector3, 3> verices,
-	Color col) {
+    std::array<Vector3, 3> verices,
+    Color col) {
 
-	g_v[0].Position = verices[0];
-	g_v[1].Position = verices[1];
-	g_v[2].Position = verices[2];
+    g_v[0].Position = verices[0];
+    g_v[1].Position = verices[1];
+    g_v[2].Position = verices[2];
 
-	// ’¸“_ƒoƒbƒtƒ@‚ğXV
-	g_VertexBuffer.Modify(g_v);
+    g_VertexBuffer.Modify(g_v);
 
-	g_material.SetDiffuse(col);
-	g_material.Update();
+    g_material.SetDiffuse(col);
+    g_material.Update();
 
-	g_shader.SetGPU();
-	g_material.SetGPU();
+    g_shader.SetGPU();
+    g_material.SetGPU();
 
-	g_VertexBuffer.SetGPU();
-	g_IndexBuffer.SetGPU();
+    g_VertexBuffer.SetGPU();
+    g_IndexBuffer.SetGPU();
 
-	Matrix4x4 mtx = Matrix4x4::Identity;
-	Renderer::SetWorldMatrix(&mtx);
+    // é ‚ç‚¹ã®ä½ç½®ã¯ãƒ¯ãƒ¼ãƒ«ãƒ‰åº§æ¨™ã§æ¸¡ã•ã‚Œã‚‹ãŸã‚ã€ãƒ¯ãƒ¼ãƒ«ãƒ‰å¤‰æ›ã¯å˜ä½è¡Œåˆ—ã«ã™ã‚‹
+    Matrix4x4 mtx = Matrix4x4::Identity;
+    Renderer::SetWorldMatrix(&mtx);
 
-	// •`‰æ‚Ìˆ—
-	ID3D11DeviceContext* devicecontext;
-	devicecontext = Renderer::GetDeviceContext();
+    ID3D11DeviceContext* devicecontext;
+    devicecontext = Renderer::GetDeviceContext();
 
-	// ƒgƒ|ƒƒW[‚ğƒZƒbƒgi‹ŒƒvƒŠƒ~ƒeƒBƒuƒ^ƒCƒvj
-	devicecontext->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_LINESTRIP);
+    // ç·šã®å¸¯ã¨ã—ã¦æããŸã‚ã€é ‚ç‚¹ 0â†’1â†’2 ã‚’çµã¶2æœ¬ã®ç·šã«ãªã‚Šã€2â†’0 ã®è¾ºã¯æã‹ã‚Œãªã„
+    devicecontext->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_LINESTRIP);
 
-//	devicecontext->DrawIndexed(
-//		3,							// •`‰æ‚·‚éƒCƒ“ƒfƒbƒNƒX”
-//		0,							// Å‰‚ÌƒCƒ“ƒfƒbƒNƒXƒoƒbƒtƒ@‚ÌˆÊ’u
-//		0);
-
-	devicecontext->Draw(
-		3,							// •`‰æ‚·‚éƒCƒ“ƒfƒbƒNƒX”
-		0);							// Å‰‚ÌƒCƒ“ƒfƒbƒNƒXƒoƒbƒtƒ@‚ÌˆÊ’u
+    devicecontext->Draw(
+        3,                          // æç”»ã™ã‚‹é ‚ç‚¹æ•°
+        0);                         // æœ€åˆã®é ‚ç‚¹ã®ä½ç½®
 
 }

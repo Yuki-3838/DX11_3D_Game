@@ -1,85 +1,128 @@
+//----------------------------------------------------------------------------
+//! @file   CMeshRenderer.h
+//! @brief  CMesh の頂点とインデックスを GPU のバッファへ置き、インデックス付きで描画するクラス
+//----------------------------------------------------------------------------
 #pragma once
-#include	"CVertexBuffer.h"
-#include	"CIndexBuffer.h"
-#include	"CMesh.h"
 
+#include    "CVertexBuffer.h"
+#include    "CIndexBuffer.h"
+#include    "CMesh.h"
+
+//============================================================================
+//! CMesh の頂点とインデックスを GPU のバッファへ置き、インデックス付きで描画するクラス
+//! @detail シェーダーとマテリアルの設定はこのクラスでは行わないため、描画の前に呼び出し側で設定してください。
+//============================================================================
 class CMeshRenderer {
 protected:
-	CVertexBuffer<VERTEX_3D>	m_VertexBuffer;		// ���_�o�b�t�@
-	CIndexBuffer				m_IndexBuffer;		// �C���f�b�N�X�o�b�t�@
-	int							m_IndexNum = 0;		// �C���f�b�N�X��
+    //--------------------------------------------------------------
+    //! @name GPU のバッファ
+    //--------------------------------------------------------------
+    //!@{
+
+    CVertexBuffer<VERTEX_3D>    m_VertexBuffer;
+    CIndexBuffer                m_IndexBuffer;
+    int                         m_IndexNum = 0;     //!< Init で渡されたメッシュのインデックスの総数
+
+    //!@}
+
 public:
-	virtual ~CMeshRenderer(){}
+    //--------------------------------------------------------------
+    //! @name 初期化
+    //--------------------------------------------------------------
+    //!@{
 
-	virtual void Init(CMesh& mesh) 
-	{
-		m_VertexBuffer.Create(mesh.GetVertices());
-		m_IndexBuffer.Create(mesh.GetIndices());
-		m_IndexNum = static_cast<int>(mesh.GetIndices().size());
-	}
+    //  派生クラスを基底クラスのポインターから破棄できるようにする仮想デストラクター
+    virtual ~CMeshRenderer(){}
 
-	// �`��O����
-	virtual void BeforeDraw(D3D_PRIMITIVE_TOPOLOGY primtype)
-	{
-		ID3D11DeviceContext* devicecontext;
+    //  メッシュの頂点とインデックスから GPU のバッファを作る
+    //! @param [in] mesh 頂点とインデックスを生成済みのメッシュ。呼び出しの後は参照を保持しない
+    virtual void Init(CMesh& mesh)
+    {
+        m_VertexBuffer.Create(mesh.GetVertices());
+        m_IndexBuffer.Create(mesh.GetIndices());
+        m_IndexNum = static_cast<int>(mesh.GetIndices().size());
+    }
 
-		devicecontext = Renderer::GetDeviceContext();
+    //!@}
+    //--------------------------------------------------------------
+    //! @name 描画
+    //--------------------------------------------------------------
+    //!@{
 
-		// �g�|���W�[���Z�b�g�i���v���~�e�B�u�^�C�v�j
-		devicecontext->IASetPrimitiveTopology(primtype);
+    //  指定のトポロジーと、このクラスの頂点バッファとインデックスバッファを入力アセンブラーに設定する
+    //! @param [in] primtype 頂点の並びの解釈 (三角形リスト、線など)
+    virtual void BeforeDraw(D3D_PRIMITIVE_TOPOLOGY primtype)
+    {
+        ID3D11DeviceContext* devicecontext;
 
-		m_VertexBuffer.SetGPU();			// ���_�o�b�t�@���Z�b�g
-		m_IndexBuffer.SetGPU();				// �C���f�b�N�X�o�b�t�@���Z�b�g
-	}
+        devicecontext = Renderer::GetDeviceContext();
 
-	// �`��O����
-	virtual void BeforeDraw()
-	{
-		ID3D11DeviceContext* devicecontext;
+        devicecontext->IASetPrimitiveTopology(primtype);
 
-		devicecontext = Renderer::GetDeviceContext();
+        m_VertexBuffer.SetGPU();
+        m_IndexBuffer.SetGPU();
+    }
 
-		// �g�|���W�[���Z�b�g�i���v���~�e�B�u�^�C�v�j
-		devicecontext->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    //  三角形リストのトポロジーと、このクラスの頂点バッファとインデックスバッファを入力アセンブラーに設定する
+    virtual void BeforeDraw()
+    {
+        ID3D11DeviceContext* devicecontext;
 
-		m_VertexBuffer.SetGPU();			// ���_�o�b�t�@���Z�b�g
-		m_IndexBuffer.SetGPU();				// �C���f�b�N�X�o�b�t�@���Z�b�g
-	}
+        devicecontext = Renderer::GetDeviceContext();
 
-	// �T�u�Z�b�g�`��
-	virtual void DrawSubset(unsigned int indexnum,unsigned int baseindex,unsigned int basevertexindex ) 
-	{
-		Renderer::GetDeviceContext()->DrawIndexed(
-			indexnum,								// �`�悷��C���f�b�N�X���i�ʐ��~�R�j
-			baseindex,								// �ŏ��̃C���f�b�N�X�o�b�t�@�̈ʒu
-			basevertexindex);						// ���_�o�b�t�@�̍ŏ�����g��
-	}
+        devicecontext->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
 
-	// �`��
-	virtual void Draw() 
-	{
-		BeforeDraw();								// �`��O����
+        m_VertexBuffer.SetGPU();
+        m_IndexBuffer.SetGPU();
+    }
 
-		Renderer::GetDeviceContext()->DrawIndexed(
-			m_IndexNum,								// �`�悷��C���f�b�N�X���i�ʐ��~�R�j
-			0,										// �ŏ��̃C���f�b�N�X�o�b�t�@�̈ʒu
-			0);										// ���_�o�b�t�@�̍ŏ�����g��
-	}
+    //  インデックスバッファの一部の範囲だけを描画する。BeforeDraw を先に呼び出しておく
+    //! @param [in] indexnum        描画するインデックスの数
+    //! @param [in] baseindex       インデックスバッファ内の読み出しを始める位置
+    //! @param [in] basevertexindex 各インデックスの値に足す頂点の位置
+    virtual void DrawSubset(unsigned int indexnum,unsigned int baseindex,unsigned int basevertexindex )
+    {
+        Renderer::GetDeviceContext()->DrawIndexed(
+            indexnum,
+            baseindex,
+            basevertexindex);
+    }
 
-	// �`��
-	virtual void Draw(D3D_PRIMITIVE_TOPOLOGY primtype)
-	{
-		BeforeDraw(primtype);						// �`��O����
+    //  インデックスバッファの全体を三角形リストとして描画する
+    virtual void Draw()
+    {
+        BeforeDraw();
 
-		Renderer::GetDeviceContext()->DrawIndexed(
-			m_IndexNum*2,							// �`�悷��C���f�b�N�X���i�ʐ��~�R�j
-			0,										// �ŏ��̃C���f�b�N�X�o�b�t�@�̈ʒu
-			0);										// ���_�o�b�t�@�̍ŏ�����g��
-	}
+        Renderer::GetDeviceContext()->DrawIndexed(
+            m_IndexNum,                             // 三角形リストのため、三角形の数の 3 倍
+            0,                                      // インデックスバッファの先頭から読み出す
+            0);                                     // インデックスの値をそのまま頂点の位置として使う
+    }
 
-	// ���_�o�b�t�@���X�V
-	void Modify(const std::vector<VERTEX_3D>& vertices)
-	{
-		m_VertexBuffer.Modify(vertices);
-	}
+    //  インデックスバッファを指定のトポロジーで描画する
+    //! @param [in] primtype 頂点の並びの解釈 (三角形リスト、線など)
+    virtual void Draw(D3D_PRIMITIVE_TOPOLOGY primtype)
+    {
+        BeforeDraw(primtype);
+
+        Renderer::GetDeviceContext()->DrawIndexed(
+            m_IndexNum*2,
+            0,                                      // インデックスバッファの先頭から読み出す
+            0);                                     // インデックスの値をそのまま頂点の位置として使う
+    }
+
+    //!@}
+    //--------------------------------------------------------------
+    //! @name 更新
+    //--------------------------------------------------------------
+    //!@{
+
+    //  頂点バッファの内容を書き換える。インデックスバッファは書き換えない
+    //! @param [in] vertices 新しい頂点。要素数は Init で渡したメッシュの頂点数以下にする
+    void Modify(const std::vector<VERTEX_3D>& vertices)
+    {
+        m_VertexBuffer.Modify(vertices);
+    }
+
+    //!@}
 };

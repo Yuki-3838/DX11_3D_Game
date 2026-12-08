@@ -1,57 +1,65 @@
+//----------------------------------------------------------------------------
+//! @file  BoneCombMatrix.cpp
+//! @brief ãƒœãƒ¼ãƒ³ã‚³ãƒ³ãƒ“ãƒãƒ¼ã‚·ãƒ§ãƒ³è¡Œåˆ—ã®å®šæ•°ãƒãƒƒãƒ•ã‚¡ãƒ¼ã®ä½œæˆã€æ›¸ãè¾¼ã¿ã€é ‚ç‚¹ã‚·ã‚§ãƒ¼ãƒ€ãƒ¼ã¸ã®è¨­å®š
+//----------------------------------------------------------------------------
 #pragma once
 
-#include	"BoneCombMatrix.h"
-#include	"dx11helper.h"
+#include    "BoneCombMatrix.h"
+#include    "dx11helper.h"
 
-// ’è”ƒoƒbƒtƒ@¶¬‚µ“à—e‚ðXV‚·‚é
+//----------------------------------------------------------------------------
+//! å®šæ•°ãƒãƒƒãƒ•ã‚¡ãƒ¼ã‚’ä½œæˆã—ã€ConstantBufferMemory ã®ç¾åœ¨ã®å€¤ã‚’æ›¸ãè¾¼ã‚€
+//----------------------------------------------------------------------------
 bool BoneCombMatrix::Create() {
 
-	ID3D11Device* dev;
-	dev = Renderer::GetDevice();
+    ID3D11Device* dev;
+    dev = Renderer::GetDevice();
 
-	// ƒRƒ“ƒXƒ^ƒ“ƒgƒoƒbƒtƒ@ì¬
-	bool sts = CreateConstantBufferWrite(
-		dev,								// ƒfƒoƒCƒX
-		sizeof(CBBoneCombMatrix),			// ƒTƒCƒY
-		ConstantBuffer.GetAddressOf());		// ƒRƒ“ƒXƒ^ƒ“ƒgƒoƒbƒtƒ@
-	if (!sts) {
-		MessageBox(NULL, L"CreateBuffer(constant buffer BoneMatrices) error", L"Error", MB_OK);
-		return false;
-	}
+    bool sts = CreateConstantBufferWrite(
+        dev,
+        sizeof(CBBoneCombMatrix),
+        ConstantBuffer.GetAddressOf());
+    if (!sts) {
+        MessageBox(NULL, L"CreateBuffer(constant buffer BoneMatrices) error", L"Error", MB_OK);
+        return false;
+    }
 
-	// s—ñŒQ‚ð’è”ƒoƒbƒtƒ@‚ÖƒZƒbƒg
-	Update();
+    Update();
 
-	return true;
+    return true;
 }
 
-// ’è”ƒoƒbƒtƒ@‚ðXV‚·‚é
+//----------------------------------------------------------------------------
+//! ConstantBufferMemory ã®å€¤ã‚’å®šæ•°ãƒãƒƒãƒ•ã‚¡ãƒ¼ã¸æ›¸ãè¾¼ã‚€ã€‚è¡Œåˆ—ã‚’æ›¸ãæ›ãˆãŸã‚ã¨ã€æç”»ã®å‰ã«å‘¼ã¶
+//----------------------------------------------------------------------------
 void BoneCombMatrix::Update()
 {
-	ID3D11DeviceContext* devcontext;
-	devcontext = Renderer::GetDeviceContext();
+    ID3D11DeviceContext* devcontext;
+    devcontext = Renderer::GetDeviceContext();
 
-	//’è”ƒoƒbƒtƒ@‘‚«Š·‚¦
-	D3D11_MAPPED_SUBRESOURCE msr;
+    // å‰ã®å†…å®¹ã‚’ç ´æ£„ã™ã‚‹æŒ‡å®š (D3D11_MAP_WRITE_DISCARD) ã§ Map ã—ã€å‰ã®ãƒ•ãƒ¬ãƒ¼ãƒ ã®æç”»ã§ä½¿ç”¨ä¸­ã®å†…å®¹ã®å®Œäº†ã‚’å¾…ãŸãšã«å…¨ä½“ã‚’æ›¸ãç›´ã™
+    D3D11_MAPPED_SUBRESOURCE msr;
 
-	HRESULT hr = devcontext->Map(
-		ConstantBuffer.Get(),
-		0,
-		D3D11_MAP_WRITE_DISCARD, 0, &msr);
+    HRESULT hr = devcontext->Map(
+        ConstantBuffer.Get(),
+        0,
+        D3D11_MAP_WRITE_DISCARD, 0, &msr);
 
-	if (SUCCEEDED(hr)) 
-	{
-		memcpy(msr.pData, &ConstantBufferMemory, sizeof(CBBoneCombMatrix));
-		Renderer::GetDeviceContext()->Unmap(ConstantBuffer.Get(), 0);
-	}
+    if (SUCCEEDED(hr)) 
+    {
+        memcpy(msr.pData, &ConstantBufferMemory, sizeof(CBBoneCombMatrix));
+        Renderer::GetDeviceContext()->Unmap(ConstantBuffer.Get(), 0);
+    }
 }
 
-// GPU‚ÉƒZƒbƒg
+//----------------------------------------------------------------------------
+//! å®šæ•°ãƒãƒƒãƒ•ã‚¡ãƒ¼ã‚’é ‚ç‚¹ã‚·ã‚§ãƒ¼ãƒ€ãƒ¼ã®ã‚¹ãƒ­ãƒƒãƒˆ b5 ã¸è¨­å®šã™ã‚‹
+//----------------------------------------------------------------------------
 void BoneCombMatrix::SetGPU() {
 
-	ID3D11DeviceContext* devcontext;
-	devcontext = Renderer::GetDeviceContext();
+    ID3D11DeviceContext* devcontext;
+    devcontext = Renderer::GetDeviceContext();
 
-	// ƒRƒ“ƒXƒ^ƒ“ƒgƒoƒbƒtƒ@‚ð‚‚‚TƒŒƒWƒXƒ^‚ÖƒZƒbƒgi’¸“_ƒVƒF[ƒ_[—pj
-	devcontext->VSSetConstantBuffers(5, 1, ConstantBuffer.GetAddressOf());
+    // ã‚¹ãƒ­ãƒƒãƒˆç•ªå· 5 ã¯ã€HLSL å´ã® cbuffer BoneMatrixBuffer ã® register(b5) ã¨ä¸€è‡´ã•ã›ã‚‹
+    devcontext->VSSetConstantBuffers(5, 1, ConstantBuffer.GetAddressOf());
 }

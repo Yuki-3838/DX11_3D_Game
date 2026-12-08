@@ -1,264 +1,238 @@
-#include	<iostream>
-#include	"CCylinderMesh.h"
+//----------------------------------------------------------------------------
+//! @file   CCylinderMesh.cpp
+//! @brief  Y è»¸ã«æ²¿ã£ã¦ç«‹ã¤å††æŸ±ã®é ‚ç‚¹ã¨ã‚¤ãƒ³ãƒ‡ãƒƒã‚¯ã‚¹ã‚’ç”Ÿæˆã™ã‚‹ãƒ¡ãƒƒã‚·ãƒ¥ã‚¯ãƒ©ã‚¹
+//! @detail å´é¢ãƒ»åº•é¢ãƒ»ä¸Šé¢ã§ã¯æ³•ç·šã®å‘ããŒé•ã†ãŸã‚ã€åŒã˜åº§æ¨™ã®é ‚ç‚¹ã§ã‚‚é¢ã”ã¨ã«åˆ¥ã®é ‚ç‚¹ã¨ã—ã¦ä½œã‚Šã¾ã™ã€‚
+//----------------------------------------------------------------------------
+#include    <iostream>
+#include    "CCylinderMesh.h"
 
-/**
- * @brief ‰~’ŒƒƒbƒVƒ…‚Ì‰Šú‰»ˆ—
- *
- * w’è‚³‚ê‚½•ªŠ„”E”¼ŒaE‚‚³EF‚ÉŠî‚Ã‚¢‚Ä‰~’Œ‚Ì’¸“_‚ÆƒCƒ“ƒfƒbƒNƒX‚ğ¶¬‚µ‚Ü‚·B
- *
- * @param divx ‰~ü•ûŒü‚Ì•ªŠ„”
- * @param radius ‰~’Œ‚Ì”¼Œa
- * @param height ‰~’Œ‚Ì‚‚³
- * @param color ’¸“_ƒJƒ‰[
- */
+//----------------------------------------------------------------------------
+//! å½¢çŠ¶ã®å€¤ã‚’ä¿å­˜ã—ã€é ‚ç‚¹ã¨ã‚¤ãƒ³ãƒ‡ãƒƒã‚¯ã‚¹ã‚’ç”Ÿæˆã—ç›´ã™
+//----------------------------------------------------------------------------
 void CCylinderMesh::Init(
-	int		divx,
-	float	radius,
-	float	height,
-	Color color)
+    int     divx,
+    float   radius,
+    float   height,
+    Color color)
 {
-	// ƒTƒCƒYƒZƒbƒgi•‚Æ‚‚³jiXY•½–Êj
-	m_height = height;
-	m_width = 2.0f * PI * radius;		// ’¼Œa~‰~ü—¦
-	m_radius = radius;
+    m_height = height;
+    m_width = 2.0f * PI * radius;       // å††å‘¨ã®é•·ã•
+    m_radius = radius;
 
-	// •ªŠ„”
-	m_division_x = divx;
+    m_division_x = divx;
 
-	// ’¸“_ƒJƒ‰[
-	m_color = color;
+    m_color = color;
 
-	// ’¸“_ƒf[ƒ^¶¬
-	CreateVertex();
+    CreateVertex();
 }
 
-/**
- * @brief ‰~’ŒƒƒbƒVƒ…‚Ì’¸“_‚ÆƒCƒ“ƒfƒbƒNƒXƒf[ƒ^‚ğ¶¬‚·‚é
- *
- * ‘¤–ÊAã–ÊA’ê–Ê‚ğ\¬‚·‚é‚·‚×‚Ä‚Ì’¸“_EƒCƒ“ƒfƒbƒNƒX‚ğŒvZ‚µA
- * m_vertices ‚¨‚æ‚Ñ m_indices ‚ÉŠi”[‚µ‚Ü‚·B
- *
- * @note
- * ‘¤–ÊEã–ÊE’ê–Ê‚Å‚Í–@ü•ûŒü‚ªˆÙ‚È‚é‚½‚ßA
- * “¯‚¶À•W‚Å‚à’¸“_‚ğ‹¤—L‚µ‚È‚¢B
- */
+//----------------------------------------------------------------------------
+//! ä¿å­˜æ¸ˆã¿ã®åˆ†å‰²æ•°ãƒ»åŠå¾„ãƒ»é«˜ã•ãƒ»è‰²ã‹ã‚‰ã€å´é¢ãƒ»åº•é¢ãƒ»ä¸Šé¢ã®é ‚ç‚¹ã¨ã‚¤ãƒ³ãƒ‡ãƒƒã‚¯ã‚¹ã‚’ç”Ÿæˆã™ã‚‹
+//----------------------------------------------------------------------------
 void CCylinderMesh::CreateVertex()
 {
-	// ’¸“_EƒCƒ“ƒfƒbƒNƒXƒf[ƒ^ƒNƒŠƒA
-	m_vertices.clear();
-	m_indices.clear();
+    // Init ã‚’ç¹°ã‚Šè¿”ã—å‘¼ã‚“ã å ´åˆã«ã€å‰ã®å½¢çŠ¶ã®é ‚ç‚¹ãŒæ®‹ã‚‰ãªã„ã‚ˆã†ã«ã™ã‚‹
+    m_vertices.clear();
+    m_indices.clear();
 
-	// •ªŠ„”‚ÌˆÀ‘S‘Îô
-	if (m_division_x < 3) {
-		m_division_x = 3;
-	}
+    // 2 åˆ†å‰²ä»¥ä¸‹ã§ã¯å´é¢ãŒé–‰ã˜ãŸç­’ã«ãªã‚‰ãªã„ãŸã‚ã€æœ€å°ã®åˆ†å‰²æ•°ã‚’ 3 ã«ã™ã‚‹
+    if (m_division_x < 3) {
+        m_division_x = 3;
+    }
 
-	// ”¼ŒaE‚‚³‚ÌˆÀ‘S‘Îô
-	if (m_radius <= 0.0f) {
-		m_radius = 1.0f;
-	}
+    // 0 ä»¥ä¸‹ã®å¤§ãã•ã§ã¯å½¢çŠ¶ãŒæ½°ã‚Œã‚‹ã‹è£è¿”ã‚‹ãŸã‚ã€æ—¢å®šã® 1 ã«ç½®ãæ›ãˆã‚‹
+    if (m_radius <= 0.0f) {
+        m_radius = 1.0f;
+    }
 
-	if (m_height <= 0.0f) {
-		m_height = 1.0f;
-	}
+    if (m_height <= 0.0f) {
+        m_height = 1.0f;
+    }
 
-	const unsigned int div = static_cast<unsigned int>(m_division_x);
+    const unsigned int div = static_cast<unsigned int>(m_division_x);
 
-	auto AddVertex = [&](const Vector3& position, const Vector3& normal)
-		{
-			VERTEX_3D v{};
+    auto AddVertex = [&](const Vector3& position, const Vector3& normal)
+        {
+            VERTEX_3D v{};
 
-			v.Position = position;
+            v.Position = position;
 
-			v.Normal = normal;
-			v.Normal.Normalize();
+            v.Normal = normal;
+            v.Normal.Normalize();
 
-			v.Diffuse = m_color;
+            v.Diffuse = m_color;
 
-			m_vertices.emplace_back(v);
-		};
+            m_vertices.emplace_back(v);
+        };
 
-	// ------------------------------------------------------------
-	// 1. ‘¤–Ê—p‚Ì’¸“_‚ğì¬
-	//    ‘¤–Ê‚Ì–@ü‚ÍA’†S²‚©‚çŠO‘¤‚ÖŒü‚©‚¤ƒxƒNƒgƒ‹
-	// ------------------------------------------------------------
+    //--------------------------------------------------------------
+    // å´é¢ã¯å…‰ã®å½“ãŸã‚Šæ–¹ã‚’æ»‘ã‚‰ã‹ã«ã™ã‚‹ãŸã‚ã€æ³•ç·šã‚’ä¸­å¿ƒè»¸ã‹ã‚‰å¤–å´ã¸å‘ã‘ã‚‹
+    //--------------------------------------------------------------
+    // å„ãƒªãƒ³ã‚°ã¯å§‹ç‚¹ã¨åŒã˜ä½ç½®ã«çµ‚ç‚¹ã®é ‚ç‚¹ã‚’é‡ã­ã¦ div + 1 å€‹ã¨ã—ã€
+    // æœ€å¾Œã®å››è§’å½¢ã‚‚éš£ã®é ‚ç‚¹ã®æ·»å­—ã‚’ i + 1 ã§æ±‚ã‚ã‚‰ã‚Œã‚‹ã‚ˆã†ã«ã™ã‚‹
+    const unsigned int sideBottomStart =
+        static_cast<unsigned int>(m_vertices.size());
 
-	const unsigned int sideBottomStart =
-		static_cast<unsigned int>(m_vertices.size());
+    // å´é¢ã®ä¸‹ç«¯ (Y = 0) ã®è¼ª
+    for (unsigned int i = 0; i <= div; ++i)
+    {
+        const float azimuth =
+            (2.0f * PI * static_cast<float>(i)) /
+            static_cast<float>(div);
 
-	// ‘¤–Ê ‰ºƒŠƒ“ƒO
-	for (unsigned int i = 0; i <= div; ++i)
-	{
-		const float azimuth =
-			(2.0f * PI * static_cast<float>(i)) /
-			static_cast<float>(div);
+        const float c = cosf(azimuth);
+        const float s = sinf(azimuth);
 
-		const float c = cosf(azimuth);
-		const float s = sinf(azimuth);
+        Vector3 position(
+            m_radius * c,
+            0.0f,
+            m_radius * s
+        );
 
-		Vector3 position(
-			m_radius * c,
-			0.0f,
-			m_radius * s
-		);
+        // å´é¢ã¯é«˜ã•æ–¹å‘ã¸ã¾ã£ã™ãä¼¸ã³ã‚‹ãŸã‚ã€æ³•ç·šã® Y æˆåˆ†ã¯ 0
+        Vector3 normal(
+            c,
+            0.0f,
+            s
+        );
 
-		// ‰~’Œ‘¤–Ê‚Ì³‚µ‚¢–@ü
-		// Y¬•ª‚Í0B‰¡•ûŒü‚¾‚¯‚ğŒ©‚éB
-		Vector3 normal(
-			c,
-			0.0f,
-			s
-		);
+        AddVertex(position, normal);
+    }
 
-		AddVertex(position, normal);
-	}
+    const unsigned int sideTopStart =
+        static_cast<unsigned int>(m_vertices.size());
 
-	const unsigned int sideTopStart =
-		static_cast<unsigned int>(m_vertices.size());
+    // å´é¢ã®ä¸Šç«¯ (Y = é«˜ã•) ã®è¼ª
+    for (unsigned int i = 0; i <= div; ++i)
+    {
+        const float azimuth =
+            (2.0f * PI * static_cast<float>(i)) /
+            static_cast<float>(div);
 
-	// ‘¤–Ê ãƒŠƒ“ƒO
-	for (unsigned int i = 0; i <= div; ++i)
-	{
-		const float azimuth =
-			(2.0f * PI * static_cast<float>(i)) /
-			static_cast<float>(div);
+        const float c = cosf(azimuth);
+        const float s = sinf(azimuth);
 
-		const float c = cosf(azimuth);
-		const float s = sinf(azimuth);
+        Vector3 position(
+            m_radius * c,
+            m_height,
+            m_radius * s
+        );
 
-		Vector3 position(
-			m_radius * c,
-			m_height,
-			m_radius * s
-		);
+        Vector3 normal(
+            c,
+            0.0f,
+            s
+        );
 
-		// ‰~’Œ‘¤–Ê‚Ì³‚µ‚¢–@ü
-		Vector3 normal(
-			c,
-			0.0f,
-			s
-		);
+        AddVertex(position, normal);
+    }
 
-		AddVertex(position, normal);
-	}
+    // ä¸Šä¸‹ã®è¼ªã®éš£ã‚Šåˆã†4é ‚ç‚¹ã‚’ã€2ã¤ã®ä¸‰è§’å½¢ã¨ã—ã¦ä¸‰è§’å½¢ãƒªã‚¹ãƒˆã¸ä¸¦ã¹ã‚‹
+    for (unsigned int i = 0; i < div; ++i)
+    {
+        const unsigned int bottom0 = sideBottomStart + i;
+        const unsigned int bottom1 = sideBottomStart + i + 1;
+        const unsigned int top0 = sideTopStart + i;
+        const unsigned int top1 = sideTopStart + i + 1;
 
-	// ------------------------------------------------------------
-	// 2. ‘¤–ÊƒCƒ“ƒfƒbƒNƒX‚ğì¬
-	//    OŠpŒ`ƒŠƒXƒg
-	// ------------------------------------------------------------
-	for (unsigned int i = 0; i < div; ++i)
-	{
-		const unsigned int bottom0 = sideBottomStart + i;
-		const unsigned int bottom1 = sideBottomStart + i + 1;
-		const unsigned int top0 = sideTopStart + i;
-		const unsigned int top1 = sideTopStart + i + 1;
+        m_indices.emplace_back(bottom0);
+        m_indices.emplace_back(top1);
+        m_indices.emplace_back(bottom1);
 
-		// 1–‡–Ú
-		m_indices.emplace_back(bottom0);
-		m_indices.emplace_back(top1);
-		m_indices.emplace_back(bottom1);
+        m_indices.emplace_back(bottom0);
+        m_indices.emplace_back(top0);
+        m_indices.emplace_back(top1);
+    }
 
-		// 2–‡–Ú
-		m_indices.emplace_back(bottom0);
-		m_indices.emplace_back(top0);
-		m_indices.emplace_back(top1);
-	}
+    //--------------------------------------------------------------
+    // åº•é¢ã¯å¹³ã‚‰ãªé¢ã¨ã—ã¦å…‰ãŒå½“ãŸã‚‹ã‚ˆã†ã«ã€å…¨é ‚ç‚¹ã®æ³•ç·šã‚’çœŸä¸‹ã¸å‘ã‘ã‚‹
+    //--------------------------------------------------------------
+    const unsigned int bottomCenterIndex =
+        static_cast<unsigned int>(m_vertices.size());
 
-	// ------------------------------------------------------------
-	// 3. ’ê–Ê—p‚Ì’¸“_‚ğì¬
-	//    ’ê–Ê‚Ì–@ü‚Í‚·‚×‚Ä‰ºŒü‚«
-	// ------------------------------------------------------------
+    AddVertex(
+        Vector3(0.0f, 0.0f, 0.0f),
+        Vector3(0.0f, -1.0f, 0.0f)
+    );
 
-	const unsigned int bottomCenterIndex =
-		static_cast<unsigned int>(m_vertices.size());
+    const unsigned int bottomRingStart =
+        static_cast<unsigned int>(m_vertices.size());
 
-	AddVertex(
-		Vector3(0.0f, 0.0f, 0.0f),
-		Vector3(0.0f, -1.0f, 0.0f)
-	);
+    for (unsigned int i = 0; i <= div; ++i)
+    {
+        const float azimuth =
+            (2.0f * PI * static_cast<float>(i)) /
+            static_cast<float>(div);
 
-	const unsigned int bottomRingStart =
-		static_cast<unsigned int>(m_vertices.size());
+        const float c = cosf(azimuth);
+        const float s = sinf(azimuth);
 
-	for (unsigned int i = 0; i <= div; ++i)
-	{
-		const float azimuth =
-			(2.0f * PI * static_cast<float>(i)) /
-			static_cast<float>(div);
+        Vector3 position(
+            m_radius * c,
+            0.0f,
+            m_radius * s
+        );
 
-		const float c = cosf(azimuth);
-		const float s = sinf(azimuth);
+        Vector3 normal(
+            0.0f,
+            -1.0f,
+            0.0f
+        );
 
-		Vector3 position(
-			m_radius * c,
-			0.0f,
-			m_radius * s
-		);
+        AddVertex(position, normal);
+    }
 
-		// ’ê–Ê‚È‚Ì‚ÅAŠOü’¸“_‚à–@ü‚Í‰ºŒü‚«
-		Vector3 normal(
-			0.0f,
-			-1.0f,
-			0.0f
-		);
+    // ä¸­å¿ƒã¨å¤–å‘¨ã®éš£ã‚Šåˆã†2é ‚ç‚¹ã§æ‰‡å½¢ã®ä¸‰è§’å½¢ã‚’ä½œã‚‹ã€‚ä¸Šé¢ã¨ã¯é ‚ç‚¹ã®å·¡å›ã®å‘ããŒé€†ã«ãªã‚‹
+    for (unsigned int i = 0; i < div; ++i)
+    {
+        m_indices.emplace_back(bottomCenterIndex);
+        m_indices.emplace_back(bottomRingStart + i);
+        m_indices.emplace_back(bottomRingStart + i + 1);
+    }
 
-		AddVertex(position, normal);
-	}
+    //--------------------------------------------------------------
+    // ä¸Šé¢ã¯å¹³ã‚‰ãªé¢ã¨ã—ã¦å…‰ãŒå½“ãŸã‚‹ã‚ˆã†ã«ã€å…¨é ‚ç‚¹ã®æ³•ç·šã‚’çœŸä¸Šã¸å‘ã‘ã‚‹
+    //--------------------------------------------------------------
+    const unsigned int topCenterIndex =
+        static_cast<unsigned int>(m_vertices.size());
 
-	// ’ê–ÊƒCƒ“ƒfƒbƒNƒX
-	for (unsigned int i = 0; i < div; ++i)
-	{
-		m_indices.emplace_back(bottomCenterIndex);
-		m_indices.emplace_back(bottomRingStart + i);
-		m_indices.emplace_back(bottomRingStart + i + 1);
-	}
+    AddVertex(
+        Vector3(0.0f, m_height, 0.0f),
+        Vector3(0.0f, 1.0f, 0.0f)
+    );
 
-	// ------------------------------------------------------------
-	// 4. ã–Ê—p‚Ì’¸“_‚ğì¬
-	//    ã–Ê‚Ì–@ü‚Í‚·‚×‚ÄãŒü‚«
-	// ------------------------------------------------------------
+    const unsigned int topRingStart =
+        static_cast<unsigned int>(m_vertices.size());
 
-	const unsigned int topCenterIndex =
-		static_cast<unsigned int>(m_vertices.size());
+    for (unsigned int i = 0; i <= div; ++i)
+    {
+        const float azimuth =
+            (2.0f * PI * static_cast<float>(i)) /
+            static_cast<float>(div);
 
-	AddVertex(
-		Vector3(0.0f, m_height, 0.0f),
-		Vector3(0.0f, 1.0f, 0.0f)
-	);
+        const float c = cosf(azimuth);
+        const float s = sinf(azimuth);
 
-	const unsigned int topRingStart =
-		static_cast<unsigned int>(m_vertices.size());
+        Vector3 position(
+            m_radius * c,
+            m_height,
+            m_radius * s
+        );
 
-	for (unsigned int i = 0; i <= div; ++i)
-	{
-		const float azimuth =
-			(2.0f * PI * static_cast<float>(i)) /
-			static_cast<float>(div);
+        Vector3 normal(
+            0.0f,
+            1.0f,
+            0.0f
+        );
 
-		const float c = cosf(azimuth);
-		const float s = sinf(azimuth);
+        AddVertex(position, normal);
+    }
 
-		Vector3 position(
-			m_radius * c,
-			m_height,
-			m_radius * s
-		);
-
-		// ã–Ê‚È‚Ì‚ÅAŠOü’¸“_‚à–@ü‚ÍãŒü‚«
-		Vector3 normal(
-			0.0f,
-			1.0f,
-			0.0f
-		);
-
-		AddVertex(position, normal);
-	}
-
-	// ã–ÊƒCƒ“ƒfƒbƒNƒX
-	for (unsigned int i = 0; i < div; ++i)
-	{
-		m_indices.emplace_back(topCenterIndex);
-		m_indices.emplace_back(topRingStart + i + 1);
-		m_indices.emplace_back(topRingStart + i);
-	}
+    // æ³•ç·šã®å‘ããŒåº•é¢ã¨é€†ã®ãŸã‚ã€é ‚ç‚¹ã‚‚åº•é¢ã¨é€†ã®å·¡å›ã§ä¸¦ã¹ã€åº•é¢ã¨åŒã˜ãå††æŸ±ã®å¤–å´ã‚’è¡¨é¢ã«ã™ã‚‹
+    for (unsigned int i = 0; i < div; ++i)
+    {
+        m_indices.emplace_back(topCenterIndex);
+        m_indices.emplace_back(topRingStart + i + 1);
+        m_indices.emplace_back(topRingStart + i);
+    }
 }

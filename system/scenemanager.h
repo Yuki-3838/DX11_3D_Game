@@ -1,4 +1,9 @@
+//----------------------------------------------------------------------------
+//! @file  scenemanager.h
+//! @brief 名前で指定したシーンを生成して切り替え、現在のシーンの更新と描画を呼び出すクラス
+//----------------------------------------------------------------------------
 #pragma once
+
 #include <memory>
 #include <unordered_map>
 #include <string>
@@ -6,22 +11,76 @@
 #include "IScene.h"
 #include "noncopyable.h"
 
-// �O���錾
 class IScene;
 
+//============================================================================
+//! 現在のシーンを1つだけ保持し、名前で指定されたシーンへ切り替える管理クラス
+//! @detail 全メンバーが static で、インスタンスを作らずに使います。
+//============================================================================
 class SceneManager : NonCopyable{
 
-	static inline std::unordered_map<std::string, std::unique_ptr<IScene>> m_scenes{};
-	static inline std::string m_currentSceneName{};
+    //--------------------------------------------------------------
+    //! @name 保持するシーン
+    //--------------------------------------------------------------
+    //!@{
+
+    //! シーン名から生成したシーンへの対応。切り替えのたびに空にしてから登録するため、要素は最大1つ
+    static inline std::unordered_map<std::string, std::unique_ptr<IScene>> m_scenes{};
+
+    //! 現在のシーンの名前。シーンを保持していない場合は空文字列
+    static inline std::string m_currentSceneName{};
+
+    //!@}
+    //--------------------------------------------------------------
+    //! @name シーンの切り替え
+    //--------------------------------------------------------------
+    //!@{
 
 public:
-	// forceをtrueにすると、同じシーン名でも作り直す(戦いのやり直しに使う)。
-	static void SetCurrentScene(std::string, bool force = false);
-	static void Dispose();
-	static void Init();
-	static void Update(uint64_t deltatime);
-	static void Draw(uint64_t deltatime);
-	static IScene* GetCurrentScene();
-	static const std::string& GetCurrentSceneName() { return m_currentSceneName; }
+    //  1番目の引数のシーン名で登録されたシーンを生成し、保持していたシーンと置き換える
+    //! @param  [in] force true の場合は現在と同じシーン名でもシーンを作り直す。戦いのやり直しに使う
+    //! @detail シーン名が空の場合と、登録されていない名前の場合は何もしません。
+    static void SetCurrentScene(std::string, bool force = false);
 
+    //!@}
+    //--------------------------------------------------------------
+    //! @name 初期化
+    //--------------------------------------------------------------
+    //!@{
+
+    //  保持しているシーンを全て破棄し、現在のシーンの名前を空にする
+    static void Dispose();
+
+    //  初期化の処理はない。シーンの生成は SetCurrentScene で行う
+    static void Init();
+
+    //!@}
+    //--------------------------------------------------------------
+    //! @name 更新と描画
+    //--------------------------------------------------------------
+    //!@{
+
+    //  現在のシーンを更新する。シーンを保持していない場合は何もしない
+    //! @param [in] deltatime 前のフレームの開始から今回のフレームの開始までの経過時間（マイクロ秒）
+    static void Update(uint64_t deltatime);
+
+    //  現在のシーンを描画する。シーンを保持していない場合は何もしない
+    //! @param [in] deltatime 前のフレームの開始から今回のフレームの開始までの経過時間（マイクロ秒）
+    static void Draw(uint64_t deltatime);
+
+    //!@}
+    //--------------------------------------------------------------
+    //! @name 取得
+    //--------------------------------------------------------------
+    //!@{
+
+    //  現在のシーンを取得する
+    //! @return 現在のシーン。シーンを保持していない場合は nullptr
+    static IScene* GetCurrentScene();
+
+    //  現在のシーンの名前を取得する
+    //! @return 現在のシーンの名前。シーンを保持していない場合は空文字列
+    static const std::string& GetCurrentSceneName() { return m_currentSceneName; }
+
+    //!@}
 };

@@ -1,121 +1,127 @@
-#include	<memory>
-#include	<utility>
+//----------------------------------------------------------------------------
+//! @file  CStaticMesh.cpp
+//! @brief Assimp ã§èª­ã¿è¾¼ã‚“ã ãƒ¢ãƒ‡ãƒ«ã®ãƒ‡ãƒ¼ã‚¿ã‚’ã€é™çš„ãƒ¡ãƒƒã‚·ãƒ¥ã®é ‚ç‚¹ãƒ»ã‚¤ãƒ³ãƒ‡ãƒƒã‚¯ã‚¹ãƒ»ã‚µãƒ–ã‚»ãƒƒãƒˆãƒ»ãƒãƒ†ãƒªã‚¢ãƒ«ã¸å¤‰æ›ã™ã‚‹
+//! @detail ãƒ¢ãƒ‡ãƒ«ã‚­ãƒ£ãƒƒã‚·ãƒ¥ã‚’ä½¿ã†èª­ã¿è¾¼ã¿ (CStaticMesh::Load) ã¨ã‚­ãƒ£ãƒƒã‚·ãƒ¥ã®èª­ã¿æ›¸ãã®å®šç¾©ã¯ ModelCache.cpp ã«ã‚ã‚Šã¾ã™ã€‚
+//----------------------------------------------------------------------------
+#include    <memory>
+#include    <utility>
 #include    "commontypes.h"
-#include	"CStaticMesh.h"
-#include	"AssimpPerse.h"
+#include    "CStaticMesh.h"
+#include    "AssimpPerse.h"
 
+//----------------------------------------------------------------------------
+//! ãƒ¢ãƒ‡ãƒ«ã‚­ãƒ£ãƒƒã‚·ãƒ¥ã‚’ä½¿ã‚ãšã« Assimp ã§ãƒ¢ãƒ‡ãƒ«ãƒ•ã‚¡ã‚¤ãƒ«ã‚’èª­ã¿è¾¼ã‚€
+//----------------------------------------------------------------------------
 void CStaticMesh::LoadWithAssimp(const std::string& filename, const std::string& texturedirectory, bool pretransformVertices)
 {
-	// The assimp loader shares global work buffers; serialize loads across threads (AssimpPerse.h LoadMutex).
-	std::lock_guard<std::recursive_mutex> assimpLock(GM31::GE::myAssimp::LoadMutex());
-	std::vector<GM31::GE::myAssimp::SUBSET> subsets{};					// ƒTƒuƒZƒbƒgî•ñ
-	std::vector<std::vector<GM31::GE::myAssimp::VERTEX>> vertices{};	// ’¸“_ƒf[ƒ^iƒƒbƒVƒ…’PˆÊj
-	std::vector<std::vector<unsigned int>> indices{};					// ƒCƒ“ƒfƒbƒNƒXƒf[ƒ^iƒƒbƒVƒ…’PˆÊj
-	std::vector<GM31::GE::myAssimp::MATERIAL> materials{};				// ƒ}ƒeƒŠƒAƒ‹
-	std::vector<std::unique_ptr<CTexture>> embededtextures{};			// “à‘ ƒeƒNƒXƒ`ƒƒŒQ
+    // Assimp ã®èª­ã¿è¾¼ã¿ã®ä½œæ¥­é ˜åŸŸã¯ã‚¹ãƒ¬ãƒƒãƒ‰é–“ã§å…±æœ‰ã•ã‚Œã‚‹ãŸã‚ã€åˆ¥ã®ã‚¹ãƒ¬ãƒƒãƒ‰ã®èª­ã¿è¾¼ã¿ã¨é‡ãªã‚‰ãªã„ã‚ˆã†ã«ã€å–ã‚Šå‡ºã—çµ‚ã‚ã‚‹ã¾ã§æ’ä»–ã™ã‚‹
+    std::lock_guard<std::recursive_mutex> assimpLock(GM31::GE::myAssimp::LoadMutex());
+    std::vector<GM31::GE::myAssimp::SUBSET> subsets{};
+    std::vector<std::vector<GM31::GE::myAssimp::VERTEX>> vertices{};    // æ·»å­—ã¯ãƒ¢ãƒ‡ãƒ«å†…ã®ãƒ¡ãƒƒã‚·ãƒ¥ã®ç•ªå·
+    std::vector<std::vector<unsigned int>> indices{};                   // æ·»å­—ã¯ãƒ¢ãƒ‡ãƒ«å†…ã®ãƒ¡ãƒƒã‚·ãƒ¥ã®ç•ªå·
+    std::vector<GM31::GE::myAssimp::MATERIAL> materials{};
+    std::vector<std::unique_ptr<CTexture>> embededtextures{};
 
-	// Ä—˜—p‚É‘O‰ñ‚Ìƒ‚ƒfƒ‹ƒf[ƒ^‚ªc‚ç‚È‚¢‚æ‚¤‚É‚·‚éB
-	m_vertices.clear();
-	m_indices.clear();
-	m_subsets.clear();
-	m_materials.clear();
-	m_diffusetexturenames.clear();
-	m_diffusetextures.clear();
+    // åŒã˜ã‚¤ãƒ³ã‚¹ã‚¿ãƒ³ã‚¹ã§åˆ¥ã®ãƒ¢ãƒ‡ãƒ«ã‚’èª­ã¿ç›´ã—ãŸå ´åˆã«ã€å‰ã®ãƒ¢ãƒ‡ãƒ«ã®ãƒ‡ãƒ¼ã‚¿ã‚’æ®‹ã•ãªã„
+    m_vertices.clear();
+    m_indices.clear();
+    m_subsets.clear();
+    m_materials.clear();
+    m_diffusetexturenames.clear();
+    m_diffusetextures.clear();
 
-	// assimp‚ğg—p‚µ‚Äƒ‚ƒfƒ‹ƒf[ƒ^‚ğæ“¾
-	GM31::GE::myAssimp::GetModelData(filename, texturedirectory, pretransformVertices);
+    GM31::GE::myAssimp::GetModelData(filename, texturedirectory, pretransformVertices);
 
-	subsets = GM31::GE::myAssimp::GetSubsets();							// ƒTƒuƒZƒbƒgî•ñæ“¾
-	vertices = GM31::GE::myAssimp::GetVertices();						// ’¸“_ƒf[ƒ^iƒƒbƒVƒ…’PˆÊj
-	indices = GM31::GE::myAssimp::GetIndices();							// ƒCƒ“ƒfƒbƒNƒXƒf[ƒ^iƒƒbƒVƒ…’PˆÊj
-	materials = GM31::GE::myAssimp::GetMaterials();						// ƒ}ƒeƒŠƒAƒ‹î•ñæ“¾
+    subsets = GM31::GE::myAssimp::GetSubsets();
+    vertices = GM31::GE::myAssimp::GetVertices();
+    indices = GM31::GE::myAssimp::GetIndices();
+    materials = GM31::GE::myAssimp::GetMaterials();
 
-	m_diffusetextures = GM31::GE::myAssimp::GetDiffuseTextures();		// ‚„‚‰‚†‚†‚•‚“‚…ƒeƒNƒXƒ`ƒƒî•ñæ“¾	
+    m_diffusetextures = GM31::GE::myAssimp::GetDiffuseTextures();
 
-	// æ‚É—e—Ê‚ğŠm•Û‚µA‹‘åƒ‚ƒfƒ‹‚Å‚ÌÄŠm•ÛEƒRƒs[‚ğ—}‚¦‚éB
-	size_t totalVertexCount = 0;
-	for (const auto& mv : vertices) {
-		totalVertexCount += mv.size();
-	}
-	m_vertices.reserve(totalVertexCount);
+    // é ‚ç‚¹ã®ç·æ•°ã¶ã‚“ã®å®¹é‡ã‚’å…ˆã«ç¢ºä¿ã—ã€é ‚ç‚¹æ•°ã®å¤šã„ãƒ¢ãƒ‡ãƒ«ã§è¿½åŠ ã®ãŸã³ã«èµ·ãã‚‹å†ç¢ºä¿ã¨ã‚³ãƒ”ãƒ¼ã‚’é¿ã‘ã‚‹
+    size_t totalVertexCount = 0;
+    for (const auto& mv : vertices) {
+        totalVertexCount += mv.size();
+    }
+    m_vertices.reserve(totalVertexCount);
 
-	// ’¸“_ƒf[ƒ^ì¬
-	for (auto& mv : vertices)
-	{
-		for (const auto& v : mv)
-		{
-			VERTEX_3D vertex{};
-			vertex.Position = Vector3(v.pos.x, v.pos.y, v.pos.z);
-			vertex.Normal = Vector3(v.normal.x, v.normal.y, v.normal.z);
-			vertex.TexCoord = Vector2(v.texcoord.x, v.texcoord.y);
-			vertex.Diffuse = Color(v.color.r, v.color.g, v.color.b, v.color.a);
+    // ãƒ¡ãƒƒã‚·ãƒ¥ã”ã¨ã«åˆ†ã‹ã‚ŒãŸé ‚ç‚¹ã‚’1ã¤ã®é ‚ç‚¹ã®é…åˆ—ã¸ã¤ãªã’ã‚‹ã€‚å„ãƒ¡ãƒƒã‚·ãƒ¥ã®é–‹å§‹ä½ç½®ã¯ SUBSET::VertexBase ã«è¨˜éŒ²ã•ã‚Œã¦ã„ã‚‹
+    for (auto& mv : vertices)
+    {
+        for (const auto& v : mv)
+        {
+            VERTEX_3D vertex{};
+            vertex.Position = Vector3(v.pos.x, v.pos.y, v.pos.z);
+            vertex.Normal = Vector3(v.normal.x, v.normal.y, v.normal.z);
+            vertex.TexCoord = Vector2(v.texcoord.x, v.texcoord.y);
+            vertex.Diffuse = Color(v.color.r, v.color.g, v.color.b, v.color.a);
 
-			for (int i = 0; i < 4; i++)
-			{
-				vertex.BoneIndex[i] = v.BoneIndex[i];
-				vertex.BoneWeight[i] = v.BoneWeight[i];
-			}
+            for (int i = 0; i < 4; i++)
+            {
+                vertex.BoneIndex[i] = v.BoneIndex[i];
+                vertex.BoneWeight[i] = v.BoneWeight[i];
+            }
 
-			m_vertices.emplace_back(vertex);
-		}
+            m_vertices.emplace_back(vertex);
+        }
 
-		// •ÏŠ·Ï‚İ‚ÌƒƒbƒVƒ…‚©‚çAssimp‘¤‚Ì‹‘å‚È•¶š—ñƒf[ƒ^‚ğ‰ğ•ú‚·‚éB
-		mv.clear();
-		mv.shrink_to_fit();
-	}
+        // å¤‰æ›ã‚’çµ‚ãˆãŸãƒ¡ãƒƒã‚·ãƒ¥ã® Assimp å´ã®é ‚ç‚¹ã®ãƒ¡ãƒ¢ãƒªã‚’ã€é–¢æ•°ã®çµ‚ã‚ã‚Šã‚’å¾…ãŸãšã«è§£æ”¾ã—ã€èª­ã¿è¾¼ã¿ä¸­ã®ãƒ¡ãƒ¢ãƒªã®æœ€å¤§é‡ã‚’æŠ‘ãˆã‚‹
+        mv.clear();
+        mv.shrink_to_fit();
+    }
 
-	// ƒCƒ“ƒfƒbƒNƒXƒf[ƒ^ì¬
-	size_t totalIndexCount = 0;
-	for (const auto& mi : indices) {
-		totalIndexCount += mi.size();
-	}
-	m_indices.reserve(totalIndexCount);
+    // ã‚¤ãƒ³ãƒ‡ãƒƒã‚¯ã‚¹ã‚‚é ‚ç‚¹ã¨åŒã˜ãã€ç·æ•°ã¶ã‚“ã®å®¹é‡ã‚’å…ˆã«ç¢ºä¿ã—ã¦ã‹ã‚‰1ã¤ã®é…åˆ—ã¸ã¤ãªã’ã‚‹
+    size_t totalIndexCount = 0;
+    for (const auto& mi : indices) {
+        totalIndexCount += mi.size();
+    }
+    m_indices.reserve(totalIndexCount);
 
-	for (auto& mi : indices)
-	{
-		for (const auto index : mi)
-		{
-			m_indices.emplace_back(index);
-		}
+    for (auto& mi : indices)
+    {
+        for (const auto index : mi)
+        {
+            m_indices.emplace_back(index);
+        }
 
-		mi.clear();
-		mi.shrink_to_fit();
-	}
+        mi.clear();
+        mi.shrink_to_fit();
+    }
 
-	// ƒTƒuƒZƒbƒgƒf[ƒ^ì¬
-	for (const auto& sub : subsets)
-	{
-		SUBSET subset{};
-		subset.MeshName = sub.meshname;
-		subset.VertexBase = sub.VertexBase;
-		subset.VertexNum = sub.VertexNum;
-		subset.IndexBase = sub.IndexBase;
-		subset.IndexNum = sub.IndexNum;
-		subset.MtrlName = sub.mtrlname;
-		subset.MaterialIdx = sub.materialindex;					//	ƒ}ƒeƒŠƒAƒ‹”z—ñ‚ÌƒCƒ“ƒfƒbƒNƒX
-		m_subsets.emplace_back(subset);
-	}
+    for (const auto& sub : subsets)
+    {
+        SUBSET subset{};
+        subset.MeshName = sub.meshname;
+        subset.VertexBase = sub.VertexBase;
+        subset.VertexNum = sub.VertexNum;
+        subset.IndexBase = sub.IndexBase;
+        subset.IndexNum = sub.IndexNum;
+        subset.MtrlName = sub.mtrlname;
+        subset.MaterialIdx = sub.materialindex;    // m_materials ã¨ m_diffusetextures ã®æ·»å­—
+        m_subsets.emplace_back(subset);
+    }
 
-	// ƒ}ƒeƒŠƒAƒ‹ƒf[ƒ^ì¬(•\¦‚Ì‚½‚ß‚Ì)
-	for (const auto& m : materials)
-	{
-		MATERIAL material{};
-		material.Ambient = Color(m.Ambient.r, m.Ambient.g, m.Ambient.b, m.Ambient.a);
-		material.Diffuse = Color(m.Diffuse.r, m.Diffuse.g, m.Diffuse.b, m.Diffuse.a);
-		material.Specular = Color(m.Specular.r, m.Specular.g, m.Specular.b, m.Specular.a);
-		material.Emission = Color(m.Emission.r, m.Emission.g, m.Emission.b, m.Emission.a);
-		material.Shiness = m.Shiness;
-		if (m.diffusetexturename.empty())
-		{
-			material.TextureEnable = FALSE;
-			m_diffusetexturenames.emplace_back("");
-		}
-		else
-		{
-			material.TextureEnable = TRUE;
-			m_diffusetexturenames.emplace_back(m.diffusetexturename);
-		}
+    // ãƒ†ã‚¯ã‚¹ãƒãƒ£åã®é…åˆ—ã¯ãƒãƒ†ãƒªã‚¢ãƒ«ã®é…åˆ—ã¨åŒã˜æ·»å­—ã§å‚ç…§ã•ã‚Œã‚‹ãŸã‚ã€ãƒ†ã‚¯ã‚¹ãƒãƒ£ã‚’æŒãŸãªã„ãƒãƒ†ãƒªã‚¢ãƒ«ã«ã‚‚ç©ºæ–‡å­—åˆ—ã‚’å…¥ã‚Œã¦æ·»å­—ã‚’æƒãˆã‚‹
+    for (const auto& m : materials)
+    {
+        MATERIAL material{};
+        material.Ambient = Color(m.Ambient.r, m.Ambient.g, m.Ambient.b, m.Ambient.a);
+        material.Diffuse = Color(m.Diffuse.r, m.Diffuse.g, m.Diffuse.b, m.Diffuse.a);
+        material.Specular = Color(m.Specular.r, m.Specular.g, m.Specular.b, m.Specular.a);
+        material.Emission = Color(m.Emission.r, m.Emission.g, m.Emission.b, m.Emission.a);
+        material.Shiness = m.Shiness;
+        if (m.diffusetexturename.empty())
+        {
+            material.TextureEnable = FALSE;
+            m_diffusetexturenames.emplace_back("");
+        }
+        else
+        {
+            material.TextureEnable = TRUE;
+            m_diffusetexturenames.emplace_back(m.diffusetexturename);
+        }
 
-		m_materials.emplace_back(material);
-	}
+        m_materials.emplace_back(material);
+    }
 }

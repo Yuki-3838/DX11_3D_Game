@@ -1,53 +1,132 @@
+//----------------------------------------------------------------------------
+//! @file  wall.h
+//! @brief 当たり判定に使う平面の壁のゲームオブジェクト
+//----------------------------------------------------------------------------
 #pragma once
 
-#include	<cstdint>
-#include	"gameobject.h"
-#include	"../system/commontypes.h"	
-#include	"../system/IScene.h"
-#include	"../system/CPlane.h"
+#include    <cstdint>
+#include    "gameobject.h"
+#include    "../system/commontypes.h"
+#include    "../system/IScene.h"
+#include    "../system/CPlane.h"
 
+//============================================================================
+//! 当たり判定に使う平面の壁のゲームオブジェクト
+//! @detail 壁は位置 m_srt.pos を中心とした幅 × 高さの長方形で、Y 軸回りの回転だけを持ちます。
+//!         当たり判定には calcEqation で求めた平面の方程式を使います。
+//============================================================================
 class wall : public gameobject {
 public:
-	// IScene�̃|�C���^���󂯎��R���X�g���N�^��ǉ�
-	wall(IScene* scene) :gameobject(scene) {}
+    //--------------------------------------------------------------
+    //! @name 初期化
+    //--------------------------------------------------------------
+    //!@{
 
-	void update(uint64_t delta) override;
-	void draw(uint64_t delta) override;
-	void init() override;
-	void dispose() override;
+    //  所属するシーンを基底クラスの gameobject へ渡して生成する
+    //! @param [in] scene 壁が所属するシーン
+    wall(IScene* scene) :gameobject(scene) {}
 
-	void setwidth(float w) {
-		m_width = w;
-	}
-	void setheight(float h) {
-		m_height = h;
-	}
+    //!@}
+    //--------------------------------------------------------------
+    //! @name gameobject の継承関数
+    //--------------------------------------------------------------
+    //!@{
 
-	void setangleY(float angle) {
-		m_rotangley = angle;
-		m_srt.rot.y = angle;
-	}
+    //  何もしない。壁は動かないため、毎フレームの更新はない
+    void update(uint64_t delta) override;
 
-	float getwidth() const{
-		return m_width;
-	}
+    //  壁を白の半透明の平面で描画する。当たり判定のデバッグ表示に使う
+    void draw(uint64_t delta) override;
 
-	float getheight() const {
-		return m_height;
-	}
+    //  位置と回転と大きさを既定値へ戻し、平面の方程式を求め直す
+    void init() override;
 
-	CPlane getEquation() const{
-		return m_planeEquation;
-	}
+    //  解放するリソースがないため、何もしない
+    void dispose() override;
 
-	void calcEqation();
+    //!@}
+    //--------------------------------------------------------------
+    //! @name 設定
+    //--------------------------------------------------------------
+    //!@{
 
-	void drawred(uint64_t dt);
+    //  壁の幅を設定する
+    //! @param [in] w 壁の幅。中心から左右へ半分ずつ広がる
+    void setwidth(float w) {
+        m_width = w;
+    }
+
+    //  壁の高さを設定する
+    //! @param [in] h 壁の高さ。中心から上下へ半分ずつ広がる
+    void setheight(float h) {
+        m_height = h;
+    }
+
+    //  壁の Y 軸回りの回転角を設定する。平面の方程式は更新しないため、設定後に calcEqation を呼ぶ
+    //! @param [in] angle Y 軸回りの回転角（ラジアン）
+    void setangleY(float angle) {
+        m_rotangley = angle;
+        m_srt.rot.y = angle;
+    }
+
+    //!@}
+    //--------------------------------------------------------------
+    //! @name 取得
+    //--------------------------------------------------------------
+    //!@{
+
+    //  壁の幅を取得する
+    //! @return 壁の幅。中心から左右へ半分ずつ広がる
+    float getwidth() const{
+        return m_width;
+    }
+
+    //  壁の高さを取得する
+    //! @return 壁の高さ。中心から上下へ半分ずつ広がる
+    float getheight() const {
+        return m_height;
+    }
+
+    //  calcEqation で求めた壁の平面を取得する
+    //! @return 壁を含む平面の方程式と、その平面を求めた3頂点
+    CPlane getEquation() const{
+        return m_planeEquation;
+    }
+
+    //!@}
+    //--------------------------------------------------------------
+    //! @name 平面の計算
+    //--------------------------------------------------------------
+    //!@{
+
+    //  壁の位置・Y 軸回りの回転・幅・高さから壁の頂点を求め、壁を含む平面の方程式を求める
+    //! @detail 位置、回転、幅、高さのどれかを変えた後に呼び直します。X 軸と Z 軸回りの回転は反映しません。
+    void calcEqation();
+
+    //!@}
+    //--------------------------------------------------------------
+    //! @name 衝突の表示
+    //--------------------------------------------------------------
+    //!@{
+
+    //  壁を赤の半透明の平面で描画する。当たっている壁を draw の白と見分けるために使う
+    void drawred(uint64_t dt);
+
+    //!@}
+    //--------------------------------------------------------------
+    //! @name 壁の形状
+    //--------------------------------------------------------------
+    //!@{
 
 private:
-	float	m_height{100};				// ����
-	float	m_width{500};				// ��
-	float   m_rotangley{ 0 };			// Y�p�x
+    float   m_height{100};    //!< 壁の高さ。中心から上下へ半分ずつ広がる
+    float   m_width{500};     //!< 壁の幅。中心から左右へ半分ずつ広がる
 
-	CPlane  m_planeEquation{};			// ���ʂ̕�����
+    //! setangleY で設定した Y 軸回りの回転角（ラジアン）。平面の計算と描画には m_srt.rot.y を使う
+    float   m_rotangley{ 0 };
+
+    //! calcEqation で求めた壁の平面。calcEqation を呼ぶまでは全て 0
+    CPlane  m_planeEquation{};
+
+    //!@}
 };

@@ -1,45 +1,52 @@
+//----------------------------------------------------------------------------
+//! @file  CIndexBuffer.h
+//! @brief 32ビットのインデックスバッファーを作成し、入力アセンブラーへ設定するクラス
+//----------------------------------------------------------------------------
 #pragma once
 
-#include	<vector>
-#include	<wrl/client.h>
-#include	"dx11helper.h"
-#include	"NonCopyable.h"
+#include    <vector>
+#include    <wrl/client.h>
+#include    "dx11helper.h"
+#include    "NonCopyable.h"
 
-#include	"renderer.h"
+#include    "renderer.h"
 
 using Microsoft::WRL::ComPtr;
 
+//============================================================================
+//! 32ビットのインデックスバッファー
+//! @detail インデックスの形式は DXGI_FORMAT_R32_UINT です。Create に渡す配列の要素型 unsigned int と一致させています。
+//============================================================================
 class CIndexBuffer : NonCopyable {
 
-	ComPtr<ID3D11Buffer> m_IndexBuffer;
+    ComPtr<ID3D11Buffer> m_IndexBuffer;    //!< Create を呼ぶ前は空
 
 public:
-	void Create(const std::vector<unsigned int>& indices) {
+    //  インデックスの配列からバッファーを作成する。作成の失敗は Debug ビルドの assert で検出する
+    //! @param [in] indices 頂点バッファー内の頂点の番号の配列
+    void Create(const std::vector<unsigned int>& indices) {
 
-		// �f�o�C�X�擾
-		ID3D11Device* device = nullptr;
+        ID3D11Device* device = nullptr;
 
-		device = Renderer::GetDevice();
+        device = Renderer::GetDevice();
 
-		assert(device);
+        assert(device);
 
-		// �C���f�b�N�X�o�b�t�@�쐬
-		bool sts = CreateIndexBuffer(
-			device,										// �f�o�C�X
-			(unsigned int)(indices.size()),				// �C���f�b�N�X��
-			(void*)indices.data(),						// �C���f�b�N�X�f�[�^�擪�A�h���X
-			&m_IndexBuffer);							// �C���f�b�N�X�o�b�t�@
+        bool sts = CreateIndexBuffer(
+            device,
+            (unsigned int)(indices.size()),
+            (void*)indices.data(),
+            &m_IndexBuffer);
 
-		assert(sts == true);
-	}
+        assert(sts == true);
+    }
 
-	void SetGPU() {
-		// �f�o�C�X�R���e�L�X�g�擾
-		ID3D11DeviceContext* devicecontext = nullptr;
-		devicecontext = Renderer::GetDeviceContext();
+    //  描画の前に、このバッファーを入力アセンブラーへ設定する
+    void SetGPU() {
+        ID3D11DeviceContext* devicecontext = nullptr;
+        devicecontext = Renderer::GetDeviceContext();
 
-		// �C���f�b�N�X�o�b�t�@���Z�b�g
-		devicecontext->IASetIndexBuffer(m_IndexBuffer.Get(), DXGI_FORMAT_R32_UINT, 0);
+        devicecontext->IASetIndexBuffer(m_IndexBuffer.Get(), DXGI_FORMAT_R32_UINT, 0);
 
-	}
+    }
 };

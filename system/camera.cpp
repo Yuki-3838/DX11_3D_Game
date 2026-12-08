@@ -1,57 +1,63 @@
+//----------------------------------------------------------------------------
+//! @file  camera.cpp
+//! @brief ã‚«ãƒ¡ãƒ©ã®ãƒ“ãƒ¥ãƒ¼è¡Œåˆ—ã¨é€è¦–æŠ•å½±è¡Œåˆ—ã®ä½œæˆ
+//! @detail DirectXTK ã® SimpleMath ã«ã‚ã‚‹ CreateLookAt ã¨ CreatePerspectiveFieldOfView ã¯å³æ‰‹ç³»ã§ã™ã€‚
+//!         å³æ‰‹ç³»ã®è¡Œåˆ—ã§ã¯ä¸‰è§’å½¢ã®é ‚ç‚¹ã®ä¸¦ã³ãŒåæ™‚è¨ˆå›ã‚Šã«ãªã‚Šã€èƒŒé¢ã¨ã—ã¦é™¤ã‹ã‚Œã¦æç”»ã•ã‚Œãªã„ãŸã‚ã€å·¦æ‰‹ç³»ã® DirectXMath ã®é–¢æ•°ã‚’ä½¿ã„ã¾ã™ã€‚
+//----------------------------------------------------------------------------
 #include "renderer.h"
 #include "camera.h"
 #include "../application.h"
 
+//----------------------------------------------------------------------------
+//! åˆæœŸåŒ–ã®å‡¦ç†ã¯ãªãã€ç©ºã®å®Ÿè£…
+//----------------------------------------------------------------------------
 void Camera::Init()
 {
 }
 
+//----------------------------------------------------------------------------
+//! è§£æ”¾ã™ã‚‹ãƒªã‚½ãƒ¼ã‚¹ã‚’æŒãŸãªã„ãŸã‚ã€ç©ºã®å®Ÿè£…
+//----------------------------------------------------------------------------
 void Camera::Dispose()
 {
 
 }
 
-
+//----------------------------------------------------------------------------
+//! æ¯ãƒ•ãƒ¬ãƒ¼ãƒ æ›´æ–°ã™ã‚‹çŠ¶æ…‹ã‚’æŒãŸãªã„ãŸã‚ã€ç©ºã®å®Ÿè£…
+//----------------------------------------------------------------------------
 void Camera::Update()
 {
 
 }
 
+//----------------------------------------------------------------------------
+//! ãƒ“ãƒ¥ãƒ¼è¡Œåˆ—ã¨é€è¦–æŠ•å½±è¡Œåˆ—ã‚’ä½œã‚Šç›´ã—ã¦ Renderer ã¸è¨­å®šã™ã‚‹
+//----------------------------------------------------------------------------
 void Camera::Draw()
 {
-	// ƒrƒ…[•ÏŠ·Œã—ñì¬
-	m_viewmtx = 
-		DirectX::XMMatrixLookAtLH(
-			m_position, 
-			m_lookat, 
-			m_up);				// ¶èŒn‚É‚µ‚½@20230511 by suzuki.tomoki
+    m_viewmtx =
+        DirectX::XMMatrixLookAtLH(
+            m_position,
+            m_lookat,
+            m_up);
 
-	// DIRECTXTK‚Ìƒƒ\ƒbƒh‚Í‰EèŒn@20230511 by suzuki.tomoki
-	// ‰EèŒn‚É‚·‚é‚Æ‚RŠpŒ`’¸“_‚ª”½Œv‰ñ‚è‚É‚È‚é‚Ì‚Å•`‰æ‚³‚ê‚È‚­‚È‚é‚Ì‚Å’ˆÓ
-	// ‚±‚ÌƒR[ƒh‚ÍŠm”FƒeƒXƒg‚Ì‚½‚ß‚Éc‚·
-	//	m_ViewMatrix = m_ViewMatrix.CreateLookAt(m_Position, m_Target, up);					
+    Renderer::SetViewMatrix(&m_viewmtx);
 
-	Renderer::SetViewMatrix(&m_viewmtx);
+    // å‚ç›´æ–¹å‘ã®è¦–é‡è§’
+    constexpr float fieldOfView = DirectX::XMConvertToRadians(45.0f);
 
-	//ƒvƒƒWƒFƒNƒVƒ‡ƒ“s—ñ‚Ì¶¬
-	constexpr float fieldOfView = DirectX::XMConvertToRadians(45.0f);    // ‹–ìŠp
-	
-	float aspectRatio = static_cast<float>(Application::GetWidth()) / static_cast<float>(Application::GetHeight());	// ƒAƒXƒyƒNƒg”ä	
-	float nearPlane = 1.0f;       // ƒjƒAƒNƒŠƒbƒv
-	float farPlane = 10000.0f;      // ƒtƒ@[ƒNƒŠƒbƒv
+    // ã‚¦ã‚£ãƒ³ãƒ‰ã‚¦ã®ç¸¦æ¨ªæ¯”ãŒå¤‰ã‚ã£ã¦ã‚‚æç”»çµæœãŒä¼¸ã³ç¸®ã¿ã—ãªã„ã‚ˆã†ã«ã€Draw ã®ãŸã³ã«ç¸¦æ¨ªæ¯”ã‚’æ±‚ã‚ç›´ã™
+    float aspectRatio = static_cast<float>(Application::GetWidth()) / static_cast<float>(Application::GetHeight());
+    float nearPlane = 1.0f;         // ãƒ‹ã‚¢ã‚¯ãƒªãƒƒãƒ—é¢ã¾ã§ã®è·é›¢ï¼ˆãƒ¯ãƒ¼ãƒ«ãƒ‰ã®å˜ä½ï¼‰
+    float farPlane = 10000.0f;      // ãƒ•ã‚¡ãƒ¼ã‚¯ãƒªãƒƒãƒ—é¢ã¾ã§ã®è·é›¢ï¼ˆãƒ¯ãƒ¼ãƒ«ãƒ‰ã®å˜ä½ï¼‰
 
-	//ƒvƒƒWƒFƒNƒVƒ‡ƒ“s—ñ‚Ì¶¬
-	m_projmtx =
-		DirectX::XMMatrixPerspectiveFovLH(
-			fieldOfView, 
-			aspectRatio, 
-			nearPlane, 
-			farPlane);	// ¶èŒn‚É‚µ‚½@20230511 by suzuki.tomoki
+    m_projmtx =
+        DirectX::XMMatrixPerspectiveFovLH(
+            fieldOfView,
+            aspectRatio,
+            nearPlane,
+            farPlane);
 
-	// DIRECTXTK‚Ìƒƒ\ƒbƒh‚Í‰EèŒn@20230511 by suzuki.tomoki
-	// ‰EèŒn‚É‚·‚é‚Æ‚RŠpŒ`’¸“_‚ª”½Œv‰ñ‚è‚É‚È‚é‚Ì‚Å•`‰æ‚³‚ê‚È‚­‚È‚é‚Ì‚Å’ˆÓ
-	// ‚±‚ÌƒR[ƒh‚ÍŠm”FƒeƒXƒg‚Ì‚½‚ß‚Éc‚·
-//	projectionMatrix = DirectX::SimpleMath::Matrix::CreatePerspectiveFieldOfView(fieldOfView, aspectRatio, nearPlane, farPlane);
-
-	Renderer::SetProjectionMatrix(&m_projmtx);
+    Renderer::SetProjectionMatrix(&m_projmtx);
 }

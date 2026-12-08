@@ -1,96 +1,144 @@
+//----------------------------------------------------------------------------
+//! @file  AssimpPerse.h
+//! @brief Assimp でモデルを読み込み、頂点、インデックス、マテリアル、ボーンを取り出す処理
+//----------------------------------------------------------------------------
 #pragma once
-#include	<assimp\Importer.hpp>
-#include	<assimp\scene.h>
-#include	<assimp\postprocess.h>
-#include	<assimp/cimport.h>
-#include	<mutex>
-#include	"CTexture.h"
-#include	"CTreeNode.h"
+
+#include    <assimp\Importer.hpp>
+#include    <assimp\scene.h>
+#include    <assimp\postprocess.h>
+#include    <assimp/cimport.h>
+#include    <mutex>
+#include    "CTexture.h"
+#include    "CTreeNode.h"
 
 namespace GM31 {namespace GE {namespace {}
 namespace myAssimp
 {
-	struct VERTEX {
-		aiVector3D	pos;					// 位置
-		aiVector3D	normal;					// 法線
-		aiColor4D	color;					// 頂点カラー	
-		aiVector3D	texcoord;				// テクスチャ座標	
+    //--------------------------------------------------------------
+    //! 読み込んだ頂点
+    //--------------------------------------------------------------
+    struct VERTEX {
+        aiVector3D  pos;                //!< 位置
+        aiVector3D  normal;             //!< 法線
+        aiColor4D   color;              //!< 頂点カラー
+        aiVector3D  texcoord;           //!< テクスチャ座標
 
-		int			BoneIndex[4];			// ボーンインデックス
-		float		BoneWeight[4];			// ボーンウェイト
-		int			bonecnt = 0;			// ボーン数
-	};
+        int         BoneIndex[4];       //!< 影響するボーンの番号。無い欄は -1
+        float       BoneWeight[4];      //!< 影響するボーンのウェイト
+        int         bonecnt = 0;        //!< 設定済みのボーンの数 (最大 4)
+    };
 
-	struct SUBSET {
-		std::string meshname;				// メッシュ名
-		int materialindex;					// マテリアルインデックス
-		unsigned int VertexBase;			// 頂点バッファのベース
-		unsigned int VertexNum;				// 頂点数
-		unsigned int IndexBase;				// インデックスバッファのベース
-		unsigned int IndexNum;				// インデックス数
-		std::string	 mtrlname;				// マテリアル名
-	};
+    //--------------------------------------------------------------
+    //! メッシュ1つ分の描画範囲
+    //--------------------------------------------------------------
+    struct SUBSET {
+        std::string meshname;           //!< メッシュ名
+        int materialindex;              //!< マテリアルの番号
+        unsigned int VertexBase;        //!< 頂点バッファでの開始位置
+        unsigned int VertexNum;         //!< 頂点数
+        unsigned int IndexBase;         //!< インデックスバッファでの開始位置
+        unsigned int IndexNum;          //!< インデックス数
+        std::string  mtrlname;          //!< マテリアル名
+    };
 
-	struct MATERIAL {
-		std::string mtrlname;					// マテリアル名
-		aiColor4D	Ambient;					// アンビエント
-		aiColor4D	Diffuse;					// ディフューズ
-		aiColor4D	Specular;					// スペキュラ
-		aiColor4D	Emission;					// エミッション
-		float		Shiness;					// シャイネス
-		std::string diffusetexturename;			// ディフューズテクスチャ名
-	};
+    //--------------------------------------------------------------
+    //! 読み込んだマテリアル
+    //--------------------------------------------------------------
+    struct MATERIAL {
+        std::string mtrlname;           //!< マテリアル名
+        aiColor4D   Ambient;            //!< 環境光の色
+        aiColor4D   Diffuse;            //!< 拡散反射の色
+        aiColor4D   Specular;           //!< 鏡面反射の色
+        aiColor4D   Emission;           //!< 自己発光の色
+        float       Shiness;            //!< 鏡面反射の鋭さ
 
-	// ウェイト情報
-	struct WEIGHT {
-		std::string bonename;						// ボーン名
-		std::string meshname;						// メッシュ名
-		float weight;								// ウェイト値
-		int	vertexindex;							// 頂点インデックス
-	};
+        //! ディフューズテクスチャのファイル名。無ければ空
+        std::string diffusetexturename;
+    };
 
-	//ボーン構造体
-	struct BONE
-	{
-		std::string bonename;						// ボーン名
-		std::string meshname;						// メッシュ名
-		std::string armaturename;					// アーマチュア名
-		aiMatrix4x4 Matrix{};						// 親子関係を考慮した行列
-		aiMatrix4x4 AnimationMatrix{};				// 自分の事だけを考えた行列
-		aiMatrix4x4 OffsetMatrix{};					// ボーンオフセット行列
-		int			idx;							// 配列の何番目か			
-		std::vector<WEIGHT> weights;				// このボーンが影響を与える頂点インデックス・ウェイト値
-	};
+    //--------------------------------------------------------------
+    //! ボーンが1つの頂点へ与えるウェイト
+    //--------------------------------------------------------------
+    struct WEIGHT {
+        std::string bonename;           //!< ボーン名
+        std::string meshname;           //!< メッシュ名
+        float weight;                   //!< ウェイト
+        int vertexindex;                //!< メッシュの中での頂点の番号
+    };
 
-	void GetModelData(
-		std::string filename,
-		std::string texturedirectory,
-		bool pretransformVertices = false);
+    //--------------------------------------------------------------
+    //! 読み込んだボーン
+    //--------------------------------------------------------------
+    struct BONE
+    {
+        std::string bonename;           //!< ボーン名
+        std::string meshname;           //!< メッシュ名。読み込みでは設定しない
+        std::string armaturename;       //!< アーマチュア名。読み込みでは設定しない
+        aiMatrix4x4 Matrix{};           //!< 親子関係を掛け合わせた行列
 
-	// GetModelData は読み込んだ結果を共有の作業領域(この名前空間の変数)へ置き、呼び出し側が Get〜 で取り出す。
-	// 裏のスレッドでも読む(敵の先読み EnemyPreload・GameScene の読み込み)ので、
-	// GetModelData から取り出し終わるまでをこれで排他する(CStaticMesh::Load・CAnimationMesh の読み込み)。
-	// CAnimationMesh の読み込みは中で CStaticMesh::Load を呼ぶので、同じスレッドから重ねて取れるようにしてある。
-	inline std::recursive_mutex& LoadMutex()
-	{
-		static std::recursive_mutex mutex;
-		return mutex;
-	}
+        //! 親から見た、このボーンだけの変形の行列
+        aiMatrix4x4 AnimationMatrix{};
 
-	std::vector<SUBSET> GetSubsets();
+        aiMatrix4x4 OffsetMatrix{};     //!< ボーンオフセット行列
+        int         idx;                //!< ボーンの通し番号
 
-	std::vector<std::vector<VERTEX>> GetVertices();
+        //! このボーンが影響する頂点とウェイト
+        std::vector<WEIGHT> weights;
+    };
 
-	std::vector<std::vector<unsigned int>> GetIndices();
+    //  モデルを読み込み、結果を作業領域へ置く。結果は Get から始まる関数で取り出す
+    //! @param [in] filename             モデルのファイルのパス
+    //! @param [in] texturedirectory     テクスチャを探すフォルダ
+    //! @param [in] pretransformVertices true ならノードの変換を頂点へ適用した状態で読む
+    //! @detail 呼ぶ前に LoadMutex() を取り、結果を取り出し終えるまで持ち続けてください。
+    void GetModelData(
+        std::string filename,
+        std::string texturedirectory,
+        bool pretransformVertices = false);
 
-	std::vector<MATERIAL> GetMaterials();
+    //  読み込みの排他に使うミューテックスを取得する
+    //! @return ミューテックス
+    //! @detail GetModelData() は読み込んだ結果をこの名前空間の変数へ置き、呼び出し側が Get から始まる関数で取り出します。
+    //!         敵の先読みやシーンの読み込みで別のスレッドからも読むため、GetModelData() から取り出し終わるまでをこれで排他します。
+    //!         CAnimationMesh の読み込みは中で CStaticMesh::Load() を呼ぶため、同じスレッドから重ねて取れる recursive_mutex にしています。
+    inline std::recursive_mutex& LoadMutex()
+    {
+        static std::recursive_mutex mutex;
+        return mutex;
+    }
 
-	std::vector<std::unique_ptr<CTexture>> GetDiffuseTextures();
+    //  メッシュごとのサブセットを取得する。中身は取り出した側へ移す
+    //! @return サブセット
+    std::vector<SUBSET> GetSubsets();
 
-	std::unordered_map<std::string, BONE> GetBoneDictionary();
-	std::unordered_map<std::string, aiMatrix4x4> GetNodeLocalMatrices();
+    //  メッシュごとの頂点を取得する。中身は取り出した側へ移す
+    //! @return メッシュごとの頂点
+    std::vector<std::vector<VERTEX>> GetVertices();
 
-	CTreeNode<std::string> GetBoneNameTree();
-}
-}	
-} // namespace GM31::GE::AssimpPerse
+    //  メッシュごとのインデックスを取得する。中身は取り出した側へ移す
+    //! @return メッシュごとのインデックス
+    std::vector<std::vector<unsigned int>> GetIndices();
+
+    //  マテリアルを取得する
+    //! @return マテリアル
+    std::vector<MATERIAL> GetMaterials();
+
+    //  マテリアルごとのディフューズテクスチャを取得する。中身は取り出した側へ移す
+    //! @return テクスチャ。見つからなかったマテリアルは空
+    std::vector<std::unique_ptr<CTexture>> GetDiffuseTextures();
+
+    //  ボーンの辞書を取得する
+    //! @return ボーン名をキーにしたボーン。シーンの全ノードを含む
+    std::unordered_map<std::string, BONE> GetBoneDictionary();
+
+    //  ノードごとの、親から見た変換行列を取得する
+    //! @return ノード名をキーにした変換行列
+    std::unordered_map<std::string, aiMatrix4x4> GetNodeLocalMatrices();
+
+    //  ノード名の木構造を取得する。中身は取り出した側へ移す
+    //! @return ノード名の木構造
+    CTreeNode<std::string> GetBoneNameTree();
+}    // namespace myAssimp
+}    // namespace GE
+}    // namespace GM31

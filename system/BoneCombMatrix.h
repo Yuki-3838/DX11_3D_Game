@@ -1,28 +1,61 @@
+//----------------------------------------------------------------------------
+//! @file   BoneCombMatrix.h
+//! @brief  スキンメッシュの頂点の変形に使うボーンコンビネーション行列の定数バッファー
+//----------------------------------------------------------------------------
 #pragma once
 
-#include	<Windows.h>
-#include	<directxmath.h>
-#include	<d3d11.h>
-#include	<wrl/client.h>
-#include	"renderer.h"
-#include	"NonCopyable.h"
+#include    <Windows.h>
+#include    <directxmath.h>
+#include    <d3d11.h>
+#include    <wrl/client.h>
+#include    "renderer.h"
+#include    "NonCopyable.h"
 
-struct BoneCombMatrix : NonCopyable 
+//--------------------------------------------------------------
+//! ボーンコンビネーション行列の配列と、その値を頂点シェーダーへ渡す定数バッファー
+//! @detail 定数バッファーは頂点シェーダーのスロット b5 (HLSL 側の cbuffer BoneMatrixBuffer) へ設定します。
+//!         行列の配列は HLSL 側の行列の並びに合わせ、転置した値で書き込んでください。
+//--------------------------------------------------------------
+struct BoneCombMatrix : NonCopyable
 {
-	CBBoneCombMatrix	 ConstantBufferMemory{};					// �s��Q
-	Microsoft::WRL::ComPtr<ID3D11Buffer> ConstantBuffer{};			// �萔�o�b�t�@
+    //--------------------------------------------------------------
+    //! @name 行列の配列と定数バッファー
+    //--------------------------------------------------------------
+    //!@{
 
-	BoneCombMatrix() {}
-	~BoneCombMatrix() 
-	{
-	}
+    //! 定数バッファーへ書き込む前の行列の配列。添字はボーンの番号で、Update を呼ぶまで定数バッファーへ反映されない
+    CBBoneCombMatrix     ConstantBufferMemory{};
 
-	// �萔�o�b�t�@���������e���X�V����
-	bool Create();
+    //! ConstantBufferMemory と同じ大きさの書き込み用の定数バッファー。Create で作成する
+    Microsoft::WRL::ComPtr<ID3D11Buffer> ConstantBuffer{};
 
-	// �萔�o�b�t�@���X�V����
-	void Update();
+    //!@}
+    //--------------------------------------------------------------
+    //! @name 初期化
+    //--------------------------------------------------------------
+    //!@{
 
-	// GPU�ɃZ�b�g
-	void SetGPU();
+    BoneCombMatrix() {}
+    ~BoneCombMatrix()
+    {
+    }
+
+    //  定数バッファーを作成し、ConstantBufferMemory の現在の値を書き込む
+    //! @retval true  作成に成功
+    //! @retval false 作成に失敗。エラーのメッセージボックスを表示済み
+    bool Create();
+
+    //!@}
+    //--------------------------------------------------------------
+    //! @name 定数バッファーへの反映
+    //--------------------------------------------------------------
+    //!@{
+
+    //  ConstantBufferMemory の値を定数バッファーへ書き込む。行列を書き換えたあと、描画の前に呼ぶ
+    void Update();
+
+    //  定数バッファーを頂点シェーダーのスロット b5 へ設定する
+    void SetGPU();
+
+    //!@}
 };

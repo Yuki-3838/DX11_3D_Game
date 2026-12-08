@@ -1,164 +1,220 @@
+//----------------------------------------------------------------------------
+//! @file   common.hlsl
+//! @brief  各シェーダーで共有する定数バッファー、頂点の入出力の構造体、影と陰影の計算関数
+//! @detail 行列は転置して書き込まれ、行ベクトル規約 (mul(位置, 行列)) で掛けます。
+//!         影は、ライトから見た深度のシャドウマップを比較サンプラーで読み出し、3x3 の PCF でぼかして求めます。
+//----------------------------------------------------------------------------
+
+//============================================================================
+//! @name 定数バッファー
+//============================================================================
+//!@{
+
+//! [b0]: system/renderer.cpp の Renderer::SetWorldMatrix で、転置した Matrix4x4 が書き込まれる定数バッファー
 cbuffer WorldBuffer : register(b0)
 {
-	matrix World;
+    matrix World;    //!< ローカル座標からワールド座標への変換行列
 }
+
+//! [b1]: system/renderer.cpp の Renderer::SetViewMatrix で、転置した Matrix4x4 が書き込まれる定数バッファー
 cbuffer ViewBuffer : register(b1)
 {
-	matrix View;
+    matrix View;    //!< ワールド座標からビュー座標への変換行列
 }
+
+//! [b2]: system/renderer.cpp の Renderer::SetProjectionMatrix で、転置した Matrix4x4 が書き込まれる定数バッファー
 cbuffer ProjectionBuffer : register(b2)
 {
-	matrix Projection;
+    matrix Projection;    //!< ビュー座標からクリップ空間への射影行列
 }
 
+//--------------------------------------------------------------
+//! マテリアルの色と、テクスチャを読み出すかどうかの設定
+//! @detail メンバーの型と並び順は system/renderer.h の MATERIAL と一致させてください。
+//--------------------------------------------------------------
 struct MATERIAL
 {
-	float4 Ambient;
-	float4 Diffuse;
-	float4 Specular;
-	float4 Emission;
-	float Shininess;
-	bool TextureEnable;
-	float2 Dummy;
+    float4 Ambient;        //!< 環境光に掛ける色
+    float4 Diffuse;        //!< 拡散反射の色。a は不透明度
+    float4 Specular;       //!< (未使用) C++ 側と並びを揃える宣言
+    float4 Emission;       //!< 光源に関係なく足す自己発光の色
+    float Shininess;       //!< (未使用) C++ 側と並びを揃える宣言
+    bool TextureEnable;    //!< true でテクスチャの色を掛ける
+    float2 Dummy;          //!< (未使用) MATERIAL::Dummy に対応
 };
 
+//! [b3]: system/renderer.cpp の Renderer::SetMaterial と system/CMaterial.h で、MATERIAL の値が書き込まれる定数バッファー
 cbuffer MaterialBuffer : register(b3)
 {
-	MATERIAL Material;
+    MATERIAL Material;
 }
 
+//--------------------------------------------------------------
+//! 平行光源の向きと色
+//! @detail メンバーの型と並び順は system/renderer.h の LIGHT と一致させてください。
+//--------------------------------------------------------------
 struct LIGHT
 {
-	bool Enable;					// �g�p���邩�ۂ�
-	bool3 Dummy;					// PADDING
-	float4 Direction;				// ����
-	float4 Diffuse;					// �g�U���˗p�̌��̋���
-	float4 Ambient;					// �����p�̌��̋���
+    bool Enable;          //!< (未使用) LIGHT::Enable に対応
+    bool3 Dummy;          //!< (未使用) LIGHT::Dummy に対応
+    float4 Direction;     //!< [xyz_]: 光の進む向き   [___w]: 未使用
+    float4 Diffuse;       //!< 拡散反射に掛ける光の色と強さ
+    float4 Ambient;       //!< 環境光の色と強さ
 };
 
+//! [b4]: system/renderer.cpp の Renderer::SetLight で、LIGHT の値が書き込まれる定数バッファー
 cbuffer LightBuffer : register(b4)
 {
     LIGHT Light;
 };
 
-#define MAX_BONE 800
+#define MAX_BONE 800    //!< system/renderer.h の MAX_BONE と同じ値
+
+//! [b5]: system/BoneCombMatrix.cpp で、system/renderer.h の CBBoneCombMatrix の値が書き込まれる定数バッファー
 cbuffer BoneMatrixBuffer : register(b5)
 {
-    matrix BoneMatrix[MAX_BONE];
+    matrix BoneMatrix[MAX_BONE];    //!< ボーンごとの変換行列。転置済み
 }
 
+//! [b6]: system/LineDrawer.cpp の LINEWIDTHCBUFFER の値が書き込まれる定数バッファー。ジオメトリステージで読み出す
 cbuffer LINEWIDTH : register(b6)
 {
-    float LineWidth;
-    float3 PADDING;
+    float LineWidth;    //!< 線の太さ。0.1 以下は NDC の幅
+    float3 PADDING;     //!< (未使用) width[1]〜width[3] に対応
 };
 
-// --- シャドウマッピング ---
-// ライトから見たビュー射影行列と、影の参照設定。
-// ShadowParams.x: シャドウマップ1テクセルのUVサイズ(PCFの参照間隔)
-// ShadowParams.y: 影を有効にするか(1で有効)
-// ShadowParams.z: 影を調べる位置を法線の向きへずらす量(ワールド単位。シャドウマップ1テクセル強)
+//! [b7]: system/renderer.cpp の SHADOWPARAM の値が書き込まれる定数バッファー
 cbuffer ShadowBuffer : register(b7)
 {
-    matrix LightViewProjection;
+    matrix LightViewProjection;    //!< ワールド座標からライトのクリップ空間への行列
+
+    //! [x___]: シャドウマップ1テクセルの UV の大きさ (PCF の読み出し間隔)   [_y__]: 1 で影を有効、0 で無効   [__z_]: 影を調べる位置を法線の向きへずらす量 (ワールド単位。シャドウマップ1テクセルより少し大きい値)   [___w]: 未使用
     float4 ShadowParams;
 };
 
-// --- キャラクターの一時的な色変化(被弾フラッシュなど) ---
-// rgb: 加算する色。a: 強さ(0で無効)。
-// メッシュのマテリアルはサブセットごとに設定されるため、描画前に
-// マテリアルを差し替える方法では上書きされてしまう。そこで専用の定数バッファを使う。
+//! [b8]: system/renderer.cpp の Renderer::SetCharacterTint で、Vector4 の値が書き込まれる定数バッファー
+//! メッシュのマテリアルはサブセットごとに書き込まれ、描画前にマテリアルを差し替える方法では上書きされるため、キャラクターの一時的な色変化 (被弾フラッシュなど) はこの定数バッファーで設定する
 cbuffer TintBuffer : register(b8)
 {
+    //! [xyz_]: 加算する色   [___w]: 加算の強さ。0 で無効
     float4 CharacterTint;
 };
 
+//!@}
+//============================================================================
+//! @name テクスチャリソース
+//============================================================================
+//!@{
+
+//! [t1]: ライトから見た深度 (0〜1) のシャドウマップ。SampleCmpLevelZero で、ミップレベル 0 の深度と比較して読み出す
 Texture2D g_ShadowMap : register(t1);
-// 深度比較をハードウェアに行わせる比較サンプラー。
-// 4テクセル分の比較結果を自動で補間してくれるため、輪郭のジャギーが和らぐ。
+
+//!@}
+//============================================================================
+//! @name サンプラー
+//============================================================================
+//!@{
+
+//! [s1]: 深度の比較サンプラー。隣り合う 4 テクセルの比較結果が線形補間されるため、影の輪郭の段差が目立たない
 SamplerComparisonState g_ShadowSampler : register(s1);
 
+//!@}
 
+//--------------------------------------------------------------
+//! スキニングを行わないメッシュの頂点の入力
+//--------------------------------------------------------------
 struct VS_IN
 {
-	float4 Position		: POSITION0;
-	float4 Normal		: NORMAL0;
-	float4 Diffuse		: COLOR0;
-	float2 TexCoord		: TEXCOORD0;
+    float4 Position     : POSITION0;    //!< ローカル座標の位置
+    float4 Normal       : NORMAL0;      //!< ローカル座標の法線
+    float4 Diffuse      : COLOR0;       //!< 頂点色
+    float2 TexCoord     : TEXCOORD0;    //!< テクスチャ座標
 };
 
+//--------------------------------------------------------------
+//! スキニングを行うメッシュの頂点の入力
+//--------------------------------------------------------------
 struct VSONESKIN_IN
 {
-    float4 Position		: POSITION0;
-    float4 Normal		: NORMAL0;
-    float4 Diffuse		: COLOR0;
-    float2 TexCoord		: TEXCOORD0;
-    int4   BoneIndex	: BONEINDEX;
-    float4 BoneWeight	: BONEWEIGHT;
+    float4 Position     : POSITION0;    //!< ローカル座標の位置
+    float4 Normal       : NORMAL0;      //!< ローカル座標の法線
+    float4 Diffuse      : COLOR0;       //!< 頂点色
+    float2 TexCoord     : TEXCOORD0;    //!< テクスチャ座標
+    int4   BoneIndex    : BONEINDEX;    //!< 影響するボーンの番号
+    float4 BoneWeight   : BONEWEIGHT;   //!< BoneIndex と同じ順の重み
 };
 
+//--------------------------------------------------------------
+//! スキニングを行わないメッシュの、頂点ステージからピクセルステージへ渡す頂点データ
+//--------------------------------------------------------------
 struct PS_IN
 {
-	float4 Position		: SV_POSITION;
-	float4 Diffuse		: COLOR0;
-	float2 TexCoord		: TEXCOORD0;
-	// ライト空間での位置。頂点シェーダーで求めてピクセルシェーダーへ渡す。
-	// 頂点単位で影を計算すると、大きな三角形(床など)で影が崩れるため、
-	// 判定はピクセル単位で行う。
-	float4 ShadowCoord	: TEXCOORD1;
+    float4 Position     : SV_POSITION;  //!< クリップ空間の位置
+    float4 Diffuse      : COLOR0;       //!< テクスチャに掛ける色
+    float2 TexCoord     : TEXCOORD0;    //!< テクスチャ座標
+
+    //! ライト空間の同次座標 (除算前)。頂点単位で影を計算すると、床のような大きな三角形で影の形が乱れるため、影の判定はピクセル単位で行う
+    float4 ShadowCoord  : TEXCOORD1;
 };
 
-// キャラクター(スキンメッシュ)用。光の当たり方を2つに分けて渡す。
-//   Diffuse   : 影が無いときの明るさ(光の裏側の面の暗さは、ここに含めてある)
-//   ShadowLoss: 影に入ったときに失われる明るさ。ピクセルシェーダーで影の濃さを掛けて引く。
-// 光の裏側の面は ShadowLoss が0で、シャドウマップを見ない(CalcCharacterLight を参照)。
+//--------------------------------------------------------------
+//! キャラクター (スキンメッシュ) の、頂点ステージからピクセルステージへ渡す頂点データ
+//! @detail 光の当たり方を、影が無いときの明るさ (Diffuse) と、影に入ったときに失われる明るさ (ShadowLoss) に分けて渡します。
+//!         光の裏側の面は ShadowLoss が 0 で、シャドウマップの結果が反映されません (CalcCharacterLight を参照)。
+//--------------------------------------------------------------
 struct SKIN_PS_IN
 {
-    float4 Position		: SV_POSITION;
-    float4 Diffuse		: COLOR0;
-    float4 ShadowLoss	: COLOR1;
-    float2 TexCoord		: TEXCOORD0;
-    float4 ShadowCoord	: TEXCOORD1;
+    float4 Position     : SV_POSITION;  //!< クリップ空間の位置
+    float4 Diffuse      : COLOR0;       //!< 影が無いときの色
+    float4 ShadowLoss   : COLOR1;       //!< 影で失われる色。a は 0
+    float2 TexCoord     : TEXCOORD0;    //!< テクスチャ座標
+    float4 ShadowCoord  : TEXCOORD1;    //!< ライト空間の同次座標
 };
 
-/**
- * ワールド座標からライト空間の座標を求める。各頂点シェーダーの末尾で呼ぶ。
- */
+//----------------------------------------------------------------------------
+//! ワールド座標をライト空間の同次座標へ変換する
+//! @param  [in] worldPosition ワールド座標の位置。w は 1
+//! @return 除算前のライト空間の座標
+//----------------------------------------------------------------------------
 float4 CalcShadowCoord(float4 worldPosition)
 {
     return mul(worldPosition, LightViewProjection);
 }
 
-/**
- * 影を調べる位置を、面の法線の向きへ少しずらしてからライト空間の座標を求める(ノーマルオフセット)。
- * 自分自身へ落ちる影は、光に対して斜めの面ほど深度の比較が際どくなり、
- * 細かい縞(シャドウアクネ)が出る。面から浮かせた位置で調べると、この縞が消える。
- * worldNormal は正規化済みのワールド空間の法線。
- */
+//----------------------------------------------------------------------------
+//! 影を調べる位置を面の法線の向きへずらしてから、ライト空間の同次座標へ変換する (ノーマルオフセット)
+//! @param  [in] worldPosition ワールド座標の位置。w は 1
+//! @param  [in] worldNormal   正規化済みのワールド空間の法線
+//! @return 除算前のライト空間の座標
+//! @detail 自分自身へ落ちる影は、光に対して斜めの面ほど深度の比較が際どくなり、細かい縞 (シャドウアクネ) が出ます。
+//!         面から ShadowParams.z だけ離した位置で調べると、この縞が出ません。
+//----------------------------------------------------------------------------
 float4 CalcShadowCoordOffset(float4 worldPosition, float3 worldNormal)
 {
     return CalcShadowCoord(worldPosition + float4(worldNormal * ShadowParams.z, 0.0f));
 }
 
-/**
- * 光が届いている割合を求める。1.0で影なし、0.0で完全に影の中。
- * 3x3のPCF(Percentage Closer Filtering)で、輪郭を少しぼかす。
- */
+//----------------------------------------------------------------------------
+//! 光が届いている割合を求める
+//! @param  [in] shadowCoord CalcShadowCoord で求めた、除算前のライト空間の座標
+//! @return 光が届いている割合 (0〜1)。1 で影なし、0 で完全に影の中
+//! @detail 3x3 の PCF (Percentage Closer Filtering) で、影の輪郭をぼかします。
+//----------------------------------------------------------------------------
 float CalcShadowVisibility(float4 shadowCoord)
 {
-    // 影が無効なら常に影なし。
+    // 影を使わない場面では、シャドウマップの内容に関係なく影なしとして扱う
     if (ShadowParams.y < 0.5f)
         return 1.0f;
 
-    // 射影除算してクリップ空間へ。wが0以下の場合はライトの裏側なので影を落とさない。
+    // w が 0 以下の位置はライトの裏側にあり影を落とさないため、射影除算の前に除く
     if (shadowCoord.w <= 0.0f)
         return 1.0f;
     float3 projected = shadowCoord.xyz / shadowCoord.w;
 
-    // クリップ空間(-1..1)からテクスチャのUV(0..1)へ。Yは上下が逆になる。
+    // クリップ空間 (-1〜1) をテクスチャ座標 (0〜1) へ変換する。テクスチャ座標は Y が下向きのため符号を反転する
     float2 shadowUv = float2(projected.x * 0.5f + 0.5f, -projected.y * 0.5f + 0.5f);
 
-    // シャドウマップの範囲外は影なしとして扱う。
+    // シャドウマップの範囲外には遮蔽の情報が無いため、影なしとして扱う
     if (shadowUv.x < 0.0f || shadowUv.x > 1.0f ||
         shadowUv.y < 0.0f || shadowUv.y > 1.0f ||
         projected.z > 1.0f)
@@ -166,8 +222,9 @@ float CalcShadowVisibility(float4 shadowCoord)
         return 1.0f;
     }
 
+    // 周囲 3x3 テクセルの位置で SampleCmpLevelZero による比較を行い、結果を平均して影の輪郭をぼかす
     const float texelSize = ShadowParams.x;
-    float lit = 0.0f;
+    float lit = 0.0f;    // 9か所の比較結果の合計。1か所あたり 0〜1
     [unroll]
     for (int y = -1; y <= 1; ++y)
     {
@@ -182,63 +239,77 @@ float CalcShadowVisibility(float4 shadowCoord)
     return lit / 9.0f;
 }
 
-/**
- * 影の減光量を求める。1.0で影なし、小さいほど濃い影。床などの影の受け手が使う。
- */
+//----------------------------------------------------------------------------
+//! 影による減光の係数を求める。床などの影を受ける面で色に掛ける
+//! @param  [in] shadowCoord CalcShadowCoord で求めた、除算前のライト空間の座標
+//! @return 減光の係数 (0.45〜1)。1 で影なし、小さいほど濃い影
+//----------------------------------------------------------------------------
 float CalcShadowFactor(float4 shadowCoord)
 {
-    // 完全な黒にはせず、影の中でも形が見える程度の明るさを残す。
+    // 完全な黒にすると影の中の形が見えなくなるため、完全な影の中でも明るさを 0.45 残す
     return lerp(0.45f, 1.0f, CalcShadowVisibility(shadowCoord));
 }
 
-// --- キャラクターの陰影と影 ---
-// 光が当たる面が影に入ったときの明るさ(半ランバートの値)。
-// 0.25にすると、真上を向いた面は影の中で約45%の明るさになり、床の影(CalcShadowFactor)と濃さがそろう。
-// 以前は0.5(明暗の境目と同じ)にしていたが、光が強く明るい面が白飛びするため、
-// 背中のとげが胴体へ落とす影などが目で分からなかった。
+//============================================================================
+//! @name キャラクターの陰影の定数
+//============================================================================
+//!@{
+
+//! 光が当たる面が影に入ったときの明るさ (半ランバートの値)。0.25 では、真上を向いた面は影の中で約 45% の明るさになり、床の影 (CalcShadowFactor) と濃さが揃う
+//! 明暗の境目と同じ 0.5 にすると、光が強く明るい面が白く飽和して、背中のとげが胴体へ落とす影などが見分けられない
 static const float CHARACTER_SHADOW_LEVEL = 0.25f;
-// 光の裏側の面を、影の中と同じ割合まで暗くする。0.5で半分。
+
+//! 光の裏側の面を、影の中と同じ程度まで暗くする割合。0.5 で半分の明るさ
 static const float CHARACTER_BACK_SIDE_SHADE = 0.5f;
-// 明暗の境目の両側で、影へ切り替える幅(光の向きと法線の内積で測る)。
+
+//! 明暗の境目の両側で、影の濃さへ切り替える幅。光の向きと法線の内積で測る
 static const float CHARACTER_TERMINATOR_BLEND = 0.25f;
 
-/**
- * キャラクターの面の明るさ(半ランバート)と、影に入ったときに失われる分を求める。
- * 戻り値: x = 影が無いときの明るさ、y = 影に入ったときに失われる明るさ
- *
- * 光の裏側の面は、自分自身の影の中にあるのと同じなので、シャドウマップを見ずに
- * 計算だけで暗くする。裏側をシャドウマップで判定すると、明暗の境目で判定が際どくなって縞が出る。
- * 境目では両側とも半ランバートの0.5のままにし、そこから離れるほど影の濃さへ近づける。
- * これで、光の当たる面が影に入ったときの暗さと、裏側の面の暗さが同じ程度になり、
- * 影の中の面が裏側より暗い(または明るい)という逆転が起きない。
- */
+//!@}
+
+//----------------------------------------------------------------------------
+//! キャラクターの面の明るさ (半ランバート) と、影に入ったときに失われる明るさを求める
+//! @param  [in] worldNormal 正規化済みのワールド空間の法線
+//! @return [x_]: 影が無いときの明るさ   [_y]: 影に入ったときに失われる明るさ
+//! @detail 光の裏側の面は自分自身の影の中にあるのと同じなので、シャドウマップを使わず計算だけで暗くします。
+//!         裏側をシャドウマップで判定すると、明暗の境目で判定が際どくなって縞が出ます。
+//!         境目では両側とも半ランバートの 0.5 のままにし、境目から離れるほど影の濃さへ近づけます。
+//!         これにより、光の当たる面が影に入ったときの暗さと裏側の面の暗さが同じ程度になり、影の中の面と裏側の面で明るさが逆転しません。
+//----------------------------------------------------------------------------
 float2 CalcCharacterLight(float3 worldNormal)
 {
+    // 正の値は光の当たる面、負の値は光の裏側の面
     const float cosLight = -dot(normalize(Light.Direction.xyz), worldNormal);
     const float halfLambert = saturate(cosLight * 0.5f + 0.5f);
 
-    // 影を使わない場面(タイトルなど)では、以前と同じ半ランバートのままにする。
+    // 影を使わない場面 (タイトルなど) では、影で失われる明るさを 0 にして半ランバートの明るさだけを返す
     if (ShadowParams.y < 0.5f)
         return float2(halfLambert, 0.0f);
 
+    // 光の裏側の面。境目から離れるほど、CHARACTER_BACK_SIDE_SHADE の割合まで暗くする
     if (cosLight <= 0.0f)
     {
         const float fade = smoothstep(0.0f, CHARACTER_TERMINATOR_BLEND, -cosLight);
         return float2(halfLambert * lerp(1.0f, CHARACTER_BACK_SIDE_SHADE, fade), 0.0f);
     }
 
-    // 光の当たる面。境目の近くでは影の判定が際どいので、影の効きを弱めて縞を出さない。
+    // 光の当たる面。境目の近くは深度の比較が際どく縞が出るため、境目に近いほど影で失われる明るさを小さくする
     const float weight = smoothstep(0.0f, CHARACTER_TERMINATOR_BLEND, cosLight);
     return float2(halfLambert, max(halfLambert - CHARACTER_SHADOW_LEVEL, 0.0f) * weight);
 }
 
-// 3x3 �t�s����v�Z����֐�
+//----------------------------------------------------------------------------
+//! 3x3 行列の逆行列を、余因子行列を行列式で割って求める
+//! @param  [in] m 逆行列を求める行列
+//! @return m の逆行列。行列式の絶対値が 1e-6 未満の場合は逆行列が無いものとしてゼロ行列
+//----------------------------------------------------------------------------
 float3x3 Inverse3x3(float3x3 m)
 {
     float a = m[0].x, b = m[0].y, c = m[0].z;
     float d = m[1].x, e = m[1].y, f = m[1].z;
     float g = m[2].x, h = m[2].y, i = m[2].z;
 
+    // 第1行の余因子。行列式の計算と、逆行列の第1列の両方に使う
     float A = e * i - f * h;
     float B = f * g - d * i;
     float C = d * h - e * g;
@@ -249,7 +320,7 @@ float3x3 Inverse3x3(float3x3 m)
         float3x3 zeroMatrix = float3x3(0.0f, 0.0f, 0.0f,
                               0.0f, 0.0f, 0.0f,
                               0.0f, 0.0f, 0.0f);
-        return zeroMatrix; // �񐳑��Ȃ�[���s��       
+        return zeroMatrix;
     }
 
     float invDet = 1.0 / det;

@@ -1,4 +1,8 @@
-#include	"meshmanager.h"
-#include	"SceneClassFactory.h"
+//----------------------------------------------------------------------------
+//! @file  meshmanager.cpp
+//! @brief meshmanager.h のリソース管理クラスの翻訳単位。定義はすべてヘッダー側にある
+//----------------------------------------------------------------------------
+#include    "meshmanager.h"
+#include    "SceneClassFactory.h"
 
 

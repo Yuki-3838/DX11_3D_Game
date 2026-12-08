@@ -1,20 +1,59 @@
+//----------------------------------------------------------------------------
+//! @file   CShader.h
+//! @brief  頂点・ピクセル・ジオメトリシェーダーと頂点レイアウトを1組で作成し、描画パイプラインへ設定するクラス
+//----------------------------------------------------------------------------
 #pragma once
-#include	<wrl/client.h>
-#include	<string>
 
-#include	<d3d11.h>
-#include	"NonCopyable.h"
+#include    <wrl/client.h>
+#include    <string>
+
+#include    <d3d11.h>
+#include    "NonCopyable.h"
 
 using Microsoft::WRL::ComPtr;
 
+//============================================================================
+//! 1回の描画で使う頂点・ピクセル・ジオメトリシェーダーと頂点レイアウトの組
+//! @detail 頂点レイアウトは頂点の構造体 VERTEX_3D のメンバーの並びに固定です。
+//============================================================================
 class CShader : NonCopyable{
 public:
-	void Create(std::string vs, std::string ps, std::string gs = "");
-	void SetGPU();
+    //--------------------------------------------------------------
+    //! @name 初期化
+    //--------------------------------------------------------------
+    //!@{
+
+    //  HLSL のソースファイルをコンパイルして、各シェーダーと頂点レイアウトを作成する
+    //! @param  [in] vs 頂点シェーダーのファイルパス。エントリー関数は main、シェーダーモデルは vs_5_0
+    //! @param  [in] ps ピクセルシェーダーのファイルパス。エントリー関数は main、シェーダーモデルは ps_5_0
+    //! @param  [in] gs ジオメトリシェーダーのファイルパス。エントリー関数は main、シェーダーモデルは gs_5_0。空文字列のときはジオメトリシェーダーを作成しない
+    //! @detail 作成に失敗した場合はエラーのメッセージボックスを表示し、残りのシェーダーを作成せずに戻ります。
+    void Create(std::string vs, std::string ps, std::string gs = "");
+
+    //!@}
+    //--------------------------------------------------------------
+    //! @name 描画パイプラインへの設定
+    //--------------------------------------------------------------
+    //!@{
+
+    //  作成したシェーダーと頂点レイアウトを描画パイプラインへ設定する
+    //! @detail ジオメトリシェーダーを作成していない場合も nullptr を設定し、前の描画で設定されたジオメトリシェーダーを外します。
+    void SetGPU();
+
+    //!@}
+    //--------------------------------------------------------------
+    //! @name シェーダーと頂点レイアウト
+    //--------------------------------------------------------------
+    //!@{
+
 private:
-	ComPtr<ID3D11VertexShader> m_pVertexShader;		// ���_�V�F�[�_�[
-	ComPtr<ID3D11PixelShader>  m_pPixelShader;		// �s�N�Z���V�F�[�_�[
-	ComPtr<ID3D11InputLayout>  m_pVertexLayout;		// ���_���C�A�E�g
-	ComPtr<ID3D11GeometryShader> m_pGeometryShader;	// �W�I���g���V�F�[�_�[
+    ComPtr<ID3D11VertexShader> m_pVertexShader;
+    ComPtr<ID3D11PixelShader>  m_pPixelShader;
+    ComPtr<ID3D11InputLayout>  m_pVertexLayout;
+
+    //! Create で gs に空文字列を渡した場合は nullptr のまま
+    ComPtr<ID3D11GeometryShader> m_pGeometryShader;
+
+    //!@}
 };
 

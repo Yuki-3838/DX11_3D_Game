@@ -1,25 +1,56 @@
+//----------------------------------------------------------------------------
+//! @file   CPolar3D.h
+//! @brief  半径と2つの角度で位置を表す3次元の極座標と、直交座標への変換
+//----------------------------------------------------------------------------
 #pragma once
+
 #include "commontypes.h"
 
-// �R�c�ɍ��W�n
+//============================================================================
+//! 3次元の極座標
+//! @detail 角度の単位はラジアンです。
+//!         仰角は Y 軸の正の向きから測る角度で、0 のとき真上、π/2 のとき XZ 平面上の位置になります。
+//============================================================================
 class CPolor3D {
-	float m_radius;				// ���a		
-	float m_elevation;			// �p
-	float m_azimuth;			// ���ʊp
+    //--------------------------------------------------------------
+    //! @name 極座標の成分
+    //--------------------------------------------------------------
+    //!@{
+
+    float m_radius;       //!< 原点からの距離
+    float m_elevation;    //!< 仰角。Y 軸の正の向きから測る角度（ラジアン）
+    float m_azimuth;      //!< 方位角。XZ 平面上で X 軸の正の向きから Z 軸の正の向きへ測る角度（ラジアン）
+
+    //!@}
+    //--------------------------------------------------------------
+    //! @name 初期化
+    //--------------------------------------------------------------
+    //!@{
+
 public:
-	CPolor3D() = delete;
-	CPolor3D(float radius,
-		float elevation,
-		float azimuth) : m_radius(radius), m_elevation(elevation), m_azimuth(azimuth) {}
-	~CPolor3D() {}
+    CPolor3D() = delete;
+    CPolor3D(float radius,
+        float elevation,
+        float azimuth) : m_radius(radius), m_elevation(elevation), m_azimuth(azimuth) {}
+    ~CPolor3D() {}
 
-	Vector3 ToCartesian() const{
-		Vector3 position;
+    //!@}
+    //--------------------------------------------------------------
+    //! @name 座標変換
+    //--------------------------------------------------------------
+    //!@{
 
-		position.x = m_radius * sinf(m_elevation) * cosf(m_azimuth);
-		position.y = m_radius * cosf(m_elevation);
-		position.z = m_radius * sinf(m_elevation) * sinf(m_azimuth);
+    //  原点を中心とする直交座標の位置を求める
+    //! @return 直交座標の位置。長さは m_radius と同じ
+    Vector3 ToCartesian() const{
+        Vector3 position;
 
-		return position;
-	}
+        position.x = m_radius * sinf(m_elevation) * cosf(m_azimuth);
+        position.y = m_radius * cosf(m_elevation);
+        position.z = m_radius * sinf(m_elevation) * sinf(m_azimuth);
+
+        return position;
+    }
+
+    //!@}
 };

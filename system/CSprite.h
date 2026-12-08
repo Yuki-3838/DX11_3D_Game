@@ -1,4 +1,8 @@
-﻿#pragma once
+﻿//----------------------------------------------------------------------------
+//! @file  CSprite.h
+//! @brief テクスチャを貼った四角形1枚を描くスプライトのクラス
+//----------------------------------------------------------------------------
+#pragma once
 #include <array>
 #include "CommonTypes.h"
 #include "CTexture.h"
@@ -7,100 +11,128 @@
 #include "CVertexBuffer.h"
 #include "CIndexBuffer.h"
 
-/**
- * @brief 2Dスプライトを描画するクラス
- *
- * テクスチャ、マテリアル、頂点・インデックスバッファを利用して、
- * スプライト（矩形ポリゴン）を描画する機能を提供します。
- */
+//============================================================================
+//! テクスチャを貼った四角形1枚を描くスプライトのクラス
+//! @detail 四角形は原点を中心に置き、4頂点を三角形ストリップで描きます。
+//!         光源の計算をしないシェーダーを使うため、テクスチャの色がそのまま出ます。
+//============================================================================
 class CSprite
 {
-	/// @brief スプライトで使用する共通シェーダ（全インスタンスで共有）
-	static CShader m_Shader;
+    //--------------------------------------------------------------
+    //! @name 描画リソース
+    //--------------------------------------------------------------
+    //!@{
 
-	/// @brief スプライトに使用されるテクスチャ
-	CTexture m_Texture{};
+    //! 全インスタンスで共有するシェーダー。インスタンスを作るたびに作り直される
+    static CShader m_Shader;
 
-	/// @brief スプライトに適用されるマテリアル
-	CMaterial m_Material{};
+    CTexture m_Texture{};
+    CMaterial m_Material{};
 
-	/// @brief スプライトの横幅（ピクセル）
-	int m_Width = 0;
+    //!@}
+    //--------------------------------------------------------------
+    //! @name 四角形の大きさ
+    //--------------------------------------------------------------
+    //!@{
 
-	/// @brief スプライトの縦幅（ピクセル）
-	int m_Height = 0;
+    int m_Width = 0;     //!< 横幅。2D 表示ではピクセル
+    int m_Height = 0;    //!< 縦幅。2D 表示ではピクセル
 
-	/// @brief インデックスバッファ
-	CIndexBuffer m_IndexBuffer;
+    //!@}
+    //--------------------------------------------------------------
+    //! @name 頂点データ
+    //--------------------------------------------------------------
+    //!@{
 
-	/// @brief 頂点バッファ（4頂点）
-	CVertexBuffer<VERTEX_3D> m_VertexBuffer;
+    CIndexBuffer m_IndexBuffer;
 
-	/// @brief 頂点情報（位置・UV・カラーなど）
-	std::vector<VERTEX_3D> m_Vertices{};
+    //! 4頂点の頂点バッファ。並びは m_Vertices と同じ
+    CVertexBuffer<VERTEX_3D> m_VertexBuffer;
 
-	/// @brief マテリアルの生成（内部用）
-	void CreateMtrl();
+    //! 頂点バッファへ書き込む4頂点の写し。UV を変えるときに書き換えてから頂点バッファへ書き込む
+    std::vector<VERTEX_3D> m_Vertices{};
 
-	/// @brief シェーダの生成（内部用）
-	void CreateShader();
+    //!@}
+    //--------------------------------------------------------------
+    //! @name 初期化の内部処理
+    //--------------------------------------------------------------
+    //!@{
 
-	/**
-	 * @brief テクスチャの読み込みと初期化（内部用）
-	 * @param texfilename テクスチャファイル名
-	 */
-	void CreateTexture(const std::string& texfilename);
+    //  光源の計算をせず、テクスチャを有効にした白のマテリアルを作る
+    void CreateMtrl();
+
+    //  光源の計算をしない、テクスチャ用のシェーダーを作る
+    void CreateShader();
+
+    //  テクスチャを読み込む。失敗すると assert で止まる
+    //! @param [in] texfilename テクスチャのファイルのパス
+    void CreateTexture(const std::string& texfilename);
+
+    //!@}
+    //--------------------------------------------------------------
+    //! @name 初期化
+    //--------------------------------------------------------------
+    //!@{
 
 public:
-	/**
-	 * @brief スプライトのコンストラクタ
-	 *
-	 * @param width スプライトの幅
-	 * @param height スプライトの高さ
-	 * @param texfilename 使用するテクスチャファイルの名前
-	 * @param uv UV座標（左上、右上、左下、右下）の配列。省略時は全体（0,0〜1,1）。
-	 */
-	CSprite(int width, int height, std::string texfilename,
-		std::array<Vector2, 4> uv = { Vector2(0,0), Vector2(1,0), Vector2(0,1), Vector2(1,1) });
-	
-	/// @brief デストラクタ
-	virtual ~CSprite() {}
+    //  マテリアル・シェーダー・テクスチャと、原点を中心にした四角形の4頂点を作る
+    //! @param [in] width       四角形の横幅。2D 表示ではピクセル
+    //! @param [in] height      四角形の縦幅。2D 表示ではピクセル
+    //! @param [in] texfilename テクスチャのファイルのパス
+    //! @param [in] uv          4頂点の UV 座標。左上・右上・左下・右下の順。省略するとテクスチャ全体 (0,0〜1,1) を貼る
+    CSprite(int width, int height, std::string texfilename,
+        std::array<Vector2, 4> uv = { Vector2(0,0), Vector2(1,0), Vector2(0,1), Vector2(1,1) });
 
-	/**
-	 * @brief スプライトを描画
-	 *
-	 * @param scale スケール（X, Y, Z）
-	 * @param rotation 回転（ラジアン、X, Y, Z）
-	 * @param pos ワールド座標位置
-	 */
-	void Draw(Vector3 scale, Vector3 rotation, Vector3 pos);
+    virtual ~CSprite() {}
 
-	/**
-	 * @brief スプライトを描画
-	 *
-	 * @param Matrix4x4 行列
-	 */
-	void Draw(Matrix4x4 mtx);
+    //!@}
+    //--------------------------------------------------------------
+    //! @name 描画
+    //--------------------------------------------------------------
+    //!@{
 
+    //  拡大・回転・位置からワールド行列を作って描く。ビューとプロジェクションの行列は、その時点で設定されているものを使う
+    //! @param [in] scale    拡大率 (X, Y, Z)
+    //! @param [in] rotation 回転 (ラジアン。X, Y, Z)
+    //! @param [in] pos      ワールド座標の位置
+    void Draw(Vector3 scale, Vector3 rotation, Vector3 pos);
 
-	/// @brief リソースの解放（明示的に呼び出すことを推奨）
-	void Dispose();
+    //  画面のピクセル座標の 2D 表示に切り替えてから、渡した行列をワールド行列にして描く
+    //! @param [in] mtx ワールド行列。2D 表示の座標はウィンドウの左上が原点
+    void Draw(Matrix4x4 mtx);
 
-	/**
-	 * @brief UV座標を変更
-	 *
-	 * @param uv 新しいUV座標（配列長4、左上・右上・左下・右下の順）
-	 */
-	void ModifyUV(const Vector2* uv);
+    //!@}
+    //--------------------------------------------------------------
+    //! @name 解放
+    //--------------------------------------------------------------
+    //!@{
 
-	/**
-	 * @brief MATERIALを変更
-	 *
-	 * @param mtrl 新しいマテリアル
-	 */
-	void ModifyMtrl(MATERIAL mtrl);
+    //  処理を持たない。リソースはメンバーのデストラクターで解放される
+    void Dispose();
 
-	int GetWidth() { return m_Width; }
+    //!@}
+    //--------------------------------------------------------------
+    //! @name 設定
+    //--------------------------------------------------------------
+    //!@{
 
-	int GetHeight() { return m_Height; }
+    //  4頂点の UV 座標を書き換え、頂点バッファへ書き込む
+    //! @param [in] uv 4要素の UV 座標の配列。左上・右上・左下・右下の順
+    void ModifyUV(const Vector2* uv);
+
+    //  マテリアルの値を置き換える
+    //! @param [in] mtrl 新しいマテリアルの値
+    void ModifyMtrl(MATERIAL mtrl);
+
+    //!@}
+    //--------------------------------------------------------------
+    //! @name 取得
+    //--------------------------------------------------------------
+    //!@{
+
+    int GetWidth() { return m_Width; }
+
+    int GetHeight() { return m_Height; }
+
+    //!@}
 };

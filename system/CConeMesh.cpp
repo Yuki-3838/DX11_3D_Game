@@ -1,317 +1,298 @@
-#include	<iostream>
-#include	"CConeMesh.h"
+//----------------------------------------------------------------------------
+//! @file   CConeMesh.cpp
+//! @brief  å††éŒã®ãƒ¡ãƒƒã‚·ãƒ¥ã®é ‚ç‚¹ã¨ã‚¤ãƒ³ãƒ‡ãƒƒã‚¯ã‚¹ã®ç”Ÿæˆ
+//----------------------------------------------------------------------------
+#include    <iostream>
+#include    "CConeMesh.h"
 
-/**
- * @brief ‰~ƒƒbƒVƒ…‚ğ‰Šú‰»‚·‚é
- *
- * w’è‚³‚ê‚½•ªŠ„”A”¼ŒaA‚‚³A’¸“_ƒJƒ‰[‚ÉŠî‚Ã‚¢‚ÄA‰~‚Ì’¸“_EƒCƒ“ƒfƒbƒNƒX‚ğ¶¬‚µ‚Ü‚·B
- * @param divx ‰¡•ûŒü‚Ì•ªŠ„”
- * @param radius ‰~’ê–Ê‚Ì”¼Œa
- * @param height ‰~‚Ì‚‚³
- * @param color ’¸“_‚ÌF
- * @param bottomup true: ’ê–Ê¨’¸“_‚Ì‡‚Å’¸“_¶¬Afalse: ’¸“_¨’ê–Ê‚Ì‡‚Å’¸“_¶¬
- */
+//----------------------------------------------------------------------------
+//! å½¢çŠ¶ã®å€¤ã‚’ä¿å­˜ã—ã€bottomup ã®æŒ‡å®šã«å¾“ã£ã¦é ‚ç‚¹ã¨ã‚¤ãƒ³ãƒ‡ãƒƒã‚¯ã‚¹ã‚’ä½œã‚Šç›´ã™
+//----------------------------------------------------------------------------
 void CConeMesh::Init(
-	int		divx,
-	float	radius,
-	float	height,
-	Color color,
-	bool bottomup)
+    int     divx,
+    float   radius,
+    float   height,
+    Color color,
+    bool bottomup)
 {
-	// ƒTƒCƒYƒZƒbƒgi•‚Æ‚‚³jiXY•½–Êj
-	m_height = height;
-	m_width = 2.0f * PI * radius;		// ’¼Œa~‰~ü—¦
-	m_radius = radius;
+    m_height = height;
+    m_width = 2.0f * PI * radius;       // åº•é¢ã®å††å‘¨ã®é•·ã•
+    m_radius = radius;
 
-	// •ªŠ„”
-	m_division_x = divx;
+    m_division_x = divx;
 
-	// ’¸“_ƒJƒ‰[
-	m_color = color;
+    m_color = color;
 
-	// ’¸“_ƒfƒ^¶¬
-	if (bottomup) {
-		CreateVertex();
-	}
-	else {
-		CreateVertexTopDown();
-	}
+    if (bottomup) {
+        CreateVertex();
+    }
+    else {
+        CreateVertexTopDown();
+    }
 }
 
-/**
- * @brief ’¸“_‚ğu’ê–Ê¨’¸“_v‚Ì‡‚Å¶¬‚·‚é
- *
- * ‰~‚Ì’¸“_”z—ñ‚ğ’ê–Ê‚©‚çR’¸‚ÉŒü‚©‚Á‚Ä\¬‚µAƒCƒ“ƒfƒbƒNƒX‚à’Ç‰Á‚µ‚Ü‚·B
- * ’ê–Êü•Ó‚ÌOŠpŒ`‚¨‚æ‚Ñ’ê–Ê©‘Ì‚Ìƒ|ƒŠƒSƒ“‚àŠÜ‚ß‚Ä\’z‚µ‚Ü‚·B
- */
+//----------------------------------------------------------------------------
+//! åº•é¢ã®ä¸­å¿ƒã‚’åŸç‚¹ã€å…ˆç«¯ã‚’ +Y å´ã®é«˜ã• m_height ã«ç½®ã„ãŸä¸Šå‘ãã®å††éŒã‚’ç”Ÿæˆã™ã‚‹
+//----------------------------------------------------------------------------
 void CConeMesh::CreateVertex()
 {
-	m_vertices.clear();
-	m_indices.clear();
+    m_vertices.clear();
+    m_indices.clear();
 
-	if (m_division_x < 3) {
-		m_division_x = 3;
-	}
+    // ä¸‰è§’å½¢ã‚’ä½œã‚Œãªã„åˆ†å‰²æ•°ã¨ã€å¤§ãã•ã®ãªã„å½¢çŠ¶ã«ãªã‚‰ãªã„ã‚ˆã†ã€æœ€å°ã®å€¤ã«ç›´ã™
+    if (m_division_x < 3) {
+        m_division_x = 3;
+    }
 
-	if (m_radius <= 0.0f) {
-		m_radius = 1.0f;
-	}
+    if (m_radius <= 0.0f) {
+        m_radius = 1.0f;
+    }
 
-	if (m_height <= 0.0f) {
-		m_height = 1.0f;
-	}
+    if (m_height <= 0.0f) {
+        m_height = 1.0f;
+    }
 
-	auto AddVertex = [&](const Vector3& pos, const Vector3& normal)
-		{
-			VERTEX_3D v{};
+    auto AddVertex = [&](const Vector3& pos, const Vector3& normal)
+        {
+            VERTEX_3D v{};
 
-			v.Position = pos;
-			v.Normal = normal;
-			v.Normal.Normalize();
-			v.Diffuse = m_color;
+            v.Position = pos;
+            v.Normal = normal;
+            v.Normal.Normalize();
+            v.Diffuse = m_color;
 
-			m_vertices.emplace_back(v);
-		};
+            m_vertices.emplace_back(v);
+        };
 
-	auto MakeSideNormal = [&](float azimuth)
-		{
-			float c = cosf(azimuth);
-			float s = sinf(azimuth);
+    // æ¯ç·šã«å‚ç›´ãªå´é¢ã®æ³•ç·šã€‚å´é¢ã®å‚¾ãã‹ã‚‰ã€æ°´å¹³æˆåˆ† 1 ã«å¯¾ã—ã¦ä¸Šå‘ãã®æˆåˆ†ã¯ åŠå¾„ / é«˜ã• ã«ãªã‚‹
+    auto MakeSideNormal = [&](float azimuth)
+        {
+            float c = cosf(azimuth);
+            float s = sinf(azimuth);
 
-			Vector3 n(
-				c,
-				m_radius / m_height,
-				s
-			);
+            Vector3 n(
+                c,
+                m_radius / m_height,
+                s
+            );
 
-			n.Normalize();
-			return n;
-		};
+            n.Normalize();
+            return n;
+        };
 
-	// ------------------------------------------------------------
-	// ‘¤–Ê
-	// ------------------------------------------------------------
-	for (unsigned int i = 0; i < m_division_x; i++) {
-		float azimuth0 = (2.0f * PI * static_cast<float>(i)) / static_cast<float>(m_division_x);
-		float azimuth1 = (2.0f * PI * static_cast<float>(i + 1)) / static_cast<float>(m_division_x);
+    //--------------------------------------------------------------
+    // å…ˆç«¯ã®æ³•ç·šã‚’ä¸‰è§’å½¢ã”ã¨ã«å¤‰ãˆã‚‹ãŸã‚ã€å´é¢ã¯åˆ†å‰²ã”ã¨ã«é ‚ç‚¹ã‚’ç‹¬ç«‹ã•ã›ã‚‹
+    //--------------------------------------------------------------
+    for (unsigned int i = 0; i < m_division_x; i++) {
+        float azimuth0 = (2.0f * PI * static_cast<float>(i)) / static_cast<float>(m_division_x);
+        float azimuth1 = (2.0f * PI * static_cast<float>(i + 1)) / static_cast<float>(m_division_x);
 
-		Vector3 topPos(0.0f, m_height, 0.0f);
+        Vector3 topPos(0.0f, m_height, 0.0f);
 
-		Vector3 p0(
-			m_radius * cosf(azimuth0),
-			0.0f,
-			m_radius * sinf(azimuth0)
-		);
+        Vector3 p0(
+            m_radius * cosf(azimuth0),
+            0.0f,
+            m_radius * sinf(azimuth0)
+        );
 
-		Vector3 p1(
-			m_radius * cosf(azimuth1),
-			0.0f,
-			m_radius * sinf(azimuth1)
-		);
+        Vector3 p1(
+            m_radius * cosf(azimuth1),
+            0.0f,
+            m_radius * sinf(azimuth1)
+        );
 
-		Vector3 n0 = MakeSideNormal(azimuth0);
-		Vector3 n1 = MakeSideNormal(azimuth1);
+        Vector3 n0 = MakeSideNormal(azimuth0);
+        Vector3 n1 = MakeSideNormal(azimuth1);
 
-		// ’¸“_‚Ì–@ü‚ÍA‚»‚Ì–Ê‚Ì’†ŠÔ•ûŒü‚É‚µ‚Ä‚¨‚­
-		Vector3 topNormal = n0 + n1;
-		topNormal.Normalize();
+        // å…ˆç«¯ã¯å…¨ã¦ã®æ¯ç·šãŒé›†ã¾ã‚‹ç‚¹ã§æ³•ç·šãŒ1ã¤ã«æ±ºã¾ã‚‰ãªã„ãŸã‚ã€ã“ã®ä¸‰è§’å½¢ã®ä¸¡ç«¯ã®æ¯ç·šã®æ³•ç·šã®ä¸­é–“ã«ã™ã‚‹
+        Vector3 topNormal = n0 + n1;
+        topNormal.Normalize();
 
-		unsigned int start = static_cast<unsigned int>(m_vertices.size());
+        unsigned int start = static_cast<unsigned int>(m_vertices.size());
 
-		AddVertex(topPos, topNormal);
-		AddVertex(p1, n1);
-		AddVertex(p0, n0);
+        AddVertex(topPos, topNormal);
+        AddVertex(p1, n1);
+        AddVertex(p0, n0);
 
-		m_indices.emplace_back(start + 0);
-		m_indices.emplace_back(start + 1);
-		m_indices.emplace_back(start + 2);
-	}
+        m_indices.emplace_back(start + 0);
+        m_indices.emplace_back(start + 1);
+        m_indices.emplace_back(start + 2);
+    }
 
-	// ------------------------------------------------------------
-	// ’ê–Ê
-	// ------------------------------------------------------------
-	unsigned int bottomCenterIndex = static_cast<unsigned int>(m_vertices.size());
+    //--------------------------------------------------------------
+    // åº•é¢ã¯å¹³é¢ã®ãŸã‚ã€ä¸­å¿ƒã¨å¤–å‘¨ã®é ‚ç‚¹ã‚’å…±æœ‰ã—ã¦æ‰‡çŠ¶ã«ä¸‰è§’å½¢ã‚’ä¸¦ã¹ã‚‹
+    //--------------------------------------------------------------
+    unsigned int bottomCenterIndex = static_cast<unsigned int>(m_vertices.size());
 
-	AddVertex(
-		Vector3(0.0f, 0.0f, 0.0f),
-		Vector3(0.0f, -1.0f, 0.0f)
-	);
+    AddVertex(
+        Vector3(0.0f, 0.0f, 0.0f),
+        Vector3(0.0f, -1.0f, 0.0f)
+    );
 
-	unsigned int bottomRingStart = static_cast<unsigned int>(m_vertices.size());
+    unsigned int bottomRingStart = static_cast<unsigned int>(m_vertices.size());
 
-	for (unsigned int i = 0; i <= m_division_x; i++) {
-		float azimuth = (2.0f * PI * static_cast<float>(i)) / static_cast<float>(m_division_x);
+    // å¤–å‘¨ã®æœ€å¾Œã«æœ€åˆã¨åŒã˜ä½ç½®ã®é ‚ç‚¹ã‚’ã‚‚ã†1ã¤ç½®ãã€æœ€å¾Œã®ä¸‰è§’å½¢ã‚‚æ·»å­— i + 1 ã§é–‰ã˜ã‚‰ã‚Œã‚‹ã‚ˆã†ã«ã™ã‚‹
+    for (unsigned int i = 0; i <= m_division_x; i++) {
+        float azimuth = (2.0f * PI * static_cast<float>(i)) / static_cast<float>(m_division_x);
 
-		Vector3 p(
-			m_radius * cosf(azimuth),
-			0.0f,
-			m_radius * sinf(azimuth)
-		);
+        Vector3 p(
+            m_radius * cosf(azimuth),
+            0.0f,
+            m_radius * sinf(azimuth)
+        );
 
-		AddVertex(
-			p,
-			Vector3(0.0f, -1.0f, 0.0f)
-		);
-	}
+        AddVertex(
+            p,
+            Vector3(0.0f, -1.0f, 0.0f)
+        );
+    }
 
-	for (unsigned int i = 0; i < m_division_x; i++) {
-		m_indices.emplace_back(bottomCenterIndex);
-		m_indices.emplace_back(bottomRingStart + i);
-		m_indices.emplace_back(bottomRingStart + i + 1);
-	}
+    for (unsigned int i = 0; i < m_division_x; i++) {
+        m_indices.emplace_back(bottomCenterIndex);
+        m_indices.emplace_back(bottomRingStart + i);
+        m_indices.emplace_back(bottomRingStart + i + 1);
+    }
 }
-/**
- * @brief ’¸“_‚ğu’¸“_¨’ê–Êv‚Ì‡‚Å¶¬‚·‚é
- *
- * ‰~‚Ì’¸“_”z—ñ‚ğR’¸‚©‚ç’ê–Ê‚ÉŒü‚©‚Á‚Ä\¬‚µAƒCƒ“ƒfƒbƒNƒX‚à’Ç‰Á‚µ‚Ü‚·B
- * ’ê–Êü•Ó‚ÌOŠpŒ`‚¨‚æ‚Ñ’ê–Ê©‘Ì‚Ìƒ|ƒŠƒSƒ“‚àŠÜ‚ß‚Ä\’z‚µ‚Ü‚·B
- */
+
+//----------------------------------------------------------------------------
+//! å…ˆç«¯ã‚’åŸç‚¹ã€åº•é¢ã‚’ +Y å´ã®é«˜ã• m_height ã«ç½®ã„ãŸä¸‹å‘ãã®å††éŒã‚’ç”Ÿæˆã™ã‚‹
+//----------------------------------------------------------------------------
 void CConeMesh::CreateVertexTopDown()
 {
-	// ’¸“_EƒCƒ“ƒfƒbƒNƒXƒf[ƒ^ƒNƒŠƒA
-	m_vertices.clear();
-	m_indices.clear();
+    m_vertices.clear();
+    m_indices.clear();
 
-	// ˆÀ‘S‘Îô
-	if (m_division_x < 3) {
-		m_division_x = 3;
-	}
+    // ä¸‰è§’å½¢ã‚’ä½œã‚Œãªã„åˆ†å‰²æ•°ã¨ã€å¤§ãã•ã®ãªã„å½¢çŠ¶ã«ãªã‚‰ãªã„ã‚ˆã†ã€æœ€å°ã®å€¤ã«ç›´ã™
+    if (m_division_x < 3) {
+        m_division_x = 3;
+    }
 
-	if (m_radius <= 0.0f) {
-		m_radius = 1.0f;
-	}
+    if (m_radius <= 0.0f) {
+        m_radius = 1.0f;
+    }
 
-	if (m_height <= 0.0f) {
-		m_height = 1.0f;
-	}
+    if (m_height <= 0.0f) {
+        m_height = 1.0f;
+    }
 
-	auto AddVertex = [&](const Vector3& pos, const Vector3& normal)
-		{
-			VERTEX_3D v{};
+    auto AddVertex = [&](const Vector3& pos, const Vector3& normal)
+        {
+            VERTEX_3D v{};
 
-			v.Position = pos;
-			v.Normal = normal;
-			v.Normal.Normalize();
-			v.Diffuse = m_color;
+            v.Position = pos;
+            v.Normal = normal;
+            v.Normal.Normalize();
+            v.Diffuse = m_color;
 
-			m_vertices.emplace_back(v);
-		};
+            m_vertices.emplace_back(v);
+        };
 
-	auto MakeSideNormal = [&](float azimuth)
-		{
-			float c = cosf(azimuth);
-			float s = sinf(azimuth);
+    auto MakeSideNormal = [&](float azimuth)
+        {
+            float c = cosf(azimuth);
+            float s = sinf(azimuth);
 
-			// ----------------------------------------------------
-			// TopDown”Å
-			// ’¸“_‚ª Y=0A’ê–Ê‚ª Y=m_height ‚É‚ ‚é‚Ì‚ÅA
-			// ‘¤–Ê–@ü‚ÌY¬•ª‚Íƒ}ƒCƒiƒX•ûŒü‚É‚È‚éB
-			// ----------------------------------------------------
-			Vector3 n(
-				c,
-				-(m_radius / m_height),
-				s
-			);
+            // å…ˆç«¯ãŒ Y=0ã€åº•é¢ãŒ Y=m_height ã«ã‚ã‚‹ãŸã‚ã€å´é¢ã®æ³•ç·šã® Y æˆåˆ†ã¯è² ã«ãªã‚‹
+            Vector3 n(
+                c,
+                -(m_radius / m_height),
+                s
+            );
 
-			n.Normalize();
-			return n;
-		};
+            n.Normalize();
+            return n;
+        };
 
-	// ------------------------------------------------------------
-	// 1. ‘¤–Ê—p‚Ì’¸“_EƒCƒ“ƒfƒbƒNƒX‚ğì¬
-	// ------------------------------------------------------------
-	for (unsigned int i = 0; i < static_cast<unsigned int>(m_division_x); i++)
-	{
-		float azimuth0 =
-			(2.0f * PI * static_cast<float>(i)) /
-			static_cast<float>(m_division_x);
+    //--------------------------------------------------------------
+    // å…ˆç«¯ã®æ³•ç·šã‚’ä¸‰è§’å½¢ã”ã¨ã«å¤‰ãˆã‚‹ãŸã‚ã€å´é¢ã¯åˆ†å‰²ã”ã¨ã«é ‚ç‚¹ã‚’ç‹¬ç«‹ã•ã›ã‚‹
+    //--------------------------------------------------------------
+    for (unsigned int i = 0; i < static_cast<unsigned int>(m_division_x); i++)
+    {
+        float azimuth0 =
+            (2.0f * PI * static_cast<float>(i)) /
+            static_cast<float>(m_division_x);
 
-		float azimuth1 =
-			(2.0f * PI * static_cast<float>(i + 1)) /
-			static_cast<float>(m_division_x);
+        float azimuth1 =
+            (2.0f * PI * static_cast<float>(i + 1)) /
+            static_cast<float>(m_division_x);
 
-		Vector3 topPos(
-			0.0f,
-			0.0f,
-			0.0f
-		);
+        Vector3 topPos(
+            0.0f,
+            0.0f,
+            0.0f
+        );
 
-		Vector3 p0(
-			m_radius * cosf(azimuth0),
-			m_height,
-			m_radius * sinf(azimuth0)
-		);
+        Vector3 p0(
+            m_radius * cosf(azimuth0),
+            m_height,
+            m_radius * sinf(azimuth0)
+        );
 
-		Vector3 p1(
-			m_radius * cosf(azimuth1),
-			m_height,
-			m_radius * sinf(azimuth1)
-		);
+        Vector3 p1(
+            m_radius * cosf(azimuth1),
+            m_height,
+            m_radius * sinf(azimuth1)
+        );
 
-		Vector3 n0 = MakeSideNormal(azimuth0);
-		Vector3 n1 = MakeSideNormal(azimuth1);
+        Vector3 n0 = MakeSideNormal(azimuth0);
+        Vector3 n1 = MakeSideNormal(azimuth1);
 
-		// ’¸“_•”•ª‚Ì–@ü‚ÍA‚»‚ÌOŠpŒ`‚Ì’†ŠÔ•ûŒü‚É‚·‚é
-		Vector3 topNormal = n0 + n1;
-		topNormal.Normalize();
+        // å…ˆç«¯ã¯å…¨ã¦ã®æ¯ç·šãŒé›†ã¾ã‚‹ç‚¹ã§æ³•ç·šãŒ1ã¤ã«æ±ºã¾ã‚‰ãªã„ãŸã‚ã€ã“ã®ä¸‰è§’å½¢ã®ä¸¡ç«¯ã®æ¯ç·šã®æ³•ç·šã®ä¸­é–“ã«ã™ã‚‹
+        Vector3 topNormal = n0 + n1;
+        topNormal.Normalize();
 
-		unsigned int start =
-			static_cast<unsigned int>(m_vertices.size());
+        unsigned int start =
+            static_cast<unsigned int>(m_vertices.size());
 
-		// ‘¤–Ê—p’¸“_
-		AddVertex(topPos, topNormal);
-		AddVertex(p0, n0);
-		AddVertex(p1, n1);
+        AddVertex(topPos, topNormal);
+        AddVertex(p0, n0);
+        AddVertex(p1, n1);
 
-		// ‘¤–ÊOŠpŒ`
-		m_indices.emplace_back(start + 0);	// ’¸“_
-		m_indices.emplace_back(start + 1);	// Œ»İ‚Ì’ê–Ê’¸“_
-		m_indices.emplace_back(start + 2);	// Ÿ‚Ì’ê–Ê’¸“_
-	}
+        m_indices.emplace_back(start + 0);  // å…ˆç«¯
+        m_indices.emplace_back(start + 1);  // åº•é¢ã®å¤–å‘¨ã®ã†ã¡ã€ã“ã®åˆ†å‰²ã®å§‹ã¾ã‚Šã®ç‚¹
+        m_indices.emplace_back(start + 2);  // åº•é¢ã®å¤–å‘¨ã®ã†ã¡ã€æ¬¡ã®åˆ†å‰²ã®å§‹ã¾ã‚Šã®ç‚¹
+    }
 
-	// ------------------------------------------------------------
-	// 2. ’ê–Ê—p‚Ì’¸“_EƒCƒ“ƒfƒbƒNƒX‚ğì¬
-	// ------------------------------------------------------------
+    //--------------------------------------------------------------
+    // åº•é¢ã¯å¹³é¢ã®ãŸã‚ã€ä¸­å¿ƒã¨å¤–å‘¨ã®é ‚ç‚¹ã‚’å…±æœ‰ã—ã¦æ‰‡çŠ¶ã«ä¸‰è§’å½¢ã‚’ä¸¦ã¹ã‚‹
+    //--------------------------------------------------------------
+    unsigned int bottomCenterIndex =
+        static_cast<unsigned int>(m_vertices.size());
 
-	// ’ê–Ê’†S
-	unsigned int bottomCenterIndex =
-		static_cast<unsigned int>(m_vertices.size());
+    // åº•é¢ãŒ Y=m_height å´ã«ã‚ã‚‹ãŸã‚ã€å¤–å‘ãã®æ³•ç·šã¯ +Y
+    AddVertex(
+        Vector3(0.0f, m_height, 0.0f),
+        Vector3(0.0f, 1.0f, 0.0f)
+    );
 
-	// TopDown”Å‚Å‚Í’ê–Ê‚ª Y=m_height ‘¤‚É‚ ‚é‚½‚ßA
-	// ŠOŒü‚«–@ü‚Í +Y
-	AddVertex(
-		Vector3(0.0f, m_height, 0.0f),
-		Vector3(0.0f, 1.0f, 0.0f)
-	);
+    unsigned int bottomRingStart =
+        static_cast<unsigned int>(m_vertices.size());
 
-	// ’ê–ÊŠOü
-	unsigned int bottomRingStart =
-		static_cast<unsigned int>(m_vertices.size());
+    // å¤–å‘¨ã®æœ€å¾Œã«æœ€åˆã¨åŒã˜ä½ç½®ã®é ‚ç‚¹ã‚’ã‚‚ã†1ã¤ç½®ãã€æœ€å¾Œã®ä¸‰è§’å½¢ã‚‚æ·»å­— i + 1 ã§é–‰ã˜ã‚‰ã‚Œã‚‹ã‚ˆã†ã«ã™ã‚‹
+    for (unsigned int i = 0; i <= static_cast<unsigned int>(m_division_x); i++)
+    {
+        float azimuth =
+            (2.0f * PI * static_cast<float>(i)) /
+            static_cast<float>(m_division_x);
 
-	for (unsigned int i = 0; i <= static_cast<unsigned int>(m_division_x); i++)
-	{
-		float azimuth =
-			(2.0f * PI * static_cast<float>(i)) /
-			static_cast<float>(m_division_x);
+        Vector3 p(
+            m_radius * cosf(azimuth),
+            m_height,
+            m_radius * sinf(azimuth)
+        );
 
-		Vector3 p(
-			m_radius * cosf(azimuth),
-			m_height,
-			m_radius * sinf(azimuth)
-		);
+        // åº•é¢ã¯å¹³é¢ã®ãŸã‚ã€å¤–å‘¨ã®é ‚ç‚¹ã®æ³•ç·šã‚‚å…¨ã¦å¤–å‘ãã® +Y
+        AddVertex(
+            p,
+            Vector3(0.0f, 1.0f, 0.0f)
+        );
+    }
 
-		// ’ê–Ê—p’¸“_‚È‚Ì‚ÅA–@ü‚Í‚·‚×‚Ä +Y
-		AddVertex(
-			p,
-			Vector3(0.0f, 1.0f, 0.0f)
-		);
-	}
-
-	// ’ê–ÊOŠpŒ`
-	for (unsigned int i = 0; i < static_cast<unsigned int>(m_division_x); i++)
-	{
-		m_indices.emplace_back(bottomCenterIndex);
-		m_indices.emplace_back(bottomRingStart + i + 1);
-		m_indices.emplace_back(bottomRingStart + i);
-	}
+    // åº•é¢ã®å¤–å‘ããŒ CreateVertex ã¨é€†ã«ãªã‚‹ãŸã‚ã€è¡¨ã®é¢ãŒå¤–ã‚’å‘ãã‚ˆã†æ·»å­—ã®ä¸¦ã³ã‚’ CreateVertex ã¨é€†ã«ã™ã‚‹
+    for (unsigned int i = 0; i < static_cast<unsigned int>(m_division_x); i++)
+    {
+        m_indices.emplace_back(bottomCenterIndex);
+        m_indices.emplace_back(bottomRingStart + i + 1);
+        m_indices.emplace_back(bottomRingStart + i);
+    }
 }

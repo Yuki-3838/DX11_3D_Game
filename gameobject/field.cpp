@@ -1,94 +1,107 @@
-#include	<cstdint>
-#include	<vector>
-#include	<cassert>
-#include	"field.h"	
-#include	"../system/commontypes.h"
+//----------------------------------------------------------------------------
+//! @file  field.cpp
+//! @brief 草のテクスチャを貼った四角形の地面の作成と描画
+//----------------------------------------------------------------------------
+#include    <cstdint>
+#include    <vector>
+#include    <cassert>
 
+#include    "field.h"
+#include    "../system/commontypes.h"
+
+//----------------------------------------------------------------------------
+//! 頂点とインデックスのバッファ、シェーダー、マテリアル、テクスチャを作る
+//----------------------------------------------------------------------------
 void field::init() {
 
-	m_srt.pos = Vector3(0, 0, 0);
-	m_srt.scale = Vector3(1.0f, 1.0f, 1.0f);
-	m_srt.rot = Vector3(0, 0, 0);
+    m_srt.pos = Vector3(0, 0, 0);
+    m_srt.scale = Vector3(1.0f, 1.0f, 1.0f);
+    m_srt.rot = Vector3(0, 0, 0);
 
-	// ���_�f�[�^
-	std::vector<VERTEX_3D>	vertices;
+    std::vector<VERTEX_3D>  vertices;
 
-	vertices.resize(4);
+    vertices.resize(4);
 
-	vertices[0].Position = Vector3(-1000, -0.3f, 1000);
-	vertices[1].Position = Vector3(1000, -0.3f, 1000);
-	vertices[2].Position = Vector3(-1000, -0.3f, -1000);
-	vertices[3].Position = Vector3(1000, -0.3f, -1000);
+    // 三角形ストリップで2枚の三角形になるように、奥の左、奥の右、手前の左、手前の右の順に並べる
+    vertices[0].Position = Vector3(-1000, -0.3f, 1000);
+    vertices[1].Position = Vector3(1000, -0.3f, 1000);
+    vertices[2].Position = Vector3(-1000, -0.3f, -1000);
+    vertices[3].Position = Vector3(1000, -0.3f, -1000);
 
-	vertices[0].Diffuse = Color(1, 1, 1, 1);
-	vertices[1].Diffuse = Color(1, 1, 1, 1);
-	vertices[2].Diffuse = Color(1, 1, 1, 1);
-	vertices[3].Diffuse = Color(1, 1, 1, 1);
+    vertices[0].Diffuse = Color(1, 1, 1, 1);
+    vertices[1].Diffuse = Color(1, 1, 1, 1);
+    vertices[2].Diffuse = Color(1, 1, 1, 1);
+    vertices[3].Diffuse = Color(1, 1, 1, 1);
 
-	vertices[0].TexCoord = Vector2(0, 0);
-	vertices[1].TexCoord = Vector2(10, 0);
-	vertices[2].TexCoord = Vector2(0, 10);
-	vertices[3].TexCoord = Vector2(10, 10);
+    // 草のテクスチャを四角形の1辺あたり10回繰り返して貼るため、テクスチャ座標を 0〜10 にする
+    vertices[0].TexCoord = Vector2(0, 0);
+    vertices[1].TexCoord = Vector2(10, 0);
+    vertices[2].TexCoord = Vector2(0, 10);
+    vertices[3].TexCoord = Vector2(10, 10);
 
-	// ���_�o�b�t�@����
-	m_VertexBuffer.Create(vertices);
+    m_VertexBuffer.Create(vertices);
 
-	// �C���f�b�N�X�o�b�t�@����
-	std::vector<unsigned int> indices;
-	indices.resize(4);
+    std::vector<unsigned int> indices;
+    indices.resize(4);
 
-	indices[0] = 0;
-	indices[1] = 1;
-	indices[2] = 2;
-	indices[3] = 3;
+    indices[0] = 0;
+    indices[1] = 1;
+    indices[2] = 2;
+    indices[3] = 3;
 
-	// �C���f�b�N�X�o�b�t�@����
-	m_IndexBuffer.Create(indices);
+    m_IndexBuffer.Create(indices);
 
-	// �V�F�[�_�I�u�W�F�N�g����
-	m_Shader.Create("shader/unlitTextureVS.hlsl", "shader/unlitTexturePS.hlsl");
+    m_Shader.Create("shader/unlitTextureVS.hlsl", "shader/unlitTexturePS.hlsl");
 
-	// �}�e���A������
-	MATERIAL	mtrl;
-	mtrl.Ambient = Color(0, 0, 0, 0);
-	mtrl.Diffuse = Color(1, 1, 1, 1);
-	mtrl.Emission = Color(0, 0, 0, 0);
-	mtrl.Specular = Color(0, 0, 0, 0);
-	mtrl.Shiness = 0;
-	mtrl.TextureEnable = TRUE;
+    // テクスチャの色をそのまま出すため、拡散色を白にし、環境光・放射・鏡面反射は0にする
+    MATERIAL    mtrl;
+    mtrl.Ambient = Color(0, 0, 0, 0);
+    mtrl.Diffuse = Color(1, 1, 1, 1);
+    mtrl.Emission = Color(0, 0, 0, 0);
+    mtrl.Specular = Color(0, 0, 0, 0);
+    mtrl.Shiness = 0;
+    mtrl.TextureEnable = TRUE;
 
-	m_Material.Create(mtrl);
+    m_Material.Create(mtrl);
 
-	// �e�N�X�`�����[�h
-	bool sts = m_Texture.Load("assets/texture/Grass01.jpg");
-	assert(sts == true);
+    bool sts = m_Texture.Load("assets/texture/Grass01.jpg");
+    assert(sts == true);
 }
 
+//----------------------------------------------------------------------------
+//! 地面は動かないため、何もしない
+//----------------------------------------------------------------------------
 void field::update(uint64_t dt) {
 
 }
 
+//----------------------------------------------------------------------------
+//! 地面の四角形を描画する
+//----------------------------------------------------------------------------
 void field::draw(uint64_t dt) {
 
-	Matrix4x4 mtx = m_srt.GetMatrix();
-	Renderer::SetWorldMatrix(&mtx);
+    Matrix4x4 mtx = m_srt.GetMatrix();
+    Renderer::SetWorldMatrix(&mtx);
 
-	// �g�|���W�[���Z�b�g�i���v���~�e�B�u�^�C�v�j
-	Renderer::GetDeviceContext()->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
+    // 頂点を三角形ストリップの順に並べているため、トポロジーもそれに合わせる
+    Renderer::GetDeviceContext()->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
 
-	m_Shader.SetGPU();
-	m_VertexBuffer.SetGPU();
-	m_IndexBuffer.SetGPU();
+    m_Shader.SetGPU();
+    m_VertexBuffer.SetGPU();
+    m_IndexBuffer.SetGPU();
 
-	m_Material.SetGPU();
-	m_Texture.SetGPU();
+    m_Material.SetGPU();
+    m_Texture.SetGPU();
 
-	Renderer::GetDeviceContext()->DrawIndexed(
-		4,							// �`�悷��C���f�b�N�X���i�l�p�`�Ȃ�łS�j
-		0,							// �ŏ��̃C���f�b�N�X�o�b�t�@�̈ʒu
-		0);
+    Renderer::GetDeviceContext()->DrawIndexed(
+        4,                          // 四角形1枚ぶんのインデックス数
+        0,                          // インデックスバッファの先頭から読む
+        0);
 }
 
+//----------------------------------------------------------------------------
+//! 解放の処理はなく、リソースは各メンバーのデストラクターで解放される
+//----------------------------------------------------------------------------
 void field::dispose() {
 
 }

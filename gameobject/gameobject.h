@@ -1,42 +1,99 @@
+//----------------------------------------------------------------------------
+//! @file  gameobject.h
+//! @brief シーンに置くゲームオブジェクトの基底クラス
+//----------------------------------------------------------------------------
 #pragma once
 #include <cstdint>
 
-#include	"../system/commontypes.h"	
-#include	"../system/transform.h"
-#include	"../system/IScene.h"
+#include    "../system/commontypes.h"
+#include    "../system/transform.h"
+#include    "../system/IScene.h"
 
+//============================================================================
+//! シーンに置くゲームオブジェクトの基底クラス
+//! @detail 拡大・回転・平行移動 (SRT) と、所属するシーンへのポインターを持ちます。
+//!         所属するシーンなしでは作れないように、引数なしのコンストラクターを削除しています。
+//============================================================================
 class gameobject {
 public:
-	gameobject() = delete;
-	// �� �����Ŋ��N���X�̃����o������������
-	explicit gameobject(IScene* currentscene)
-		: m_ownerscene(currentscene){}
+    //--------------------------------------------------------------
+    //! @name 初期化
+    //--------------------------------------------------------------
+    //!@{
 
-	virtual ~gameobject() = default;
-	virtual void update(uint64_t delta) = 0;
-	virtual void draw(uint64_t delta) = 0;
-	virtual void init() = 0;
-	virtual void dispose() = 0;
+    gameobject() = delete;
 
-	SRT getSRT() const{
-		return m_srt;
-	}
+    //! @param [in] currentscene 所属するシーン。所有権は持たない
+    explicit gameobject(IScene* currentscene)
+        : m_ownerscene(currentscene){}
 
-	void	setSRT(const SRT& srt) {
-		m_srt = srt;
-	}
+    virtual ~gameobject() = default;
 
-	void	setPosition(const Vector3& pos) {
-		m_srt.pos = pos;
-	}
+    //!@}
+    //--------------------------------------------------------------
+    //! @name 派生クラスで実装する処理
+    //--------------------------------------------------------------
+    //!@{
 
-	void Destroy() { m_destroyed = true; }
-	bool isDestroyed() const { return m_destroyed; }
+    //  1フレーム分の状態を進める
+    //! @param [in] delta 前のフレームからの経過時間 (マイクロ秒)
+    virtual void update(uint64_t delta) = 0;
+
+    //  現在の状態を描く
+    //! @param [in] delta 前のフレームからの経過時間 (マイクロ秒)
+    virtual void draw(uint64_t delta) = 0;
+
+    //  使い始める前の初期状態にする
+    virtual void init() = 0;
+
+    //  使い終わったときの後始末をする
+    virtual void dispose() = 0;
+
+    //!@}
+    //--------------------------------------------------------------
+    //! @name 拡大・回転・平行移動の取得と設定
+    //--------------------------------------------------------------
+    //!@{
+
+    SRT getSRT() const{
+        return m_srt;
+    }
+
+    void    setSRT(const SRT& srt) {
+        m_srt = srt;
+    }
+
+    //  回転と拡大は変えずに、ワールド座標の位置だけを置き換える
+    //! @param [in] pos ワールド座標の位置
+    void    setPosition(const Vector3& pos) {
+        m_srt.pos = pos;
+    }
+
+    //!@}
+    //--------------------------------------------------------------
+    //! @name 破棄の予約
+    //--------------------------------------------------------------
+    //!@{
+
+    //  破棄の予約だけを記録する。メモリの解放はしない
+    void Destroy() { m_destroyed = true; }
+
+    //  Destroy で破棄が予約されているかを返す
+    //! @retval true  破棄が予約されている
+    //! @retval false 破棄が予約されていない
+    bool isDestroyed() const { return m_destroyed; }
+
+    //!@}
+    //--------------------------------------------------------------
+    //! @name 派生クラスと共有する状態
+    //--------------------------------------------------------------
+    //!@{
 
 protected:
-	bool	m_destroyed = false;
-	SRT		m_srt{};
-	// �I�[�i�[SCENE
-	IScene* m_ownerscene = nullptr;
+    bool    m_destroyed = false;        //!< Destroy による破棄の予約
+    SRT     m_srt{};                    //!< ワールドでの拡大・回転・平行移動
+    IScene* m_ownerscene = nullptr;     //!< 所属するシーン。所有権は持たない
+
+    //!@}
 };
 

@@ -1,39 +1,48 @@
-#include	"CAnimationObject.h"
+//----------------------------------------------------------------------------
+//! @file  CAnimationObject.cpp
+//! @brief 骨で変形するメッシュの再生位置と骨の行列をまとめて更新し、描画するクラスの実装
+//----------------------------------------------------------------------------
+#include    "CAnimationObject.h"
 
+//----------------------------------------------------------------------------
+//! 骨の行列を転送する定数バッファを生成する。Update、BlendUpdate、Draw より前に1回呼ぶ
+//----------------------------------------------------------------------------
 void CAnimationObject::Init()
 {
-	// �{�[���R���r�l�[�V�����s�񏉊���
-	m_BoneCombMatrix.Create();							// 20240723 
+    m_BoneCombMatrix.Create();
 }
 
-void CAnimationObject::Update(float dt) 
+//----------------------------------------------------------------------------
+//! 再生位置のフレームの姿勢を骨の行列へ反映し、再生位置を進める
+//----------------------------------------------------------------------------
+void CAnimationObject::Update(float dt)
 {
-	int frame = static_cast<int>(m_CurrentFrame);
-	// �A�j���[�V�������b�V���X�V
-	m_AnimMesh->Update(m_BoneCombMatrix,frame);
-	m_CurrentFrame+=dt;
+    int frame = static_cast<int>(m_CurrentFrame);
+    m_AnimMesh->Update(m_BoneCombMatrix,frame);
+    m_CurrentFrame+=dt;
 }
 
+//----------------------------------------------------------------------------
+//! 2つのクリップを混ぜた姿勢を骨の行列へ反映し、再生位置を進める
+//----------------------------------------------------------------------------
 void CAnimationObject::BlendUpdate(float dt)
 {
-	int frame = static_cast<int>(m_CurrentFrame);
+    int frame = static_cast<int>(m_CurrentFrame);
 
-	// �A�j���[�V�������b�V���X�V
-	m_AnimMesh->UpdateBlended(m_BoneCombMatrix, frame);
+    m_AnimMesh->UpdateBlended(m_BoneCombMatrix, frame);
 
-	m_CurrentFrame += dt;
+    m_CurrentFrame += dt;
 }
 
-
+//----------------------------------------------------------------------------
+//! 骨の行列を定数バッファへ転送して設定し、メッシュを描画する
+//----------------------------------------------------------------------------
 void CAnimationObject::Draw()
 {
-	// �{�[���R���r�l�[�V������萔�o�b�t�@�֔��f������
-	m_BoneCombMatrix.Update();
+    // メッシュの頂点の変形で骨の行列を参照するため、描画より先に定数バッファへ転送して設定する
+    m_BoneCombMatrix.Update();
+    m_BoneCombMatrix.SetGPU();
 
-	// �萔�o�b�t�@GPU�փZ�b�g
-	m_BoneCombMatrix.SetGPU();
-
-	// ���b�V���`��
-	m_AnimMesh->Draw();
+    m_AnimMesh->Draw();
 }
 

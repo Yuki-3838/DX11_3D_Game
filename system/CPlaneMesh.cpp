@@ -1,256 +1,269 @@
-#include	"CPlaneMesh.h"
-#include	<iostream>
+//----------------------------------------------------------------------------
+//! @file  CPlaneMesh.cpp
+//! @brief æ ¼å­çŠ¶ã«åˆ†å‰²ã—ãŸé•·æ–¹å½¢ã®å¹³é¢ãƒ¡ãƒƒã‚·ãƒ¥ã‚’ä½œã‚‹ã‚¯ãƒ©ã‚¹ã®å®Ÿè£…
+//----------------------------------------------------------------------------
+#include    "CPlaneMesh.h"
+#include    <iostream>
 
+//----------------------------------------------------------------------------
+//! é ‚ç‚¹ã¨ã‚¤ãƒ³ãƒ‡ãƒƒã‚¯ã‚¹ã‚’ä½œæˆã™ã‚‹
+//----------------------------------------------------------------------------
 void CPlaneMesh::Init(
-	int divx, int divy,
-	float width, float height,
-	DirectX::SimpleMath::Color color,
-	DirectX::SimpleMath::Vector3 normal,
-	bool xzflag,
-	bool cwflag) 
+    int divx, int divy,
+    float width, float height,
+    DirectX::SimpleMath::Color color,
+    DirectX::SimpleMath::Vector3 normal,
+    bool xzflag,
+    bool cwflag)
 {
-	// ƒTƒCƒYƒZƒbƒgi•‚Æ‚‚³jiXY•½–Êj
-	m_width = width;
-	m_height = height;
+    m_width = width;
+    m_height = height;
 
-	// •ªŠ„”
-	m_divY = divy;
-	m_divX = divx;
+    m_divY = divy;
+    m_divX = divx;
 
-	// –@üƒxƒNƒgƒ‹
-	m_normal = normal;
+    m_normal = normal;
 
-	// ’¸“_ƒJƒ‰[
-	m_color = color;
+    m_color = color;
 
-	if (xzflag) {
-		// ’¸“_ƒf[ƒ^¶¬
-		CreateVertexXZ();
-	}
-	else {
-		// ’¸“_ƒf[ƒ^¶¬
-		CreateVertex();
-	}
+    if (xzflag) {
+        CreateVertexXZ();
+    }
+    else {
+        CreateVertex();
+    }
 
-	// ƒCƒ“ƒfƒbƒNƒXƒf[ƒ^¶¬
-	if (cwflag) {
-		CreateIndexCW();
-	}
-	else {
-		CreateIndexCCW();
-	}
+    if (cwflag) {
+        CreateIndexCW();
+    }
+    else {
+        CreateIndexCCW();
+    }
 }
 
+//----------------------------------------------------------------------------
+//! XY å¹³é¢ã«é ‚ç‚¹ã‚’ä¸¦ã¹ã‚‹
+//----------------------------------------------------------------------------
 void CPlaneMesh::CreateVertex() {
-	// ’¸“_ƒf[ƒ^ƒNƒŠƒA
-	m_vertices.clear();
+    m_vertices.clear();
 
-	for (unsigned int y = 0; y <= m_divY; y++) {
-		VERTEX_3D	vtx{};
+    for (unsigned int y = 0; y <= m_divY; y++) {
+        VERTEX_3D   vtx{};
 
-		for (unsigned int x = 0; x <= m_divX; x++) {
+        for (unsigned int x = 0; x <= m_divX; x++) {
 
-			// ’¸“_À•WƒZƒbƒg
-			vtx.Position.x = -m_width / 2.0f + x * m_width / m_divX;
-			vtx.Position.y = -m_height / 2.0f + y * m_height / m_divY;
-			vtx.Position.z = 0.0f;
+            vtx.Position.x = -m_width / 2.0f + x * m_width / m_divX;
+            vtx.Position.y = -m_height / 2.0f + y * m_height / m_divY;
+            vtx.Position.z = 0.0f;
 
-			// –@üƒxƒNƒgƒ‹ƒZƒbƒg
-			vtx.Normal = m_normal;				// –@ü‚ğƒZƒbƒg
+            vtx.Normal = m_normal;
 
-			vtx.Diffuse = m_color;					// ƒJƒ‰[’lƒZƒbƒg
+            vtx.Diffuse = m_color;
 
-			// ŒJ‚è•Ô‚µ‚É‘Î‰iƒeƒNƒXƒ`ƒƒ‚Ìj
-			float texu = 1.0f * m_divX;
-			float texv = 1.0f * m_divY;
-			vtx.TexCoord.x = (texu * x / m_divX);
-//			vtx.TexCoord.y = (texv * y / m_divY);			// ƒeƒNƒXƒ`ƒƒã‰º‚³‚©‚³‚ÜƒoƒO‚ğC³
-			vtx.TexCoord.y = texv-(texv * y / m_divY);
+            // ãƒã‚¹1ã¤ã«ãƒ†ã‚¯ã‚¹ãƒãƒ£ã‚’1æšãšã¤ç¹°ã‚Šè¿”ã—ã¦è²¼ã‚‹ãŸã‚ã€u ã¨ v ã®ç¯„å›²ã‚’åˆ†å‰²æ•°ã¾ã§ã«ã™ã‚‹
+            float texu = 1.0f * m_divX;
+            float texv = 1.0f * m_divY;
+            vtx.TexCoord.x = (texu * x / m_divX);
+            // ãƒ†ã‚¯ã‚¹ãƒãƒ£ã® v ã¯ç”»åƒã®ä¸‹ã¸å‘ã‹ã£ã¦å¢—ãˆã‚‹ãŸã‚ã€Y ãŒå¤§ãã„ä¸Šå´ã®é ‚ç‚¹ã»ã© v ã‚’å°ã•ãã—ã€ç”»åƒãŒä¸Šä¸‹é€†ã•ã¾ã«è²¼ã‚‰ã‚Œãªã„ã‚ˆã†ã«ã™ã‚‹
+            vtx.TexCoord.y = texv-(texv * y / m_divY);
 
-			m_vertices.emplace_back(vtx);		// ’¸“_ƒf[ƒ^ƒZƒbƒg
-		}
-	}
+            m_vertices.emplace_back(vtx);
+        }
+    }
 }
 
+//----------------------------------------------------------------------------
+//! XZ å¹³é¢ã«é ‚ç‚¹ã‚’ä¸¦ã¹ã‚‹
+//----------------------------------------------------------------------------
 void CPlaneMesh::CreateVertexXZ() {
-	// ’¸“_ƒf[ƒ^ƒNƒŠƒA
-	m_vertices.clear();
+    m_vertices.clear();
 
-	for (unsigned int y = 0; y <= m_divY; y++) {
-		VERTEX_3D	vtx{};
+    for (unsigned int y = 0; y <= m_divY; y++) {
+        VERTEX_3D   vtx{};
 
-		for (unsigned int x = 0; x <= m_divX; x++) {
+        for (unsigned int x = 0; x <= m_divX; x++) {
 
-			// ’¸“_À•WƒZƒbƒg
-			vtx.Position.x = -m_width / 2.0f + x * m_width / m_divX;
-			vtx.Position.y = 0.0f;
-			vtx.Position.z = -m_height / 2.0f + y * m_height / m_divY;
+            vtx.Position.x = -m_width / 2.0f + x * m_width / m_divX;
+            vtx.Position.y = 0.0f;
+            vtx.Position.z = -m_height / 2.0f + y * m_height / m_divY;
 
-			// –@üƒxƒNƒgƒ‹ƒZƒbƒg
-			vtx.Normal = m_normal;				// –@ü‚ğƒZƒbƒg
+            vtx.Normal = m_normal;
 
-			vtx.Diffuse = m_color;					// ƒJƒ‰[’lƒZƒbƒg
+            vtx.Diffuse = m_color;
 
-			// ŒJ‚è•Ô‚µ‚É‘Î‰iƒeƒNƒXƒ`ƒƒ‚Ìj
-			float texu = 1.0f * m_divX;
-			float texv = 1.0f * m_divY;
-			vtx.TexCoord.x = (texu * x / m_divX);
-			vtx.TexCoord.y = (texv * y / m_divY);
+            // ãƒã‚¹1ã¤ã«ãƒ†ã‚¯ã‚¹ãƒãƒ£ã‚’1æšãšã¤ç¹°ã‚Šè¿”ã—ã¦è²¼ã‚‹ãŸã‚ã€u ã¨ v ã®ç¯„å›²ã‚’åˆ†å‰²æ•°ã¾ã§ã«ã™ã‚‹
+            float texu = 1.0f * m_divX;
+            float texv = 1.0f * m_divY;
+            vtx.TexCoord.x = (texu * x / m_divX);
+            vtx.TexCoord.y = (texv * y / m_divY);
 
-			m_vertices.emplace_back(vtx);		// ’¸“_ƒf[ƒ^ƒZƒbƒg
-		}
-	}
+            m_vertices.emplace_back(vtx);
+        }
+    }
 }
 
+//----------------------------------------------------------------------------
+//! æ™‚è¨ˆå›ã‚Šã®é †ã«ã‚¤ãƒ³ãƒ‡ãƒƒã‚¯ã‚¹ã‚’ä½œæˆã™ã‚‹
+//----------------------------------------------------------------------------
 void CPlaneMesh::CreateIndexCW() {
-	// ƒCƒ“ƒfƒbƒNƒXƒf[ƒ^ƒNƒŠƒA
-	m_indices.clear();
+    m_indices.clear();
 
-	// ƒCƒ“ƒfƒbƒNƒX¶¬
-	for (unsigned int y = 0; y < m_divY; y++) {
-		for (unsigned int x = 0; x < m_divX; x++) {
-			int count = (m_divX + 1) * y + x;		// ¶‰ºÀ•W‚ÌƒCƒ“ƒfƒbƒNƒX
+    // ãƒã‚¹1ã¤ã‚’ã€å·¦ä¸‹ã¨å³ä¸Šã‚’çµã¶å¯¾è§’ç·šã§2æšã®ä¸‰è§’å½¢ã«åˆ†ã‘ã‚‹
+    for (unsigned int y = 0; y < m_divY; y++) {
+        for (unsigned int x = 0; x < m_divX; x++) {
+            int count = (m_divX + 1) * y + x;       // ã“ã®ãƒã‚¹ã®å·¦ä¸‹ã®é ‚ç‚¹ã®ç•ªå·ã€‚é ‚ç‚¹ã¯1è¡Œã« m_divX + 1 å€‹ä¸¦ã¶
 
-			// ‰º”¼•ª
-			{
-				FACE face{};
+            // å¯¾è§’ç·šã‚ˆã‚Šå³ä¸‹å´ã®ä¸‰è§’å½¢
+            {
+                FACE face{};
 
-				face.idx[0] = count;						// ¶‰º
-				face.idx[1] = count + 1 + (m_divX + 1);		// ‰Eã
-				face.idx[2] = count + 1;					// ‰E
+                face.idx[0] = count;                        // å·¦ä¸‹
+                face.idx[1] = count + 1 + (m_divX + 1);     // å³ä¸Š
+                face.idx[2] = count + 1;                    // å³ä¸‹
 
-				m_indices.emplace_back(face.idx[0]);
-				m_indices.emplace_back(face.idx[1]);
-				m_indices.emplace_back(face.idx[2]);
+                m_indices.emplace_back(face.idx[0]);
+                m_indices.emplace_back(face.idx[1]);
+                m_indices.emplace_back(face.idx[2]);
 
-			}
+            }
 
-			// ã”¼•ª
-			{
-				FACE face{};
-				face.idx[0] = count;						// ¶‰º
-				face.idx[1] = count + (m_divX + 1);			// ã
-				face.idx[2] = count + (m_divX + 1) + 1;		// ‰Eã
+            // å¯¾è§’ç·šã‚ˆã‚Šå·¦ä¸Šå´ã®ä¸‰è§’å½¢
+            {
+                FACE face{};
+                face.idx[0] = count;                        // å·¦ä¸‹
+                face.idx[1] = count + (m_divX + 1);         // å·¦ä¸Š
+                face.idx[2] = count + (m_divX + 1) + 1;     // å³ä¸Š
 
-				m_indices.emplace_back(face.idx[0]);
-				m_indices.emplace_back(face.idx[1]);
-				m_indices.emplace_back(face.idx[2]);
+                m_indices.emplace_back(face.idx[0]);
+                m_indices.emplace_back(face.idx[1]);
+                m_indices.emplace_back(face.idx[2]);
 
-			}
-		}
-	}
+            }
+        }
+    }
 }
 
+//----------------------------------------------------------------------------
+//! CreateIndexCW ã¨åŒã˜ä¸‰è§’å½¢ã‚’ã€é ‚ç‚¹ã®ä¸¦ã³ã‚’é€†ã«ã—ã¦ä½œæˆã™ã‚‹ã€‚è¡¨ã¨è£ãŒåå¯¾ã«ãªã‚‹
+//----------------------------------------------------------------------------
 void CPlaneMesh::CreateIndexCCW() {
-	// ƒCƒ“ƒfƒbƒNƒXƒf[ƒ^ƒNƒŠƒA
-	m_indices.clear();
+    m_indices.clear();
 
-	// ƒCƒ“ƒfƒbƒNƒX¶¬
-	for (unsigned int y = 0; y < m_divY; y++) {
-		for (unsigned int x = 0; x < m_divX; x++) {
-			int count = (m_divX + 1) * y + x;		// ¶‰ºÀ•W‚ÌƒCƒ“ƒfƒbƒNƒX
+    // ãƒã‚¹1ã¤ã‚’ã€å·¦ä¸‹ã¨å³ä¸Šã‚’çµã¶å¯¾è§’ç·šã§2æšã®ä¸‰è§’å½¢ã«åˆ†ã‘ã‚‹
+    for (unsigned int y = 0; y < m_divY; y++) {
+        for (unsigned int x = 0; x < m_divX; x++) {
+            int count = (m_divX + 1) * y + x;       // ã“ã®ãƒã‚¹ã®å·¦ä¸‹ã®é ‚ç‚¹ã®ç•ªå·ã€‚é ‚ç‚¹ã¯1è¡Œã« m_divX + 1 å€‹ä¸¦ã¶
 
-			// ‰º”¼•ª
-			{
-				FACE face{};
+            // å¯¾è§’ç·šã‚ˆã‚Šå³ä¸‹å´ã®ä¸‰è§’å½¢ã€‚idx[1] ã¨ idx[2] ã‚’å…¥ã‚Œæ›¿ãˆã¦ç™»éŒ²ã—ã€CreateIndexCW ã¨é€†ã®å›ã‚Šé †ã«ã™ã‚‹
+            {
+                FACE face{};
 
-				face.idx[0] = count;						// ¶‰º
-				face.idx[1] = count + 1 + (m_divX + 1);		// ‰Eã
-				face.idx[2] = count + 1;					// ‰E
+                face.idx[0] = count;                        // å·¦ä¸‹
+                face.idx[1] = count + 1 + (m_divX + 1);     // å³ä¸Š
+                face.idx[2] = count + 1;                    // å³ä¸‹
 
-				m_indices.emplace_back(face.idx[0]);
-				m_indices.emplace_back(face.idx[2]);
-				m_indices.emplace_back(face.idx[1]);
+                m_indices.emplace_back(face.idx[0]);
+                m_indices.emplace_back(face.idx[2]);
+                m_indices.emplace_back(face.idx[1]);
 
-			}
+            }
 
-			// ã”¼•ª
-			{
-				FACE face{};
-				face.idx[0] = count;						// ¶‰º
-				face.idx[1] = count + (m_divX + 1);			// ã
-				face.idx[2] = count + (m_divX + 1) + 1;		// ‰Eã
+            // å¯¾è§’ç·šã‚ˆã‚Šå·¦ä¸Šå´ã®ä¸‰è§’å½¢ã€‚idx[1] ã¨ idx[2] ã‚’å…¥ã‚Œæ›¿ãˆã¦ç™»éŒ²ã—ã€CreateIndexCW ã¨é€†ã®å›ã‚Šé †ã«ã™ã‚‹
+            {
+                FACE face{};
+                face.idx[0] = count;                        // å·¦ä¸‹
+                face.idx[1] = count + (m_divX + 1);         // å·¦ä¸Š
+                face.idx[2] = count + (m_divX + 1) + 1;     // å³ä¸Š
 
-				m_indices.emplace_back(face.idx[0]);
-				m_indices.emplace_back(face.idx[2]);
-				m_indices.emplace_back(face.idx[1]);
+                m_indices.emplace_back(face.idx[0]);
+                m_indices.emplace_back(face.idx[2]);
+                m_indices.emplace_back(face.idx[1]);
 
-			}
-		}
-	}
+            }
+        }
+    }
 }
 
-// •
+//----------------------------------------------------------------------------
+//! æ¨ªæ–¹å‘ã®é•·ã•ã‚’è¿”ã™
+//----------------------------------------------------------------------------
 float CPlaneMesh::GetWidth() {
-	return m_width;
+    return m_width;
 }
 
-// ‚‚³
+//----------------------------------------------------------------------------
+//! ç¸¦æ–¹å‘ã®é•·ã•ã‚’è¿”ã™
+//----------------------------------------------------------------------------
 float CPlaneMesh::GetHeight() {
-	return m_height;
+    return m_height;
 }
 
+//----------------------------------------------------------------------------
+//! æ¨ªæ–¹å‘ã®ãƒã‚¹ã®æ•°ã‚’è¿”ã™
+//----------------------------------------------------------------------------
 int CPlaneMesh::GetDivX() {
-	return m_divX;
+    return m_divX;
 }
 
+//----------------------------------------------------------------------------
+//! ç¸¦æ–¹å‘ã®ãƒã‚¹ã®æ•°ã‚’è¿”ã™
+//----------------------------------------------------------------------------
 int CPlaneMesh::GetDivY() {
-	return m_divY;
+    return m_divY;
 }
 
-// w’è‚µ‚½3ŠpŒ`”Ô†‚ÌOŠpŒ`ƒCƒ“ƒfƒbƒNƒX‚ğæ“¾
+//----------------------------------------------------------------------------
+//! æŒ‡å®šã—ãŸç•ªå·ã®ä¸‰è§’å½¢ã‚’æ§‹æˆã™ã‚‹é ‚ç‚¹ã®ç•ªå·ã‚’è¿”ã™
+//----------------------------------------------------------------------------
 CPlaneMesh::FACE CPlaneMesh::GetTriangle(int triangleno) {
 
-	FACE face;
-	face.idx[0] = m_indices[triangleno * 3];
-	face.idx[1] = m_indices[triangleno * 3 + 1];
-	face.idx[2] = m_indices[triangleno * 3 + 2];
-	return face;
+    FACE face;
+    face.idx[0] = m_indices[triangleno * 3];
+    face.idx[1] = m_indices[triangleno * 3 + 1];
+    face.idx[2] = m_indices[triangleno * 3 + 2];
+    return face;
 
 }
 
-// ‰½”Ô–Ú‚ÌlŠpŒ`‚©‚ğŒ©‚Â‚¯‚é
+//----------------------------------------------------------------------------
+//! XZ å¹³é¢ä¸Šã®ä½ç½®ãŒå«ã¾ã‚Œã‚‹ãƒã‚¹ã®ç•ªå·ã‚’è¿”ã™
+//----------------------------------------------------------------------------
 int CPlaneMesh::GetSquareNo(DirectX::SimpleMath::Vector3 pos)
 {
-	// °ƒƒbƒVƒ…‚ÍXZ•½–Ê‚ğƒx[ƒX‚Åì¬‚µ‚Ä‚¢‚é
-	double x = pos.x;
-	double y = pos.z;
+    // XZ å¹³é¢ã«ä¸¦ã¹ãŸãƒ¡ãƒƒã‚·ãƒ¥ã‚’å‰æã¨ã—ã€ç¸¦æ–¹å‘ã¯ Z ã§æ•°ãˆã‚‹
+    double x = pos.x;
+    double y = pos.z;
 
-	// •½–Ê‚Ì•
-	double planewidth = m_width;
+    double planewidth = m_width;
 
-	// •½–Ê‚Ì‚‚³
-	double planeheight = m_height;
+    double planeheight = m_height;
 
-	// ƒ}ƒbƒvƒ`ƒbƒvƒTƒCƒYiâ‘Î’l‚ÅŒvZj
-	double mapchipwidth = fabs(planewidth / m_divX);
-	double mapchipheight = fabs(planeheight / m_divY);
+    // è² ã®å¹…ã‚„é«˜ã•ã‚’ä¸ãˆãŸå ´åˆã‚‚ãƒã‚¹ã®å¤§ãã•ã‚’æ­£ã®å€¤ã§å‰²ã‚Šç®—ã§ãã‚‹ã‚ˆã†ã«ã€çµ¶å¯¾å€¤ã«ã™ã‚‹
+    double mapchipwidth = fabs(planewidth / m_divX);
+    double mapchipheight = fabs(planeheight / m_divY);
 
-	// ¶‰ºŒ´“_‚Ì‘Š‘ÎÀ•W‚É•ÏŠ·
-	double relativex = x + (planewidth / 2.0);
-	double relativey = y + (planeheight / 2.0);
+    // å¹³é¢ã®ä¸­å¿ƒãŒåŸç‚¹ã®ãŸã‚ã€å·¦ä¸‹ã®è§’ã‚’åŸç‚¹ã¨ã™ã‚‹åº§æ¨™ã¸ãšã‚‰ã—ã¦ã‹ã‚‰ãƒã‚¹ã®å¤§ãã•ã§å‰²ã‚‹
+    double relativex = x + (planewidth / 2.0);
+    double relativey = y + (planeheight / 2.0);
 
-	// ¶‚©‚ç‰½”Ô–Ú‚©H
-	unsigned int mapchipx = static_cast<unsigned int>(relativex / mapchipwidth);
+    unsigned int mapchipx = static_cast<unsigned int>(relativex / mapchipwidth);
 
-	// ‰º‚©‚ç‰½”Ô–Ú‚©H
-	unsigned int mapchipy = static_cast<unsigned int>(relativey / mapchipheight);
+    unsigned int mapchipy = static_cast<unsigned int>(relativey / mapchipheight);
 
-	// ¶‰º‚ğ‚O”Ô–Ú‚Æ‚µ‚½ê‡‚Ì‡”Ô‚ğŒvZ
-	int squareno;
-	squareno = mapchipy * m_divX + mapchipx;
+    // å·¦ä¸‹ã®ãƒã‚¹ã‚’ 0 ã¨ã—ã¦ã€æ¨ªæ–¹å‘ã«æ•°ãˆãŸç•ªå·ã«ã™ã‚‹
+    int squareno;
+    squareno = mapchipy * m_divX + mapchipx;
 
-	if (squareno < 0) {
-		squareno = 0;
-	}
-	else {
-		if (squareno > static_cast<int>(m_divX) * static_cast<int>(m_divY) - 1) {
-			squareno = m_divX * m_divY - 1;
-		}
-	}
+    if (squareno < 0) {
+        squareno = 0;
+    }
+    else {
+        if (squareno > static_cast<int>(m_divX) * static_cast<int>(m_divY) - 1) {
+            squareno = m_divX * m_divY - 1;
+        }
+    }
 
-	//
-	std::cout << "mapchipx mapchipy: " << mapchipx << "," << mapchipy << "," << squareno << "(" << x << "," << y << ")" << std::endl;
+    std::cout << "mapchipx mapchipy: " << mapchipx << "," << mapchipy << "," << squareno << "(" << x << "," << y << ")" << std::endl;
 
-	return squareno;
+    return squareno;
 }

@@ -1,169 +1,216 @@
+//----------------------------------------------------------------------------
+//! @file   Inputmanager.h
+//! @brief  CDirectInput ã§èª­ã¿å‡ºã—ãŸã‚­ãƒ¼ã¨ãƒã‚¦ã‚¹ãƒœã‚¿ãƒ³ã®çŠ¶æ…‹ã‹ã‚‰ã€æŠ¼ã•ã‚ŒãŸæ™‚é–“ã¨æŠ¼ã—å§‹ã‚ãƒ»é›¢ã—ãŸç¬é–“ã‚’åˆ¤å®šã™ã‚‹ã‚·ãƒ³ã‚°ãƒ«ãƒˆãƒ³
+//! @detail CDirectInput::GetInstance().Init ã®å¾Œã€å„ãƒ•ãƒ¬ãƒ¼ãƒ ã®å…ˆé ­ã§ CInputManager::GetInstance().Update ã‚’1å›å‘¼ã³ã¾ã™ã€‚
+//!         æŠ¼ã•ã‚Œã¦ã„ã‚‹æ™‚é–“ã¯ GetTickCount ã®ãƒŸãƒªç§’ã§æ¸¬ã‚Šã¾ã™ã€‚
+//----------------------------------------------------------------------------
 #pragma once
-//==============================================================================
-// CInputManager.h
-//   CDirectInput ‚ğƒ‰ƒbƒv‚µ‚½‰SÒŒü‚¯“ü—ÍƒVƒXƒeƒ€
-//
-//   ‚Å‚«‚é‚±‚ÆF
-//     EƒL[/ƒ}ƒEƒXƒ{ƒ^ƒ“‚ªu‰Ÿ‚³‚ê‚Ä‚¢‚é‚©v‚ğ’²‚×‚é
-//     EƒL[/ƒ}ƒEƒXƒ{ƒ^ƒ“‚ªu‰Ÿ‚µ‘±‚¯‚ç‚ê‚Ä‚¢‚éŠÔiƒ~ƒŠ•bjv‚ğæ“¾
-//     Eu‰Ÿ‰ºƒgƒŠƒK[vi‰Ÿ‚µ‚½uŠÔj‚ÌŒŸ’m
-//     Eu—£‚³‚ê‚½ƒgƒŠƒK[vi—£‚µ‚½uŠÔj‚ÌŒŸ’m + ‚»‚Ì‚Ì‰Ÿ‰ºŠÔ
-//
-//   g‚¢•ûF
-//     1) ƒQ[ƒ€‰Šú‰»‚É CDirectInput::GetInstance().Init(...) ‚ğŒÄ‚Ô
-//     2) –ˆƒtƒŒ[ƒ€æ“ª‚Å CInputManager::GetInstance().Update() ‚ğŒÄ‚Ô
-//     3) ‚ ‚Æ‚Í IsKeyPressed / IsKeyTriggered ‚È‚Ç‚ğ©—R‚ÉŒÄ‚Ô‚¾‚¯I
-//==============================================================================
+
 #include "CDirectInput.h"
 #include <windows.h>
 
+//============================================================================
+//! ã‚­ãƒ¼ã¨ãƒã‚¦ã‚¹ãƒœã‚¿ãƒ³ã”ã¨ã«ã€æŠ¼ã•ã‚Œã¦ã„ã‚‹ã‹ã€æŠ¼ã•ã‚Œã¦ã„ã‚‹æ™‚é–“ã€æœ€å¾Œã«æŠ¼ã•ã‚Œã¦ã„ãŸæ™‚é–“ã‚’ä¿æŒã™ã‚‹ã‚·ãƒ³ã‚°ãƒ«ãƒˆãƒ³
+//============================================================================
 class CInputManager {
 public:
-	//--------------------------------------------------------------------------
-	// ƒ}ƒEƒXƒ{ƒ^ƒ“¯•Êqi‰SÒ‚ª”š‚Å–À‚í‚È‚¢‚æ‚¤‚É enum ‚Å—pˆÓj
-	//--------------------------------------------------------------------------
-	enum MouseButton {
-		MOUSE_LEFT = 0,	// ƒ}ƒEƒX¶ƒ{ƒ^ƒ“
-		MOUSE_RIGHT = 1,	// ƒ}ƒEƒX‰Eƒ{ƒ^ƒ“
-		MOUSE_CENTER = 2,	// ƒ}ƒEƒX’†‰›ƒ{ƒ^ƒ“iƒzƒC[ƒ‹ƒNƒŠƒbƒNj
-	};
+    //--------------------------------------------------------------
+    //! ãƒã‚¦ã‚¹ãƒœã‚¿ãƒ³ã®ç¨®é¡ã€‚m_mouseButtons ã®æ·»å­—ã«ä½¿ã†
+    //! @detail å€¤ã¯ CDirectInput ãŒèª­ã¿å‡ºã™ DIMOUSESTATE2 ã® rgbButtons ã®æ·»å­—ã¨åŒã˜ã§ã™ã€‚
+    //--------------------------------------------------------------
+    enum MouseButton {
+        MOUSE_LEFT = 0,     //!< å·¦ãƒœã‚¿ãƒ³
+        MOUSE_RIGHT = 1,    //!< å³ãƒœã‚¿ãƒ³
+        MOUSE_CENTER = 2,   //!< ä¸­ãƒœã‚¿ãƒ³ï¼ˆãƒ›ã‚¤ãƒ¼ãƒ«ã®ã‚¯ãƒªãƒƒã‚¯ï¼‰
+    };
 
 private:
-	//--------------------------------------------------------------------------
-	// 1 ‚Â‚ÌƒL[ or ƒ{ƒ^ƒ“‚Ìó‘Ô‚ğ‚Ü‚Æ‚ß‚½\‘¢‘Ì
-	//--------------------------------------------------------------------------
-	struct KeyInfo {
-		bool  isPressed = false;	// Œ»İ‰Ÿ‚³‚ê‚Ä‚¢‚é‚©
-		bool  wasPressed = false;	// 1 ƒtƒŒ[ƒ€‘O‚É‰Ÿ‚³‚ê‚Ä‚¢‚½‚©
-		DWORD pressStartTime = 0;		// ‰Ÿ‚µn‚ß‚½ (ƒ~ƒŠ•b)
-		DWORD pressDuration = 0;		// Œ»İ‰Ÿ‚³‚ê‘±‚¯‚Ä‚¢‚éŠÔ (ƒ~ƒŠ•b)
-		DWORD lastHoldTime = 0;		// ÅŒã‚É—£‚³‚ê‚½A‰½ƒ~ƒŠ•b‰Ÿ‚³‚ê‚Ä‚¢‚½‚©
-	};
+    //--------------------------------------------------------------
+    //! 1ã¤ã®ã‚­ãƒ¼ã¾ãŸã¯ãƒã‚¦ã‚¹ãƒœã‚¿ãƒ³ã®æŠ¼ä¸‹ã®çŠ¶æ…‹
+    //--------------------------------------------------------------
+    struct KeyInfo {
+        bool  isPressed = false;    //!< ã“ã®ãƒ•ãƒ¬ãƒ¼ãƒ ã§æŠ¼ã•ã‚Œã¦ã„ã‚‹
+        bool  wasPressed = false;   //!< å‰ã®ãƒ•ãƒ¬ãƒ¼ãƒ ã§æŠ¼ã•ã‚Œã¦ã„ãŸ
+        DWORD pressStartTime = 0;   //!< æŠ¼ã—å§‹ã‚ãŸæ™‚åˆ»ï¼ˆGetTickCount ã®ãƒŸãƒªç§’ï¼‰
+        DWORD pressDuration = 0;    //!< æŠ¼ã—å§‹ã‚ã¦ã‹ã‚‰ã®æ™‚é–“ï¼ˆãƒŸãƒªç§’ï¼‰ã€‚æŠ¼ã•ã‚Œã¦ã„ãªã„é–“ã¯ 0
+        DWORD lastHoldTime = 0;     //!< æœ€å¾Œã«é›¢ã•ã‚ŒãŸã¨ãã«æŠ¼ã•ã‚Œã¦ã„ãŸæ™‚é–“ï¼ˆãƒŸãƒªç§’ï¼‰ã€‚æ¬¡ã«é›¢ã•ã‚Œã‚‹ã¾ã§æ®‹ã‚‹
+    };
 
-	KeyInfo m_keys[256]{};			// ƒL[ƒ{[ƒh 256 ŒÂ•ª
-	KeyInfo m_mouseButtons[8]{};	// ƒ}ƒEƒXƒ{ƒ^ƒ“ 8 ŒÂ•ªig‚¤‚Ì‚Í¶‰E’†‚Ì 3 ŒÂj
+    //--------------------------------------------------------------
+    //! @name æŠ¼ä¸‹ã®çŠ¶æ…‹
+    //--------------------------------------------------------------
+    //!@{
 
-	// ƒVƒ“ƒOƒ‹ƒgƒ“‚È‚Ì‚ÅŠO‚©‚ç‚Ì¶¬‚Í‹Ö~
-	CInputManager() = default;
+    KeyInfo m_keys[256]{};          //!< DIK_ ã®å®šæ•°ã‚’æ·»å­—ã¨ã™ã‚‹ã‚­ãƒ¼ã®çŠ¶æ…‹ã€‚DirectInput ã®ã‚­ãƒ¼ã®çŠ¶æ…‹ã®é…åˆ—ã¨åŒã˜ 256 å€‹
+    KeyInfo m_mouseButtons[8]{};    //!< MouseButton ã‚’æ·»å­—ã¨ã™ã‚‹ãƒã‚¦ã‚¹ãƒœã‚¿ãƒ³ã®çŠ¶æ…‹ã€‚DIMOUSESTATE2 ã¨åŒã˜ 8 å€‹ã®ã†ã¡ã€æ›´æ–°ã™ã‚‹ã®ã¯å·¦ãƒ»å³ãƒ»ä¸­ã® 3 å€‹
 
-	//--------------------------------------------------------------------------
-	// 1 ‚Â‚ÌƒL[î•ñ‚ğXV‚·‚é“à•”ˆ—
-	//--------------------------------------------------------------------------
-	void UpdateKeyInfo(KeyInfo& info, bool nowPressed, DWORD currentTime) {
-		// ‘OƒtƒŒ[ƒ€‚Ì‰Ÿ‰ºó‘Ô‚ğ•Û‘¶
-		info.wasPressed = info.isPressed;
+    //!@}
+    //--------------------------------------------------------------
+    //! @name åˆæœŸåŒ–
+    //--------------------------------------------------------------
+    //!@{
 
-		if (nowPressed) {
-			if (!info.isPressed) {
-				// ----- ‰Ÿ‚³‚ê‚½uŠÔi‰Ÿ‰ºƒgƒŠƒK[j -----
-				info.pressStartTime = currentTime;
-				info.pressDuration = 0;
-			}
-			else {
-				// ----- ‰Ÿ‚³‚ê‘±‚¯‚Ä‚¢‚é -----
-				info.pressDuration = currentTime - info.pressStartTime;
-			}
-			info.isPressed = true;
-		}
-		else {
-			if (info.isPressed) {
-				// ----- —£‚³‚ê‚½uŠÔi—£‚µƒgƒŠƒK[j -----
-				info.lastHoldTime = currentTime - info.pressStartTime;
-				info.pressDuration = 0;
-			}
-			info.isPressed = false;
-		}
-	}
+    //  ã‚¤ãƒ³ã‚¹ã‚¿ãƒ³ã‚¹ã‚’ GetInstance ã§è¿”ã™1ã¤ã ã‘ã«ã™ã‚‹ãŸã‚ã€å¤–ã‹ã‚‰ã¯å‘¼ã¹ãªã„ã‚³ãƒ³ã‚¹ãƒˆãƒ©ã‚¯ã‚¿ãƒ¼
+    CInputManager() = default;
+
+    //!@}
+    //--------------------------------------------------------------
+    //! @name çŠ¶æ…‹ã®æ›´æ–°
+    //--------------------------------------------------------------
+    //!@{
+
+    //  1ã¤ã®ã‚­ãƒ¼ã¾ãŸã¯ãƒœã‚¿ãƒ³ã«ã¤ã„ã¦ã€ã“ã®ãƒ•ãƒ¬ãƒ¼ãƒ ã®æŠ¼ä¸‹ã‹ã‚‰æŠ¼ã—å§‹ã‚ã¨é›¢ã—ãŸç¬é–“ã‚’åˆ¤å®šã—ã€æŠ¼ã•ã‚Œã¦ã„ã‚‹æ™‚é–“ã‚’æ›´æ–°ã™ã‚‹
+    //! @param [in,out] info        æ›´æ–°ã™ã‚‹ã‚­ãƒ¼ã¾ãŸã¯ãƒœã‚¿ãƒ³ã®çŠ¶æ…‹
+    //! @param [in]     nowPressed  ã“ã®ãƒ•ãƒ¬ãƒ¼ãƒ ã§æŠ¼ã•ã‚Œã¦ã„ã‚‹ã‹
+    //! @param [in]     currentTime ã“ã®ãƒ•ãƒ¬ãƒ¼ãƒ ã®æ™‚åˆ»ï¼ˆGetTickCount ã®ãƒŸãƒªç§’ï¼‰
+    void UpdateKeyInfo(KeyInfo& info, bool nowPressed, DWORD currentTime) {
+        // æŠ¼ã—å§‹ã‚ã¨é›¢ã—ãŸç¬é–“ã®åˆ¤å®šã®ãŸã‚ã€æ›´æ–°ã™ã‚‹å‰ã®çŠ¶æ…‹ã‚’å‰ã®ãƒ•ãƒ¬ãƒ¼ãƒ ã®çŠ¶æ…‹ã¨ã—ã¦æ®‹ã™
+        info.wasPressed = info.isPressed;
+
+        if (nowPressed) {
+            if (!info.isPressed) {
+                // æŠ¼ã—å§‹ã‚ãŸãƒ•ãƒ¬ãƒ¼ãƒ ã¯ã€æ™‚é–“ã‚’æ¸¬ã‚‹èµ·ç‚¹ã®æ™‚åˆ»ã‚’è¨˜éŒ²ã™ã‚‹
+                info.pressStartTime = currentTime;
+                info.pressDuration = 0;
+            }
+            else {
+                info.pressDuration = currentTime - info.pressStartTime;
+            }
+            info.isPressed = true;
+        }
+        else {
+            if (info.isPressed) {
+                // é›¢ã—ãŸãƒ•ãƒ¬ãƒ¼ãƒ ã¯ã€æŠ¼ã•ã‚Œã¦ã„ãŸæ™‚é–“ã‚’ GetKeyLastHoldTime ã¨ GetMouseLastHoldTime ã§èª­ã¿å‡ºã›ã‚‹ã‚ˆã†æ®‹ã™
+                info.lastHoldTime = currentTime - info.pressStartTime;
+                info.pressDuration = 0;
+            }
+            info.isPressed = false;
+        }
+    }
+
+    //!@}
 
 public:
-	// ƒRƒs[Eƒ€[ƒu‹Ö~
-	CInputManager(const CInputManager&) = delete;
-	CInputManager& operator=(const CInputManager&) = delete;
-	CInputManager(CInputManager&&) = delete;
-	CInputManager& operator=(CInputManager&&) = delete;
+    //--------------------------------------------------------------
+    //! @name ã‚¤ãƒ³ã‚¹ã‚¿ãƒ³ã‚¹ã®å–å¾—
+    //--------------------------------------------------------------
+    //!@{
 
-	//--------------------------------------------------------------------------
-	// ƒCƒ“ƒXƒ^ƒ“ƒXæ“¾
-	//--------------------------------------------------------------------------
-	static CInputManager& GetInstance() {
-		static CInputManager instance;
-		return instance;
-	}
+    //  ã‚¤ãƒ³ã‚¹ã‚¿ãƒ³ã‚¹ãŒ1ã¤ã ã‘ã§ã‚ã‚‹ã“ã¨ã‚’ä¿ã¤ãŸã‚ã€ã‚³ãƒ”ãƒ¼ã¨ãƒ ãƒ¼ãƒ–ã‚’ç¦æ­¢ã™ã‚‹
+    CInputManager(const CInputManager&) = delete;
+    CInputManager& operator=(const CInputManager&) = delete;
+    CInputManager(CInputManager&&) = delete;
+    CInputManager& operator=(CInputManager&&) = delete;
 
-	//==========================================================================
-	// –ˆƒtƒŒ[ƒ€æ“ª‚Å•K‚¸ŒÄ‚ÔXVˆ—
-	//==========================================================================
-	void Update() {
-		CDirectInput& di = CDirectInput::GetInstance();
+    //  å”¯ä¸€ã®ã‚¤ãƒ³ã‚¹ã‚¿ãƒ³ã‚¹ã‚’è¿”ã™ã€‚æœ€åˆã®å‘¼ã³å‡ºã—ã§ä½œã‚‰ã‚Œã‚‹
+    static CInputManager& GetInstance() {
+        static CInputManager instance;
+        return instance;
+    }
 
-		// DirectInput ‚©‚çƒL[/ƒ}ƒEƒXó‘Ô‚ğæ“¾
-		di.GetKeyBuffer();
-		di.GetMouseState();
+    //!@}
+    //--------------------------------------------------------------
+    //! @name ãƒ•ãƒ¬ãƒ¼ãƒ ã”ã¨ã®æ›´æ–°
+    //--------------------------------------------------------------
+    //!@{
 
-		const DWORD now = GetTickCount();
+    //  CDirectInput ã‹ã‚‰ã‚­ãƒ¼ã¨ãƒã‚¦ã‚¹ã®çŠ¶æ…‹ã‚’èª­ã¿å‡ºã—ã€å…¨ã¦ã®ã‚­ãƒ¼ã¨å·¦ãƒ»å³ãƒ»ä¸­ã®ãƒã‚¦ã‚¹ãƒœã‚¿ãƒ³ã®çŠ¶æ…‹ã‚’æ›´æ–°ã™ã‚‹ã€‚å„ãƒ•ãƒ¬ãƒ¼ãƒ ã®å…ˆé ­ã§1å›å‘¼ã¶
+    void Update() {
+        CDirectInput& di = CDirectInput::GetInstance();
 
-		// ----- ƒL[ƒ{[ƒh 256 ŒÂ‚Ìó‘Ô‚ğˆêŠ‡XV -----
-		for (int i = 0; i < 256; ++i) {
-			bool pressed = di.CheckKeyBuffer(i);
-			UpdateKeyInfo(m_keys[i], pressed, now);
-		}
+        di.GetKeyBuffer();
+        di.GetMouseState();
 
-		// ----- ƒ}ƒEƒX¶‰E’† 3 ƒ{ƒ^ƒ“‚ğXV -----
-		UpdateKeyInfo(m_mouseButtons[MOUSE_LEFT], di.GetMouseLButtonCheck(), now);
-		UpdateKeyInfo(m_mouseButtons[MOUSE_RIGHT], di.GetMouseRButtonCheck(), now);
-		UpdateKeyInfo(m_mouseButtons[MOUSE_CENTER], di.GetMouseCButtonCheck(), now);
-	}
+        // åŒã˜ãƒ•ãƒ¬ãƒ¼ãƒ ã®å…¨ã¦ã®ã‚­ãƒ¼ã¨ãƒœã‚¿ãƒ³ã§ã€æŠ¼ã•ã‚Œã¦ã„ã‚‹æ™‚é–“ã‚’åŒã˜æ™‚åˆ»ã‹ã‚‰æ¸¬ã‚‹
+        const DWORD now = GetTickCount();
 
-	//==========================================================================
-	// yƒL[ƒ{[ƒhz”»’èŠÖ”
-	//   keyCode ‚É‚Í DIK_A, DIK_SPACE, DIK_RETURN ‚È‚Ç‚Ì DirectInput ƒL[’è”‚ğ“n‚·
-	//==========================================================================
+        for (int i = 0; i < 256; ++i) {
+            bool pressed = di.CheckKeyBuffer(i);
+            UpdateKeyInfo(m_keys[i], pressed, now);
+        }
 
-	// ƒL[‚ª‰Ÿ‚³‚ê‚Ä‚¢‚é‚©i‰Ÿ‚µ‚Á‚Ï‚È‚µó‘Ô‚Å true ‚ğ•Ô‚µ‘±‚¯‚éj
-	bool IsKeyPressed(int keyCode) const {
-		if (keyCode < 0 || keyCode >= 256) return false;
-		return m_keys[keyCode].isPressed;
-	}
+        UpdateKeyInfo(m_mouseButtons[MOUSE_LEFT], di.GetMouseLButtonCheck(), now);
+        UpdateKeyInfo(m_mouseButtons[MOUSE_RIGHT], di.GetMouseRButtonCheck(), now);
+        UpdateKeyInfo(m_mouseButtons[MOUSE_CENTER], di.GetMouseCButtonCheck(), now);
+    }
 
-	// ‰Ÿ‚µ‚½uŠÔ‚¾‚¯ truei‰Ÿ‰ºƒgƒŠƒK[j
-	bool IsKeyTriggered(int keyCode) const {
-		if (keyCode < 0 || keyCode >= 256) return false;
-		return m_keys[keyCode].isPressed && !m_keys[keyCode].wasPressed;
-	}
+    //!@}
+    //--------------------------------------------------------------
+    //! @name ã‚­ãƒ¼ãƒœãƒ¼ãƒ‰ã®åˆ¤å®š
+    //--------------------------------------------------------------
+    //!@{
 
-	// —£‚µ‚½uŠÔ‚¾‚¯ truei—£‚µƒgƒŠƒK[j
-	bool IsKeyReleased(int keyCode) const {
-		if (keyCode < 0 || keyCode >= 256) return false;
-		return !m_keys[keyCode].isPressed && m_keys[keyCode].wasPressed;
-	}
+    //  ã‚­ãƒ¼ãŒæŠ¼ã•ã‚Œã¦ã„ã‚‹é–“ã¯ true ã‚’è¿”ã™
+    //! @param [in] keyCode DIK_Aã€DIK_SPACEã€DIK_RETURN ãªã©ã® DirectInput ã®ã‚­ãƒ¼ã®å®šæ•°ã€‚0ã€œ255 ã®ç¯„å›²å¤–ã¯ false ã‚’è¿”ã™
+    bool IsKeyPressed(int keyCode) const {
+        if (keyCode < 0 || keyCode >= 256) return false;
+        return m_keys[keyCode].isPressed;
+    }
 
-	// Œ»İ‰½ƒ~ƒŠ•b‰Ÿ‚³‚ê‘±‚¯‚Ä‚¢‚é‚©
-	//   ‰Ÿ‚³‚ê‚Ä‚¢‚È‚¢‚Í 0
-	DWORD GetKeyHoldTime(int keyCode) const {
-		if (keyCode < 0 || keyCode >= 256) return 0;
-		return m_keys[keyCode].pressDuration;
-	}
+    //  ã‚­ãƒ¼ã‚’æŠ¼ã—å§‹ã‚ãŸãƒ•ãƒ¬ãƒ¼ãƒ ã ã‘ true ã‚’è¿”ã™
+    //! @param [in] keyCode DirectInput ã®ã‚­ãƒ¼ã®å®šæ•°ã€‚0ã€œ255 ã®ç¯„å›²å¤–ã¯ false ã‚’è¿”ã™
+    bool IsKeyTriggered(int keyCode) const {
+        if (keyCode < 0 || keyCode >= 256) return false;
+        return m_keys[keyCode].isPressed && !m_keys[keyCode].wasPressed;
+    }
 
-	// ÅŒã‚É—£‚³‚ê‚½A‰½ƒ~ƒŠ•b‰Ÿ‚³‚ê‚Ä‚¢‚½‚©
-	//   iIsKeyReleased() ‚ª true ‚ÌƒtƒŒ[ƒ€‚Åg‚¤‚Æu‚»‚Ì‰Ÿ‰ºŠÔv‚ªæ‚ê‚éj
-	DWORD GetKeyLastHoldTime(int keyCode) const {
-		if (keyCode < 0 || keyCode >= 256) return 0;
-		return m_keys[keyCode].lastHoldTime;
-	}
+    //  ã‚­ãƒ¼ã‚’é›¢ã—ãŸãƒ•ãƒ¬ãƒ¼ãƒ ã ã‘ true ã‚’è¿”ã™
+    //! @param [in] keyCode DirectInput ã®ã‚­ãƒ¼ã®å®šæ•°ã€‚0ã€œ255 ã®ç¯„å›²å¤–ã¯ false ã‚’è¿”ã™
+    bool IsKeyReleased(int keyCode) const {
+        if (keyCode < 0 || keyCode >= 256) return false;
+        return !m_keys[keyCode].isPressed && m_keys[keyCode].wasPressed;
+    }
 
-	//==========================================================================
-	// yƒ}ƒEƒXƒ{ƒ^ƒ“z”»’èŠÖ”
-	//==========================================================================
-	bool  IsMousePressed(MouseButton btn) const { return  m_mouseButtons[btn].isPressed && true; }
-	bool  IsMouseTriggered(MouseButton btn) const { return  m_mouseButtons[btn].isPressed && !m_mouseButtons[btn].wasPressed; }
-	bool  IsMouseReleased(MouseButton btn) const { return !m_mouseButtons[btn].isPressed && m_mouseButtons[btn].wasPressed; }
-	DWORD GetMouseHoldTime(MouseButton btn) const { return m_mouseButtons[btn].pressDuration; }
-	DWORD GetMouseLastHoldTime(MouseButton btn) const { return m_mouseButtons[btn].lastHoldTime; }
+    //  ã‚­ãƒ¼ã‚’æŠ¼ã—å§‹ã‚ã¦ã‹ã‚‰ã®æ™‚é–“ï¼ˆãƒŸãƒªç§’ï¼‰ã‚’è¿”ã™ã€‚æŠ¼ã•ã‚Œã¦ã„ãªã„é–“ã¯ 0
+    //! @param [in] keyCode DirectInput ã®ã‚­ãƒ¼ã®å®šæ•°ã€‚0ã€œ255 ã®ç¯„å›²å¤–ã¯ 0 ã‚’è¿”ã™
+    DWORD GetKeyHoldTime(int keyCode) const {
+        if (keyCode < 0 || keyCode >= 256) return 0;
+        return m_keys[keyCode].pressDuration;
+    }
 
-	//==========================================================================
-	// yƒ}ƒEƒXÀ•WziCDirectInput ‚ÉŠÛ“Š‚°‚·‚é‚¾‚¯‚Ìƒ‰ƒbƒp[j
-	//==========================================================================
-	int GetMouseX() const { return CDirectInput::GetInstance().GetMousePosX(); }
-	int GetMouseY() const { return CDirectInput::GetInstance().GetMousePosY(); }
-	int GetMouseWheelDelta() const { return CDirectInput::GetInstance().GetMouseWheelDelta(); }
+    //  ã‚­ãƒ¼ãŒæœ€å¾Œã«é›¢ã•ã‚ŒãŸã¨ãã«æŠ¼ã•ã‚Œã¦ã„ãŸæ™‚é–“ï¼ˆãƒŸãƒªç§’ï¼‰ã‚’è¿”ã™
+    //! @param  [in] keyCode DirectInput ã®ã‚­ãƒ¼ã®å®šæ•°ã€‚0ã€œ255 ã®ç¯„å›²å¤–ã¯ 0 ã‚’è¿”ã™
+    //! @detail IsKeyReleased ãŒ true ã®ãƒ•ãƒ¬ãƒ¼ãƒ ã§å‘¼ã¶ã¨ã€é›¢ã—ãŸã°ã‹ã‚Šã®æŠ¼ä¸‹ã®æ™‚é–“ãŒå¾—ã‚‰ã‚Œã¾ã™ã€‚
+    DWORD GetKeyLastHoldTime(int keyCode) const {
+        if (keyCode < 0 || keyCode >= 256) return 0;
+        return m_keys[keyCode].lastHoldTime;
+    }
+
+    //!@}
+    //--------------------------------------------------------------
+    //! @name ãƒã‚¦ã‚¹ãƒœã‚¿ãƒ³ã®åˆ¤å®š
+    //--------------------------------------------------------------
+    //!@{
+
+    //  ãƒã‚¦ã‚¹ãƒœã‚¿ãƒ³ãŒæŠ¼ã•ã‚Œã¦ã„ã‚‹é–“ã¯ true ã‚’è¿”ã™
+    bool  IsMousePressed(MouseButton btn) const { return  m_mouseButtons[btn].isPressed && true; }
+
+    //  ãƒã‚¦ã‚¹ãƒœã‚¿ãƒ³ã‚’æŠ¼ã—å§‹ã‚ãŸãƒ•ãƒ¬ãƒ¼ãƒ ã ã‘ true ã‚’è¿”ã™
+    bool  IsMouseTriggered(MouseButton btn) const { return  m_mouseButtons[btn].isPressed && !m_mouseButtons[btn].wasPressed; }
+
+    //  ãƒã‚¦ã‚¹ãƒœã‚¿ãƒ³ã‚’é›¢ã—ãŸãƒ•ãƒ¬ãƒ¼ãƒ ã ã‘ true ã‚’è¿”ã™
+    bool  IsMouseReleased(MouseButton btn) const { return !m_mouseButtons[btn].isPressed && m_mouseButtons[btn].wasPressed; }
+
+    //  ãƒã‚¦ã‚¹ãƒœã‚¿ãƒ³ã‚’æŠ¼ã—å§‹ã‚ã¦ã‹ã‚‰ã®æ™‚é–“ï¼ˆãƒŸãƒªç§’ï¼‰ã‚’è¿”ã™ã€‚æŠ¼ã•ã‚Œã¦ã„ãªã„é–“ã¯ 0
+    DWORD GetMouseHoldTime(MouseButton btn) const { return m_mouseButtons[btn].pressDuration; }
+
+    //  ãƒã‚¦ã‚¹ãƒœã‚¿ãƒ³ãŒæœ€å¾Œã«é›¢ã•ã‚ŒãŸã¨ãã«æŠ¼ã•ã‚Œã¦ã„ãŸæ™‚é–“ï¼ˆãƒŸãƒªç§’ï¼‰ã‚’è¿”ã™
+    DWORD GetMouseLastHoldTime(MouseButton btn) const { return m_mouseButtons[btn].lastHoldTime; }
+
+    //!@}
+    //--------------------------------------------------------------
+    //! @name ãƒã‚¦ã‚¹ã‚«ãƒ¼ã‚½ãƒ«ã¨ãƒ›ã‚¤ãƒ¼ãƒ«
+    //--------------------------------------------------------------
+    //!@{
+
+    //  ã‚¯ãƒ©ã‚¤ã‚¢ãƒ³ãƒˆé ˜åŸŸã®å·¦ä¸Šã‚’åŸç‚¹ã¨ã—ãŸãƒã‚¦ã‚¹ã‚«ãƒ¼ã‚½ãƒ«ã® X åº§æ¨™ï¼ˆãƒ”ã‚¯ã‚»ãƒ«ï¼‰
+    int GetMouseX() const { return CDirectInput::GetInstance().GetMousePosX(); }
+
+    //  ã‚¯ãƒ©ã‚¤ã‚¢ãƒ³ãƒˆé ˜åŸŸã®å·¦ä¸Šã‚’åŸç‚¹ã¨ã—ãŸãƒã‚¦ã‚¹ã‚«ãƒ¼ã‚½ãƒ«ã® Y åº§æ¨™ï¼ˆãƒ”ã‚¯ã‚»ãƒ«ï¼‰
+    int GetMouseY() const { return CDirectInput::GetInstance().GetMousePosY(); }
+
+    //  å‰ã®ãƒ•ãƒ¬ãƒ¼ãƒ ã‹ã‚‰ã®ãƒ›ã‚¤ãƒ¼ãƒ«ã®å›è»¢é‡
+    int GetMouseWheelDelta() const { return CDirectInput::GetInstance().GetMouseWheelDelta(); }
+
+    //!@}
 };

@@ -1,1028 +1,1081 @@
+//----------------------------------------------------------------------------
+//! @file  collision.cpp
+//! @brief çƒãƒ»AABBãƒ»OBBãƒ»å††æŸ±ãƒ»ã‚«ãƒ—ã‚»ãƒ«ãªã©ã®å¢ƒç•Œå½¢çŠ¶ã®å½“ãŸã‚Šåˆ¤å®šã¨è·é›¢ã®è¨ˆç®—
+//----------------------------------------------------------------------------
 #include    "commontypes.h"
-#include	"collision.h"
+#include    "collision.h"
 
 namespace GM31 {
-	namespace GE {
-		namespace {}
-		namespace Collision {
+    namespace GE {
+        namespace {}
+        namespace Collision {
+
+            //----------------------------------------------------------------------------
+            //! åˆ†é›¢è»¸ã¸æŠ•å½±ã—ãŸ2ã¤ã® OBB ã®é•·ã•ã‚’æ¯”ã¹ã€é‡ãªã£ã¦ã„ã‚‹ã‹ã‚’åˆ¤å®šã™ã‚‹
+            //! @param  [in] ObbA        1ã¤ç›®ã® OBB
+            //! @param  [in] ObbB        2ã¤ç›®ã® OBB
+            //! @param  [in] vecSeparate åˆ†é›¢è»¸
+            //! @param  [in] vecDistance 2ã¤ã® OBB ã®ä¸­å¿ƒã‚’çµã‚“ã ãƒ™ã‚¯ãƒˆãƒ«
+            //! @retval true             å¸¸ã« trueã€‚åˆ†é›¢è»¸ã«ã‚ˆã‚‹åˆ¤å®šã¯å®Ÿè£…ã—ã¦ã„ãªã„
+            //----------------------------------------------------------------------------
+            bool CompareLengthOBB(
+                const BoundingBoxOBB& ObbA,
+                const BoundingBoxOBB& ObbB,
+                const Vector3& vecSeparate,
+                const Vector3& vecDistance)
+            {
+                return true;
+            }
+
+            //----------------------------------------------------------------------------
+            //! ç·šåˆ†ã‚’ä¸­å¿ƒç·šã¨ã—ã€XY å¹³é¢ä¸Šã§ç·šåˆ†ã«ç›´äº¤ã™ã‚‹æ–¹å‘ã¸æŒ‡å®šã®å¹…ã‚’æŒã¤å››è§’å½¢ã®4é ‚ç‚¹ã‚’æ±‚ã‚ã‚‹
+            //! @param  [in]  startpos ç·šåˆ†ã®å§‹ç‚¹
+            //! @param  [in]  endpos   ç·šåˆ†ã®çµ‚ç‚¹
+            //! @param  [out] v        4é ‚ç‚¹ã®æ›¸ãè¾¼ã¿å…ˆã€‚å§‹ç‚¹ã®ç‰‡å´ã€çµ‚ç‚¹ã®ç‰‡å´ã€å§‹ç‚¹ã®åå¯¾å´ã€çµ‚ç‚¹ã®åå¯¾å´ã®é †
+            //! @param  [in]  width    å››è§’å½¢ã®å¹…
+            //----------------------------------------------------------------------------
+            void CalcQuadOrientedLine(
+                Vector3 startpos,
+                Vector3 endpos,
+                Vector3* v,
+                float width)
+            {
+
+                // ç·šåˆ†ã¨ Z è»¸ã®ä¸¡æ–¹ã«ç›´äº¤ã™ã‚‹å‘ãã¸å¹…ã‚’åºƒã’ã‚‹
+                Vector3 zaxis(0, 0, 1);
+                Vector3 line = endpos - startpos;
+
+                Vector3 ans;
+                ans = line.Cross(zaxis);
+                ans.Normalize();
+
+                Vector3 startposplus = startpos + ans * width / 2.0f;
+                Vector3 startposminus = startpos - ans * width / 2.0f;
+
+                Vector3 endposplus = endpos + ans * width / 2.0f;
+                Vector3 endposminus = endpos - ans * width / 2.0f;
+
+                v[0] = startposplus;
+                v[1] = endposplus;
+
+                v[2] = startposminus;
+                v[3] = endposminus;
+
+            }
+
+            //----------------------------------------------------------------------------
+            //! ç·šåˆ†ã‚’ä¸­å¿ƒç·šã¨ã—ã€ç·šåˆ†ã¨ up ã®ä¸¡æ–¹ã«ç›´äº¤ã™ã‚‹æ–¹å‘ã¸æŒ‡å®šã®å¹…ã‚’æŒã¤å››è§’å½¢ã®4é ‚ç‚¹ã‚’æ±‚ã‚ã‚‹
+            //! @param  [in]  startpos ç·šåˆ†ã®å§‹ç‚¹
+            //! @param  [in]  endpos   ç·šåˆ†ã®çµ‚ç‚¹
+            //! @param  [in]  up       å››è§’å½¢ã®é¢ã®æ³•ç·šã«ã‚ãŸã‚‹å‘ãã€‚ç·šåˆ†ã¨å¹³è¡Œã§ã‚ã£ã¦ã¯ãªã‚‰ãªã„
+            //! @param  [out] v        4é ‚ç‚¹ã®æ›¸ãè¾¼ã¿å…ˆã€‚å§‹ç‚¹ã®ç‰‡å´ã€çµ‚ç‚¹ã®ç‰‡å´ã€å§‹ç‚¹ã®åå¯¾å´ã€çµ‚ç‚¹ã®åå¯¾å´ã®é †
+            //! @param  [in]  width    å››è§’å½¢ã®å¹…
+            //----------------------------------------------------------------------------
+            void CalcQuadOrientedLine(
+                Vector3 startpos,
+                Vector3 endpos,
+                Vector3 up,
+                Vector3* v,
+                float width)
+            {
+
+                Vector3 zaxis = up;
+                Vector3 line = endpos - startpos;
+
+                Vector3 ans;
+                ans = line.Cross(zaxis);
+                ans.Normalize();
+
+                Vector3 startposplus = startpos + ans * width / 2.0f;
+                Vector3 startposminus = startpos - ans * width / 2.0f;
+
+                Vector3 endposplus = endpos + ans * width / 2.0f;
+                Vector3 endposminus = endpos - ans * width / 2.0f;
+
+                v[0] = startposplus;
+                v[1] = endposplus;
+
+                v[2] = startposminus;
+                v[3] = endposminus;
+
+            }
+
+
+
+            //----------------------------------------------------------------------------
+            //! ç·šåˆ†ã‚’å»¶ã°ã—ãŸç›´ç·šã¨ç‚¹ã®è·é›¢ã‚’æ±‚ã‚ã‚‹
+            //----------------------------------------------------------------------------
+            float calcPointLineDist(
+                const Vector3& point,
+                const Segment& segment,
+                Vector3& intersectionpoint,
+                float& t) {
 
-			// OBB‚Ìd‚È‚è‚ğ”»’è‚·‚é
-			bool CompareLengthOBB(
-				const BoundingBoxOBB& ObbA,		// OBB-A
-				const BoundingBoxOBB& ObbB,		// OBB-B
-				const Vector3& vecSeparate,		// •ª—£²
-				const Vector3& vecDistance)		// ’†SÀ•W‚ğŒ‹‚ñ‚¾ƒxƒNƒgƒ‹
-			{
-				// ‰Û‘èNO 03 [OBB“–‚½‚è”»’è]‚ÅŠ®¬‚³‚¹‚Ä‚­‚¾‚³‚¢
+                float distance = 0.0f;
 
+                double ABx = segment.endpoint.x - segment.startpoint.x;
+                double ABy = segment.endpoint.y - segment.startpoint.y;
+                double ABz = segment.endpoint.z - segment.startpoint.z;
 
+                double APx = point.x - segment.startpoint.x;
+                double APy = point.y - segment.startpoint.y;
+                double APz = point.z - segment.startpoint.z;
 
-				return true;
-			}
+                double AB2 = ABx * ABx + ABy * ABy + ABz * ABz;    // ç·šåˆ† AB ã®é•·ã•ã®2ä¹—
 
-			// ü•ª‚É•½s‚È—^‚¦‚ç‚ê‚½•‚Ì‚SŠpŒ`‚ÌÀ•W‚ğ‹‚ß‚é
-			void CalcQuadOrientedLine(
-				Vector3 startpos,
-				Vector3 endpos,
-				Vector3* v,
-				float width)
-			{
+                double ABdotAP = ABx * APx + ABy * APy + ABz * APz;
 
-				// ‚’¼‚ÈƒxƒNƒgƒ‹‚ğ‹‚ß‚é	
-				Vector3 zaxis(0, 0, 1);
-				Vector3 line = endpos - startpos;
+                // AP ã‚’ AB ã¸å°„å½±ã—ãŸé•·ã•ã‚’ AB ã®é•·ã•ã§å‰²ã£ãŸã€å‚ç·šã®è¶³ã®ä½ç½®ã€‚å§‹ç‚¹ãŒ 0ã€çµ‚ç‚¹ãŒ 1
+                double tt = ABdotAP / AB2;
 
-				Vector3 ans;
-				ans = line.Cross(zaxis);					// ŠOÏ
-				ans.Normalize();							// ³‹K‰»
+                intersectionpoint.x = static_cast<float>(segment.startpoint.x + ABx * tt);
+                intersectionpoint.y = static_cast<float>(segment.startpoint.y + ABy * tt);
+                intersectionpoint.z = static_cast<float>(segment.startpoint.z + ABz * tt);
 
-				Vector3 startposplus = startpos + ans * width / 2.0f;
-				Vector3 startposminus = startpos - ans * width / 2.0f;
+                t = static_cast<float>(tt);
+                distance = (intersectionpoint - point).Length();
+                return distance;
+            }
+
+            //----------------------------------------------------------------------------
+            //! ç·šåˆ†ã¨ç‚¹ã®è·é›¢ã‚’æ±‚ã‚ã‚‹
+            //----------------------------------------------------------------------------
+            float calcPointSegmentDist(
+                const Vector3& p,
+                const Segment& segment,
+                Vector3& intersectionpoint,
+                float& t) {
+
+                float distance = calcPointLineDist(p, segment, intersectionpoint, t);
+
+                // å‚ç·šã®è¶³ãŒå§‹ç‚¹ã‚ˆã‚Šå¤–å´ã«ã‚ã‚‹å ´åˆã¯ã€å§‹ç‚¹ãŒç·šåˆ†ä¸Šã§æœ€ã‚‚è¿‘ã„ç‚¹
+                if (t < 0.0f) {
 
-				Vector3 endposplus = endpos + ans * width / 2.0f;
-				Vector3 endposminus = endpos - ans * width / 2.0f;
+                    intersectionpoint = segment.startpoint;
 
-				v[0] = startposplus;
-				v[1] = endposplus;
+                    float l = (p - intersectionpoint).Length();
 
-				v[2] = startposminus;
-				v[3] = endposminus;
+                    return l;
+                }
 
-			}
+                // å‚ç·šã®è¶³ãŒçµ‚ç‚¹ã‚ˆã‚Šå¤–å´ã«ã‚ã‚‹å ´åˆã¯ã€çµ‚ç‚¹ãŒç·šåˆ†ä¸Šã§æœ€ã‚‚è¿‘ã„ç‚¹
+                if (t > 1.0f) {
 
-			// ü•ª‚É•½s‚È—^‚¦‚ç‚ê‚½•‚Ì‚SŠpŒ`‚ÌÀ•W‚ğ‹‚ß‚é
-			void CalcQuadOrientedLine(
-				Vector3 startpos,
-				Vector3 endpos,
-				Vector3 up,
-				Vector3* v,
-				float width)
-			{
+                    intersectionpoint = segment.endpoint;
 
-				// ‚’¼‚ÈƒxƒNƒgƒ‹‚ğ‹‚ß‚é	
-				Vector3 zaxis = up;
-				Vector3 line = endpos - startpos;
+                    float l = (p - intersectionpoint).Length();
 
+                    return l;
+                }
+
+                return distance;
+            }
 
+            //----------------------------------------------------------------------------
+            //! å††æŸ±ã¨çƒã®å½“ãŸã‚Šã‚’åˆ¤å®šã™ã‚‹
+            //----------------------------------------------------------------------------
+            bool CollisionSphereCylinder(BoundingSphere sphere, BoundingCylinder cylinder)
+            {
+                Vector3 intersectionpoint;    // å††æŸ±ã®ä¸­å¿ƒç·šä¸Šã§ã€çƒã®ä¸­å¿ƒã«æœ€ã‚‚è¿‘ã„ç‚¹
+                float t{};
 
-				Vector3 ans;
-				ans = line.Cross(zaxis);					// ŠOÏ
-				ans.Normalize();							// ³‹K‰»
+                Segment seg;
+                seg.startpoint = cylinder.bottom;
+                seg.endpoint = cylinder.top;
 
-				Vector3 startposplus = startpos + ans * width / 2.0f;
-				Vector3 startposminus = startpos - ans * width / 2.0f;
+                float length = calcPointSegmentDist(
+                    sphere.center,
+                    seg,
+                    intersectionpoint,
+                    t);
+
+                // çƒã®ä¸­å¿ƒã¨ä¸­å¿ƒç·šã®è·é›¢ãŒåŠå¾„ã®å’Œã‚ˆã‚Šå¤§ãã„å ´åˆã¯ã€ã©ã®å‘ãã§ã‚‚å½“ãŸã‚‰ãªã„
+                if (length > sphere.radius + cylinder.radius) {
+                    return false;
+                }
 
-				Vector3 endposplus = endpos + ans * width / 2.0f;
-				Vector3 endposminus = endpos - ans * width / 2.0f;
+                // çƒã®ä¸­å¿ƒãŒåº•é¢ã‚ˆã‚Šå¤–å´ã«ã‚ã‚‹å ´åˆã¯ã€å††æŸ±ã‚’å›²ã‚€ç®±ã¨çƒã®è·é›¢ã§åˆ¤å®šã™ã‚‹
+                if (t < 0) {
+                    BoundingBoxAABB aabb;
 
-				v[0] = startposplus;
-				v[1] = endposplus;
+                    aabb.max.x = cylinder.top.x + cylinder.radius;
+                    aabb.max.y = cylinder.top.y;
+                    aabb.max.z = cylinder.top.z + cylinder.radius;
 
-				v[2] = startposminus;
-				v[3] = endposminus;
+                    aabb.min.x = cylinder.bottom.x - cylinder.radius;
+                    aabb.min.y = cylinder.bottom.y;
+                    aabb.min.z = cylinder.bottom.z - cylinder.radius;
 
-			}
+                    float length = SqDistPointAABB(sphere.center, aabb);
+                    length = sqrt(length);
 
+                    if (length < sphere.radius) {
+                        return true;
+                    }
+                }
+                // çƒã®ä¸­å¿ƒãŒä¸Šé¢ã‚ˆã‚Šå¤–å´ã«ã‚ã‚‹å ´åˆã‚‚ã€å††æŸ±ã‚’å›²ã‚€ç®±ã¨çƒã®è·é›¢ã§åˆ¤å®šã™ã‚‹
+                else if (t > 1) {
+                    BoundingBoxAABB aabb;
 
+                    aabb.max.x = cylinder.top.x + cylinder.radius;
+                    aabb.max.y = cylinder.top.y;
+                    aabb.max.z = cylinder.top.z + cylinder.radius;
 
-			// ’¼ü‚Æ“_‚Ì‹——£‚ğ‹‚ß‚é
-			float calcPointLineDist(
-				const Vector3& point,
-				const Segment& segment,
-				Vector3& intersectionpoint,
-				float& t) {
-
-				float distance = 0.0f;
-
-				// ü•ª‚ÌƒxƒNƒgƒ‹‚ğ‹‚ß‚é
-				double ABx = segment.endpoint.x - segment.startpoint.x;
-				double ABy = segment.endpoint.y - segment.startpoint.y;
-				double ABz = segment.endpoint.z - segment.startpoint.z;
-
-				// ü•ª‚Ìn“_‚Æ“_‚ğŒ‹‚ÔƒxƒNƒgƒ‹‚ğ‹‚ß‚é
-				double APx = point.x - segment.startpoint.x;
-				double APy = point.y - segment.startpoint.y;
-				double APz = point.z - segment.startpoint.z;
-
-				// ü•ªAB‚Ì’·‚³‚ğ‹‚ß‚é
-				double AB2 = ABx * ABx + ABy * ABy + ABz * ABz;
-
-				// ABƒxƒNƒgƒ‹‚ÆAPƒxƒNƒgƒ‹‚Ì“àÏ‚ğŒvZ‚·‚éiË‰e‚µ‚½’·‚³‚ğ‹‚ß‚éj
-				double ABdotAP = ABx * APx + ABy * APy + ABz * APz;
-
-				// tt‚ğŒvZ
-				double tt = ABdotAP / AB2;
-
-				// ‚ü‚Ì‘«
-				intersectionpoint.x = static_cast<float>(segment.startpoint.x + ABx * tt);
-				intersectionpoint.y = static_cast<float>(segment.startpoint.y + ABy * tt);
-				intersectionpoint.z = static_cast<float>(segment.startpoint.z + ABz * tt);
-
-				t = static_cast<float>(tt);
-				// ‚ü‚Ì‘«‚Ì’·‚³
-				distance = (intersectionpoint - point).Length();
-				return distance;
-			}
-
-			// ü•ª‚Æ’¼ü‚Ì’·‚³‚ğ‹‚ß‚é
-			float calcPointSegmentDist(
-				const Vector3& p,
-				const Segment& segment,
-				Vector3& intersectionpoint,
-				float& t) {
-
-				float distance = calcPointLineDist(p, segment, intersectionpoint, t);
-
-				// Œğ“_‚ªü•ª‚ÌŠO‚É‚ ‚éin“_‚É‹ß‚¢j
-				if (t < 0.0f) {
-
-					intersectionpoint = segment.startpoint;		// ŠJn“_‚ªŒğ“_
-
-					float l = (p - intersectionpoint).Length();	// Œğ“_‚Æ‚Ì‹——£‚ğ‹‚ß‚é
-
-					return l;
-				}
-
-				// Œğ“_‚ªü•ª‚ÌŠO‚É‚ ‚éiI“_‚É‹ß‚¢j
-				if (t > 1.0f) {
-
-					intersectionpoint = segment.endpoint;		// I“_‚ªŒğ“_
-
-					float l = (p - intersectionpoint).Length();	// Œğ“_‚Æ‚Ì‹——£‚ğ‹‚ß‚é
-
-					return l;
-				}
-
-				// Œğ“_‚ªü•ªã‚É‚ ‚éi‚Oƒ‚”ƒ‚Pj
-				return distance;
-			}
-
-			// ü•ª‚Æ“_‚Ì‹——£‚ğ‹‚ß‚é•û–@‚ğg—p‚·‚é
-			bool CollisionSphereCylinder(BoundingSphere sphere, BoundingCylinder cylinder)
-			{
-				// ‚ü‚Ì‘«	
-				Vector3 intersectionpoint;
-				float t{};
-
-				Segment seg;
-				seg.startpoint = cylinder.bottom;
-				seg.endpoint = cylinder.top;
-
-				// ‹…‚Ì’†S‚Æü•ª‚Ì‹——£‚ğ‹‚ß‚é
-				float length = calcPointSegmentDist(
-					sphere.center,
-					seg,
-					intersectionpoint,
-					t);
-
-				// ‹…‚Ì’†S‚Æü•ª‚Ì‹——£‚ª”¼Œa‚æ‚è¬‚³‚¢ê‡‚Í“–‚½‚Á‚Ä‚¢‚é
-				if (length > sphere.radius + cylinder.radius) {
-					return false;
-				}
-
-				// ü•ª‚Ìn“_‚É‹ß‚¢
-				if (t < 0) {
-					BoundingBoxAABB aabb;
-
-					aabb.max.x = cylinder.top.x + cylinder.radius;
-					aabb.max.y = cylinder.top.y;
-					aabb.max.z = cylinder.top.z + cylinder.radius;
-
-					aabb.min.x = cylinder.bottom.x - cylinder.radius;
-					aabb.min.y = cylinder.bottom.y;
-					aabb.min.z = cylinder.bottom.z - cylinder.radius;
-
-					float length = SqDistPointAABB(sphere.center, aabb);
-					length = sqrt(length);
-
-					if (length < sphere.radius) {
-						return true;
-					}
-				}
-				// ü•ª‚ÌI“_‚É‹ß‚¢
-				else if (t > 1) {
-					BoundingBoxAABB aabb;
-
-					aabb.max.x = cylinder.top.x + cylinder.radius;
-					aabb.max.y = cylinder.top.y;
-					aabb.max.z = cylinder.top.z + cylinder.radius;
-
-					aabb.min.x = cylinder.bottom.x - cylinder.radius;
-					aabb.min.y = cylinder.bottom.y;
-					aabb.min.z = cylinder.bottom.z - cylinder.radius;
-
-					float length = SqDistPointAABB(sphere.center, aabb);
-					length = sqrt(length);
-
-					if (length < sphere.radius) {
-						return true;
-					}
-				}
-				// ü•ª‚Ìn“_‚ÆI“_‚ÌŠÔ‚É‚ ‚é‚©H
-				else {
-					return true;
-				}
-
-				return false;
-			}
-
-			// ‹…
-			bool CollisionSphere(BoundingSphere p1, BoundingSphere p2)
-			{
-
-				double length = (p1.center - p2.center).Length();
-
-				double radiussum = p1.radius + p2.radius;
-
-				return length <= radiussum;
-			}
-
-			// OBB‚Ì“–‚½‚è”»’è‚ğs‚¤
-			bool CollisionOBB(
-				const BoundingBoxOBB& obbA,
-				const BoundingBoxOBB& obbB) {
-
-				// ‰Û‘èNO 03 [OBB“–‚½‚è”»’è]‚ÅŠ®¬‚³‚¹‚Ä‚­‚¾‚³‚¢
-
-				return true;
-			}
-
-			// AABB
-			bool CollisionAABB(BoundingBoxAABB p1, BoundingBoxAABB p2) {
-
-				// XÀ•W
-				if (p1.max.x < p2.min.x) {
-					return false;
-				}
-
-				if (p1.min.x > p2.max.x) {
-					return false;
-				}
-
-				// YÀ•W
-				if (p1.max.y < p2.min.y) {
-					return false;
-				}
-
-				if (p1.min.y > p2.max.y) {
-					return false;
-				}
-
-				// ZÀ•W
-				if (p1.max.z < p2.min.z) {
-					return false;
-				}
-
-				if (p1.min.z > p2.max.z) {
-					return false;
-				}
-
-				return true;
-			}
-
-
-			BoundingBoxAABB SetAABB(Vector3 centerposition, float width, float height, float depth) {
-
-				BoundingBoxAABB aabb{};
-
-				width = fabs(width);
-				height = fabs(height);
-				depth = fabs(depth);
-
-				aabb.min.x = centerposition.x - width / 2.0f;
-				aabb.min.y = centerposition.y - height / 2.0f;
-				aabb.min.z = centerposition.z - depth / 2.0f;
-
-				aabb.max.x = centerposition.x + width / 2.0f;
-				aabb.max.y = centerposition.y + height / 2.0f;
-				aabb.max.z = centerposition.z + depth / 2.0f;
-
-				return aabb;
-			}
-
-			// AABB‚Æ“_‚Ì‚à‚Á‚Æ‹ß‚¢“_‚ğ‹‚ß‚é
-			void ClosestPtPointAABB(Vector3 p, BoundingBoxAABB aabb, Vector3& q)
-			{
-				q.x = std::max(aabb.min.x, std::min(p.x, aabb.max.x));
-				q.y = std::max(aabb.min.y, std::min(p.y, aabb.max.y));
-				q.z = std::max(aabb.min.z, std::min(p.z, aabb.max.z));
-			}
-
-			// AABB‚Æ“_‚Ì‹——£‚ğ‹‚ß‚éi‚Qæj
-			float SqDistPointAABB(Vector3 p, BoundingBoxAABB aabb)
-			{
-				float sqDist = 0.0f;
-
-				if (p.x < aabb.min.x) sqDist += (aabb.min.x - p.x) * (aabb.min.x - p.x);
-				if (p.x > aabb.max.x) sqDist += (p.x - aabb.max.x) * (p.x - aabb.max.x);
-
-				if (p.y < aabb.min.y) sqDist += (aabb.min.y - p.y) * (aabb.min.y - p.y);
-				if (p.y > aabb.max.y) sqDist += (p.y - aabb.max.y) * (p.y - aabb.max.y);
-
-				if (p.z < aabb.min.z) sqDist += (aabb.min.z - p.z) * (aabb.min.z - p.z);
-				if (p.z > aabb.max.z) sqDist += (p.z - aabb.max.z) * (p.z - aabb.max.z);
-
-				return sqDist;
-			}
-
-			// AABB‚Æ‹…‚Ì“–‚½‚è”»’è
-			bool CollisionSphereAABB(
-				BoundingSphere sphere,
-				BoundingBoxAABB aabb)
-			{
-				// AABB‚Æ“_‚Ì‹——£‚ğ‹‚ß‚é
-				float lng = SqDistPointAABB(sphere.center, aabb);
-
-				if (lng < sphere.radius * sphere.radius)
-				{
-					return true;
-				}
-
-				return false;
-			}
-
-			// OBB‚Æ“_‚Ì‚à‚Á‚Æ‹ß‚¢“_‚ğ‹‚ß‚é
-			void ClosestPtPointOBB(Vector3 point, BoundingBoxOBB obb, Vector3& answer)
-			{
-				// “_‚©‚çOBB‚Ì’†S‚Ö‚ÌƒxƒNƒgƒ‹(·•ª‚ğ‹‚ß‚½)
-				Vector3 diff = point - obb.worldcenter;
-
-				answer = obb.worldcenter;
-
-				// OBB‚Ìƒ[ƒJƒ‹À•W‚É•ÏŠ·i²‚Í³‹K‰»‚³‚ê‚Ä‚¢‚é‚±‚Æ‚ğ‘O’ñ‚Æ‚·‚éj
-				float obbaxisx = diff.Dot(obb.axisX);
-				float obbaxisy = diff.Dot(obb.axisY);
-				float obbaxisz = diff.Dot(obb.axisZ);
-
-				// OBB‚ÌŠe²‚É‰ˆ‚Á‚½Å‹ßÚ“_‚ğ‹‚ß‚é
-				obbaxisx = std::clamp(obbaxisx, -0.5f * obb.lengthx, 0.5f * obb.lengthx);
-				obbaxisy = std::clamp(obbaxisy, -0.5f * obb.lengthy, 0.5f * obb.lengthy);
-				obbaxisz = std::clamp(obbaxisz, -0.5f * obb.lengthz, 0.5f * obb.lengthz);
-
-				// ƒ[ƒ‹ƒhÀ•W‚É•ÏŠ·
-				answer = obb.worldcenter + obb.axisX * obbaxisx + obb.axisY * obbaxisy + obb.axisZ * obbaxisz;
-			}
-
-			// OBB‚Æ“_‚Ì‹——£‚ğ‹‚ß‚é
-			float DistPointOBB(Vector3 point, BoundingBoxOBB obb)
-			{
-				Vector3 answer{};
-
-				// OBB‚Æ“_‚Ì‚à‚Á‚Æ‹ß‚¢“_‚ğ‹‚ß‚é
-				ClosestPtPointOBB(point, obb, answer);
-				// ‹——£‚ğ‹‚ß‚é
-				float length = (answer - point).Length();
-
-				return length;
-			}
-
-			// OBB‚Ìİ’è
-			BoundingBoxOBB SetOBB(
-				Vector3 rot,					// p¨i‰ñ“]Šp“xj
-				Vector3 pos,					// ’†SÀ•Wiƒ[ƒ‹ƒhj
-				float width,					// •
-				float height,					// ‚‚³
-				float depth)					// ‰œs
-			{
-				BoundingBoxOBB obb{};
-
-				BoundingBoxAABB aabb = SetAABB(pos, width, height, depth);
-				obb.max = aabb.max;
-				obb.min = aabb.min;
-
-				Matrix4x4 mtx = Matrix4x4::CreateFromYawPitchRoll(rot.y, rot.x, rot.z);
-
-				obb.axisX = Vector3(mtx._11, mtx._12, mtx._13);
-				obb.axisY = Vector3(mtx._21, mtx._22, mtx._23);
-				obb.axisZ = Vector3(mtx._31, mtx._32, mtx._33);
-
-				obb.lengthx = width;
-				obb.lengthy = height;
-				obb.lengthz = depth;
-
-				obb.worldcenter = pos;
-				obb.center = Vector3(0, 0, 0);
-
-				return obb;
-			}
-
-			// OBB‚Æ‹…‚Ì“–‚½‚è”»’è
-			bool CollisionSphereOBB(
-				BoundingSphere sphere,
-				BoundingBoxOBB obb)
-			{
-				// OBB‚Æ“_‚Ì‹——£‚ğ‹‚ß‚é
-				float lng = DistPointOBB(sphere.center, obb);
-
-				if (lng < sphere.radius)
-				{
-					return true;
-				}
-
-				return false;
-			}
-
-			// ƒJƒvƒZƒ‹“¯m‚Ì“–‚½‚è”»’è
-			bool CollisionCapsule(BoundingCapsule caps1, BoundingCapsule caps2)
-			{
-				// ü•ª‚Ìn“_‚ÆI“_‚ğ‹‚ß‚é
-				Segment seg1;
-				seg1.startpoint = caps1.startpoint;
-				seg1.endpoint = caps1.endpoint;
-
-				Segment seg2;
-				seg2.startpoint = caps2.startpoint;
-				seg2.endpoint = caps2.endpoint;
-
-				// ‚Q‚Â‚Ìü•ª‚ÌÅ’Z‹——£‚ğ‹‚ß‚é
-				Vector3 p1, p2;
-				float s, t;
-				float length = ClosestPtSegmentSegment(seg1, seg2, s, t, p1, p2);
-
-				// ‹…‚Ì”¼Œa‚ğl—¶‚µ‚Ä“–‚½‚è”»’è
-				if (length < caps1.radius + caps2.radius) {
-					return true;
-				}
-
-				return false;
-			}
-
-			// ü•ª‚Æü•ª‚ÌÅ’Z‹——£‚ğ‹‚ß‚é
-			float ClosestPtSegmentSegment(
-				const Segment& seg1,				// ü•ª‚P
-				const Segment& seg2, 				// ü•ª‚Q	
-				float& s,							// ü•ª‚P‚ÌÅ’Z‹——£‚Ìƒpƒ‰ƒ[ƒ^
-				float& t,							// ü•ª‚Q‚ÌÅ’Z‹——£‚Ìƒpƒ‰ƒ[ƒ^
-				Vector3& p1, 						// ü•ª‚P‚ÌÅ’Z‹——£‚Ì“_	
-				Vector3& p2) 						// ü•ª‚Q‚ÌÅ’Z‹——£‚Ì“_
-			{
-				Vector3 d1 = seg1.endpoint - seg1.startpoint;	// ü•ª‚P‚Ì•ûŒü
-				Vector3 d2 = seg2.endpoint - seg2.startpoint;	// ü•ª‚Q‚Ì•ûŒü
-				Vector3 r = seg1.startpoint - seg2.startpoint;	// ü•ª‚P‚Ìn“_‚Æü•ª‚Q‚Ìn“_‚ğŒ‹‚ÔƒxƒNƒgƒ‹
-
-				float a = d1.Dot(d1);	// ü•ª‚P‚Ì’·‚³‚Ì‚Qæ
-				float e = d2.Dot(d2);	// ü•ª‚Q‚Ì’·‚³‚Ì‚Qæ
-				float f = d2.Dot(r);	// ü•ª‚Q‚Ìn“_‚©‚çü•ª‚P‚Ìn“_‚Ö‚ÌƒxƒNƒgƒ‹‚Ì’·‚³‚Ì‚Qæ
-
-				// ü•ª‚P‚ªk‘Ş‚µ‚Ä‚¢‚È‚¢‚©H@Š‚Â@ü•ª‚Q‚ªk‘Ş‚µ‚Ä‚¢‚È‚¢‚©H
-				if (a <= 1e-5 && e <= 1e-5) {
-					s = t = 0.0f;
-					p1 = seg1.startpoint;
-					p2 = seg2.startpoint;
-					return (p1 - p2).Length();		// k‘Ş‚µ‚Ä‚¢‚éê‡‚Í“_‚Ì‹——£
-				}
-
-				if (a <= 1e-5) {					// ü•ª‚P‚ªk‘Ş‚µ‚Ä‚¢‚éê‡
-					s = 0.0f;
-					t = std::clamp(f / e, 0.0f, 1.0f);
-				}
-				else {
-					float c = d1.Dot(r);
-					if (e <= 1e-5) {	// ü•ª‚Q‚ªk‘Ş‚µ‚Ä‚¢‚éê‡
-						t = 0.0f;
-						s = std::clamp(-c / a, 0.0f, 1.0f);
-					}
-					else {
-						// ü•ª“¯m‚Ì‹——£‚ğ‹‚ß‚é
-						float b = d1.Dot(d2);
-
-						// s—ñ®‚ğ‹‚ß‚é
-						float denom = a * e - b * b; // Always nonnegative
-
-						// If segments are not parallel, compute closest point on L1 to L2 and
-						// clamp to segment S1. Else pick arbitrary s (here 0)
-
-						if (denom != 0.0f) {
-							s = std::clamp((b * f - c * e) / denom, 0.0f, 1.0f);
-						}
-						else {
-							s = 0.0f;
-						}
-
-						t = (b * s + f) / e;
-
-						if (t < 0.0f) {
-							t = 0.0f;
-							s = std::clamp(-c / a, 0.0f, 1.0f);
-						}
-						else if (t > 1.0f) {
-							t = 1.0f;
-							s = std::clamp((b - c) / a, 0.0f, 1.0f);
-						}
-					}
-				}
-
-				p1 = seg1.startpoint + d1 * s;
-				p2 = seg2.startpoint + d2 * t;
-				return (p1 - p2).Length();
-
-			}
-
-// À•W•ÏŠ·‚µ‚½Œã‚ÌBSphere‚ğ‘S’¸“_‚©‚ç‹‚ß‚é
-
-			BoundingSphere calcBSphere(const std::vector<Vector3>& vertices, const SRT transform)
-			{
-				// ’¸“_‚ª‚È‚¢ê‡‚ÌƒtƒFƒCƒ‹ƒZ[ƒt
-				if (vertices.empty()) {
-					return BoundingSphere{ Vector3(0,0,0), 0.0f };
-				}
-
-				Matrix4x4 mtx = transform.GetMatrix();
-
-				// ƒoƒOC³: reserve‚ğg‚Á‚Äƒƒ‚ƒŠŠm•Û‚Ì‚İs‚¤
-				std::vector<Vector3> transformedVertices;
-				transformedVertices.reserve(vertices.size());
-
-				// ‰Šú’l‚ğ‹É’[‚È’l‚É‚µ‚Ä‚¨‚­
-				Vector3 minVec = { FLT_MAX, FLT_MAX, FLT_MAX };
-				Vector3 maxVec = { -FLT_MAX, -FLT_MAX, -FLT_MAX };
-
-				// ‰ü‘P“_1: À•W•ÏŠ·‚ÆAABB‚ÌÅ¬/Å‘å’l‚ÌŒvZ‚ğ1‚Â‚Ìƒ‹[ƒv‚É“‡
-				for (const auto& v : vertices) {
-					Vector3 tv = Vector3::Transform(v, mtx);
-					transformedVertices.push_back(tv);
-
-					minVec.x = std::min(minVec.x, tv.x);
-					minVec.y = std::min(minVec.y, tv.y);
-					minVec.z = std::min(minVec.z, tv.z);
-
-					maxVec.x = std::max(maxVec.x, tv.x);
-					maxVec.y = std::max(maxVec.y, tv.y);
-					maxVec.z = std::max(maxVec.z, tv.z);
-				}
-
-				Vector3 center = (minVec + maxVec) / 2.0f;
-
-				// ‰ü‘P“_2: ƒ‹[ƒv“à‚Å‚Ìd‚¢•½•ûª(sqrt)ŒvZ‚ğ”ğ‚¯‚é‚½‚ßA“ñæ‹——£‚Å”äŠr‚·‚é
-				float maxRadiusSq = 0.0f;
-				for (const auto& tv : transformedVertices) {
-					// Vector3‚É LengthSquared() (“ñæ‹——£) ‚ª‚ ‚ê‚Î‚»‚ê‚ğg‚¤‚Ì‚ªƒxƒXƒg‚Å‚·
-					// –³‚¯‚ê‚ÎˆÈ‰º‚Ì‚æ‚¤‚ÉŒvZ‚µ‚Ü‚·
-					float dx = tv.x - center.x;
-					float dy = tv.y - center.y;
-					float dz = tv.z - center.z;
-					float distSq = (dx * dx) + (dy * dy) + (dz * dz);
-
-					if (distSq > maxRadiusSq) {
-						maxRadiusSq = distSq;
-					}
-				}
-
-				BoundingSphere bs;
-				bs.center = center;
-				// ÅŒã‚É1‰ñ‚¾‚¯•½•ûª‚ğŒvZ‚·‚é
-				bs.radius = std::sqrt(maxRadiusSq);
-
-				return bs;
-			}
-
-			// À•W•ÏŠ·‚µ‚½Œã‚ÌAABB‚ğ‘S’¸“_‚©‚ç‹‚ß‚é
-			BoundingBoxAABB calcAABB(
-				const std::vector<Vector3>& vertices,
-				SRT transform)
-			{
-
-				Matrix4x4 mtx = Matrix4x4::CreateFromYawPitchRoll(transform.rot.y, transform.rot.x, transform.rot.z);
-
-				std::vector<Vector3> transformedVertices(vertices.size());	
-
-				// À•W•ÏŠ·
-				for (const auto& v : vertices) {
-					transformedVertices.push_back(Vector3::Transform(v,mtx));
-				}
-
-				// AABB‚ÌÅ¬’l‚ÆÅ‘å’l‚ğ‹‚ß‚é
-				BoundingBoxAABB aabb{};
-
-				Vector3 minVec = transformedVertices.front();
-				Vector3 maxVec = transformedVertices.front();
-
-				for (const auto& v : transformedVertices) {
-					minVec.x = std::min(minVec.x, v.x);
-					minVec.y = std::min(minVec.y, v.y);
-					minVec.z = std::min(minVec.z, v.z);
-
-					maxVec.x = std::max(maxVec.x, v.x);
-					maxVec.y = std::max(maxVec.y, v.y);
-					maxVec.z = std::max(maxVec.z, v.z);
-				}
-
-				aabb.min.x = minVec.x;
-				aabb.min.y = minVec.y;
-				aabb.min.z = minVec.z;
-				aabb.max.x = maxVec.x;
-				aabb.max.y = maxVec.y;
-				aabb.max.z = maxVec.z;
-
-				return aabb;
-			}
-
-
-			// AABB‚©‚ç8’¸“_‚ğæ“¾
-			std::vector<Vector3> GetCorners(const BoundingBoxAABB& box) {
-				const auto& min = box.min;
-				const auto& max = box.max;
-
-				return {
-					Vector3(min.x, min.y, min.z),
-					Vector3(max.x, min.y, min.z),
-					Vector3(min.x, max.y, min.z),
-					Vector3(max.x, max.y, min.z),
-					Vector3(min.x, min.y, max.z),
-					Vector3(max.x, min.y, max.z),
-					Vector3(min.x, max.y, max.z),
-					Vector3(max.x, max.y, max.z)
-				};
-			}
-
-			// À•W•ÏŠ·‚µ‚½Œã‚ÌAABB‚ğ‹‚ß‚é
-			BoundingBoxAABB TransformAABB(
-				const BoundingBoxAABB& inAABB,
-				SRT transform)
-			{
-
-				std::vector<Vector3> corners = GetCorners(inAABB);	// AABB‚Ì8’¸“_‚ğæ“¾
-
-				// SRTî•ñ‚©‚çs—ñ‚ğæ“¾	
-				Matrix4x4 mtx = transform.GetMatrix();
-
-				std::vector<Vector3> transformedVertices{};
-
-				// À•W•ÏŠ·
-				for (const auto& v : corners) {
-					transformedVertices.push_back(Vector3::Transform(v, mtx));
-				}
-
-				// AABB‚ÌÅ¬’l‚ÆÅ‘å’l‚ğ‹‚ß‚é
-				BoundingBoxAABB aabb{};
-
-				Vector3 minVec = transformedVertices.front();
-				Vector3 maxVec = transformedVertices.front();
-
-				for (const auto& v : transformedVertices) {
-					minVec.x = std::min(minVec.x, v.x);
-					minVec.y = std::min(minVec.y, v.y);
-					minVec.z = std::min(minVec.z, v.z);
-
-					maxVec.x = std::max(maxVec.x, v.x);
-					maxVec.y = std::max(maxVec.y, v.y);
-					maxVec.z = std::max(maxVec.z, v.z);
-				}
-
-				aabb.min.x = minVec.x;
-				aabb.min.y = minVec.y;
-				aabb.min.z = minVec.z;
-				aabb.max.x = maxVec.x;
-				aabb.max.y = maxVec.y;
-				aabb.max.z = maxVec.z;
-
-				return aabb;
-			}
-
-			BoundingCapsule SetBoundingCapsule(
-				SRT transform,		// ƒJƒvƒZƒ‹‚Ìp¨î•ñ
-				float radius,		// ƒJƒvƒZƒ‹‚Ì”¼Œa
-				float height)		// ƒJƒvƒZƒ‹‚Ì‚‚³
-			{
-				BoundingCapsule boundingcapsule{};
-
-				boundingcapsule.radius = radius;
-
-				// p¨‚ğ•\‚·s—ñ‚ğì‚é	
-				Matrix4x4 mtx = Matrix4x4::CreateFromYawPitchRoll(
-					transform.rot.y,
-					transform.rot.x,
-					transform.rot.z);
-
-				Vector3 up = mtx.Up();
-
-				boundingcapsule.startpoint = transform.pos;
-				boundingcapsule.endpoint = transform.pos + height * up;
-
-				return boundingcapsule;
-			}
-
-			BoundingCylinder SetBoundingCylinder(
-				SRT transform,		// ‰~’Œ‚Ìp¨î•ñ
-				Cylinder cylinder)	// •`‰æ—p‚Ì‰~’Œî•ñ
-			{
-				BoundingCylinder boundingcylinder{};
-
-				boundingcylinder.radius = cylinder.GetRadius();
-				float height = cylinder.GetHeight();
-
-				Matrix4x4 mtx = Matrix4x4::CreateFromYawPitchRoll(
-					transform.rot.y,
-					transform.rot.x,
-					transform.rot.z);
-
-				Vector3 up = mtx.Up();
-
-				boundingcylinder.bottom = transform.pos;
-				boundingcylinder.top = transform.pos + height * up;
-
-				return boundingcylinder;
-			}
-
-			bool CollisionCylinder(
-				const BoundingCylinder& Cylinder1,
-				const BoundingCylinder& Cylinder2)
-			{
-				Segment seg1;
-				seg1.startpoint = Cylinder1.bottom;
-				seg1.endpoint = Cylinder1.top;
-
-				Segment seg2;
-				seg2.startpoint = Cylinder2.bottom;
-				seg2.endpoint = Cylinder2.top;
-
-				// ü•ª‚Æü•ª‚ÌÅ’Z‹——£‚ğ‹‚ß‚é
-				Vector3 p1, p2;
-				float s = 0.0f;
-				float t = 0.0f;
-
-				float distance = ClosestPtSegmentSegment(
-					seg1,				// ü•ª‚P
-					seg2, 				// ü•ª‚Q	
-					s,					// ü•ª‚P‚ÌÅ’Z‹——£‚Ìƒpƒ‰ƒ[ƒ^
-					t,					// ü•ª‚Q‚ÌÅ’Z‹——£‚Ìƒpƒ‰ƒ[ƒ^
-					p1, 				// ü•ª‚P‚ÌÅ’Z‹——£‚Ì“_	
-					p2); 				// ü•ª‚Q‚ÌÅ’Z‹——£‚Ì“_
-
-
-				// ’¼ü“¯m‚ÌÅ’Z‹——£‚ª‰~’Œ‚Ì”¼Œa‚æ‚è‘å‚«‚¢ê‡‚ÍÕ“Ë‚µ‚Ä‚¢‚È‚¢
-				if (distance > Cylinder1.radius + Cylinder2.radius) {
-					return false;	// Õ“Ë‚µ‚Ä‚¢‚È‚¢
-				}
-
-				return true;	// Õ“Ë‚µ‚Ä‚¢‚é
-			}
-
-			// ‰~’Œ‚Ì’f–Ê
-			struct Cap {
-				Vector3 center; // ‰~‚Ì’†SˆÊ’u
-				Vector3 normal; // ‰~‚Ì–@üƒxƒNƒgƒ‹i‰~’Œ‚Ì²‚Æ“¯‚¶j
-				float radius;
-			};
-
-
-			bool CapCircleIntersect(const Cap& capA, const Cap& capB) {
-				// Step 1: B‚Ì’†S‚ğA‚Ì–@ü‚ÉË‰e
-				Vector3 delta = capB.center - capA.center;
-				float distToPlane = delta.Dot(capA.normal);
-				Vector3 projectedB = capB.center - capA.normal * distToPlane;
-
-				// Step 2: A‚Ì’†S‚Æ‚Ì•½–Êã‹——£
-				float planarDist = (projectedB - capA.center).Length();
-
-				// Step 3: ”¼Œa‚Ì‡Œv‚Æ”äŠr
-				return planarDist <= (capA.radius + capB.radius);
-			}
-
-			bool CylinderCapIntersect(
-				const BoundingCylinder& c1, 
-				const BoundingCylinder& c2) 
-			{
-				// ‚»‚ê‚¼‚ê‚Ìã‰º’[‚ğ‹‚ß‚é
-				Vector3 top1 = c1.top;
-				Vector3 top2 = c2.top;
-
-				Vector3 c1axis = c1.top - c1.bottom;
-				Vector3 c2axis = c2.top - c2.bottom;
-
-				Cap c1_bottom = { c1.bottom, c1axis, c1.radius };
-				Cap c1_top = { top1,         c1axis, c1.radius };
-				Cap c2_bottom = { c2.bottom, c2axis, c2.radius };
-				Cap c2_top = { top2,         c2axis, c2.radius };
-
-				// 4’Ê‚è‚Ì‘g‚İ‡‚í‚¹‚ğŠm”Fiã‰º~ã‰ºj
-				return
-					CapCircleIntersect(c1_bottom, c2_bottom) ||
-					CapCircleIntersect(c1_bottom, c2_top) ||
-					CapCircleIntersect(c1_top, c2_bottom) ||
-					CapCircleIntersect(c1_top, c2_top);
-			}
-
-			bool PreciseCylinderCollision(
-				const BoundingCylinder& Cylinder1,
-				const BoundingCylinder& Cylinder2)
-			{
-				// ü•ª‚Æü•ª‚ÌÅ’Z‹——£‚ğ‹‚ß‚é
-				Vector3 p1;
-				Vector3 p2;
-				float s = 0.0f;
-				float t = 0.0f;
-
-				Segment seg1;
-				seg1.startpoint = Cylinder1.bottom;
-				seg1.endpoint = Cylinder1.top;
-
-				Segment seg2;
-				seg2.startpoint = Cylinder2.bottom;
-				seg2.endpoint = Cylinder2.top;
-
-				float distance = ClosestPtSegmentSegment(
-					seg1,				// ü•ª‚P
-					seg2, 				// ü•ª‚Q	
-					s,					// ü•ª‚P‚ÌÅ’Z‹——£‚Ìƒpƒ‰ƒ[ƒ^
-					t,					// ü•ª‚Q‚ÌÅ’Z‹——£‚Ìƒpƒ‰ƒ[ƒ^
-					p1, 				// ü•ª‚P‚ÌÅ’Z‹——£‚Ì“_	
-					p2); 				// ü•ª‚Q‚ÌÅ’Z‹——£‚Ì“_
-
-				if (distance > Cylinder1.radius * Cylinder2.radius) {
-					return false;
-				}
-
-				// ¸–§’f–Êƒ`ƒFƒbƒNiã‰º‚Ìcapj
-				bool sts = CylinderCapIntersect(Cylinder1, Cylinder2);
-				if (sts) {
-					return true;
-				}
-
-				// Step 3: ˆê•û‚Ìcap‚ª‘¼•û‚Ì‘¤–Ê‚É‚ß‚è‚ñ‚Å‚¢‚é
-				if (CylinderSideIntersect(Cylinder1, Cylinder2))
-					return true;
-				if (CylinderSideIntersect(Cylinder2, Cylinder1))
-					return true;
-
-				return false;
-
-			}
-
-			bool isPointOnSegment(
-				const Segment& seg, 
-				const Vector3& point, 
-				float epsilon)
-			{	
-				Vector3 AB = seg.endpoint - seg.startpoint;
-				Vector3 AP = point - seg.startpoint;
-				Vector3 BP = point - seg.endpoint;
-
-				// ğŒ1: “¯ˆê’¼üãiƒNƒƒXÏ‚ªƒ[ƒj
-				Vector3 cross = AB.Cross(AP);
-				if (cross.LengthSquared() > epsilon * epsilon) {
-					return false; // “¯ˆêüã‚É‚È‚¢
-				}
-
-				// ğŒ2: “àÏ‚Å”ÍˆÍ‚ğ”»’è
-				float dot1 = AB.Dot(AP);
-				float dot2 = (-AB).Dot(BP); // = AB.dot(P - B)
-
-				return dot1 >= 0 && dot2 >= 0;
-			}
-
-			float ClosestDistanceBetweenLines(
-				const Line& line1, 
-				const Line& line2,
-				float& s, 			// line1 ƒpƒ‰ƒ[ƒ^i–³§ŒÀj
-				float& t,			// line2 ƒpƒ‰ƒ[ƒ^i–³§ŒÀj
-				Vector3& p1, 		// line1 Å‹ßÚ“_
-				Vector3& p2			// line2 Å‹ßÚ“_
-			) 
-			{
-				const Vector3& p = line1.point;
-				const Vector3& q = line2.point;
-				const Vector3& d1 = line1.direction;
-				const Vector3& d2 = line2.direction;
-
-				Vector3 r = p - q;
-
-				float a = d1.Dot(d1);       // d1Ed1
-				float e = d2.Dot(d2);       // d2Ed2
-				float f = d2.Dot(r);        // d2E(p - q)
-				float c = d1.Dot(r);        // d1E(p - q)
-				float b = d1.Dot(d2);       // d1Ed2
-				float denom = a * e - b * b;
-
-				// •Às or “¯ˆê’¼ü
-				if (std::abs(denom) < 1e-6f) {
-					// ”CˆÓ s = 0 ‚É‚µ‚ÄAt ‚ğüŒ`‚É‰ğ‚­
-					s = 0.0f;
-					t = f / e;
-				}
-				else {
-					s = (b * f - c * e) / denom;
-					t = (a * f - b * c) / denom;
-				}
-
-				p1 = p + d1 * s;
-				p2 = q + d2 * t;
-
-				return (p1 - p2).Length();
-			}
-
-			bool CylinderSideIntersect(
-				const BoundingCylinder& cylinderSide, 
-				const BoundingCylinder& other)
-			{
-				// cylinderSide‚Ì²‚Æ‚‚³ƒxƒNƒgƒ‹
-				Vector3 axis = cylinderSide.top - cylinderSide.bottom;
-				float height = axis.Length();
-				Vector3 axisDir = axis / height; // ³‹K‰»
-
-				// other‚Ìã‰ºcap
-				Vector3 otherCapCenters[2] = { other.bottom, other.top };
-
-				for (const Vector3& point : otherCapCenters) {
-					// cylinderSide‚Ì²‚É“_‚ğË‰e
-					Vector3 baseToPoint = point - cylinderSide.bottom;
-					float h = baseToPoint.Dot(axisDir); // Ë‰e‹——£
-
-					// ‚»‚Ì“_‚ªcylinderSide‚Ì‚‚³”ÍˆÍ“à‚É‚ ‚é‚©H
-					if (h < 0.0f || h > height)
-						continue;
-
-					// ²ã‚ÌÅ‹ßÚ“_‚ğ‹‚ß‚é
-					Vector3 closestPoint = cylinderSide.bottom + axisDir * h;
-
-					// ‘¤–Ê‚Ü‚Å‚Ì…•½‹——£‚ğ‘ª‚é
-					float radialDist = (point - closestPoint).Length();
-
-					if (radialDist <= cylinderSide.radius + other.radius) {
-						return true;
-					}
-				}
-
-				return false;
-			}
-
-			// ’¼ü‚Æ•½–Ê‚ÌŒğ“_‚ğ‹‚ß‚é
-			bool LinetoPlaneCross(
-				const Plane& plane,		//•½–Ê‚Ì•û’ö®
-				const Vector3& p0,		//’¼ü‚Ì‹N“_
-				const Vector3& wv,		//’¼ü‚Ì•ûŒüƒxƒNƒgƒ‹
-				float& t,				// Œğ“_ˆÊ’uî•ñ	
-				Vector3& ans)			//Œğ“_À•W
-			{
-				//	float t = 0;
-
-				Vector3 n;				// •½–Ê‚Ì–@üƒxƒNƒgƒ‹i³‹K‰»Ï‚İj
-				n.x = plane.a;
-				n.y = plane.b;
-				n.z = plane.c;
-
-				float dot;			// •ª•ê
-
-				dot = wv.Dot(n);
-				// •½sƒ`ƒFƒbƒN(“àÏ‚ğŒvZ‚·‚é)
-				if (fabsf(dot) < FLT_EPSILON) {
-					//		MessageBox(nullptr, "•½s‚Å‚·B", "•½s‚Å‚·B", MB_OK);
-
-					printf("•½s‚Å‚· \n");
-					return false;
-				}
-
-				// •½–Ê•û’ö®: nEp + d = 0
-				t = -(n.Dot(p0) + plane.d) / dot;
-
-				ans = p0 + t * wv;
-
-				return true;
-			}
-
-			// OŠpŒ`‚Ì“à•”‚©‚Ç‚¤‚©‚ğ”»’è‚·‚é
-			bool CheckInTriangle(
-				const Vector3& a,
-				const Vector3& b,
-				const Vector3& c,
-				const Vector3& p) {
-
-				Vector3	ab, bc, ca;			// ‚R•Ó‚ÌƒxƒNƒgƒ‹
-				Vector3	ap, bp, cp;			// “à•”‚Ì“_‚Æ‚ÌƒxƒNƒgƒ‹
-				Vector3	normal;				// ‚RŠpŒ`‚Ì–@üƒxƒNƒgƒ‹
-				Vector3	n1, n2, n3;			// ‚R•Ó‚Æ“à•”‚Ì“_‚Æ‚Ì–@üƒxƒNƒgƒ‹
-
-				ab = b - a;
-
-				bc = c - b;
-
-				ca = a - c;
-
-				ap = p - a;
-
-				bp = p - b;
-
-				cp = p - c;
-
-				normal = ab.Cross(bc);
-
-				n1 = ab.Cross(ap);
-
-				n2 = bc.Cross(bp);
-
-				n3 = ca.Cross(cp);
-
-				float dot = n1.Dot(normal);
-				if (dot < 0) return false;			// ˆ×‚·Šp“x‚ª“İŠp
-
-				dot = n2.Dot(normal);
-				if (dot < 0) return false;			// ˆ×‚·Šp“x‚ª“İŠp
-
-				dot = n3.Dot(normal);
-				if (dot < 0) return false;			// ˆ×‚·Šp“x‚ª“İŠp
-
-				return true;
-			}
-		}
-	}
-}
+                    aabb.min.x = cylinder.bottom.x - cylinder.radius;
+                    aabb.min.y = cylinder.bottom.y;
+                    aabb.min.z = cylinder.bottom.z - cylinder.radius;
+
+                    float length = SqDistPointAABB(sphere.center, aabb);
+                    length = sqrt(length);
+
+                    if (length < sphere.radius) {
+                        return true;
+                    }
+                }
+                // çƒã®ä¸­å¿ƒãŒåº•é¢ã¨ä¸Šé¢ã®é–“ã«ã‚ã‚Šã€å´é¢ã‹ã‚‰ã®è·é›¢ãŒåŠå¾„ã®å’Œä»¥ä¸‹
+                else {
+                    return true;
+                }
+
+                return false;
+            }
+
+            //----------------------------------------------------------------------------
+            //! 2ã¤ã®çƒãŒæ¥ã—ã¦ã„ã‚‹ã‹é‡ãªã£ã¦ã„ã‚‹ã‹ã‚’åˆ¤å®šã™ã‚‹
+            //----------------------------------------------------------------------------
+            bool CollisionSphere(BoundingSphere p1, BoundingSphere p2)
+            {
+
+                double length = (p1.center - p2.center).Length();
+
+                double radiussum = p1.radius + p2.radius;
+
+                return length <= radiussum;
+            }
+
+            //----------------------------------------------------------------------------
+            //! 2ã¤ã® OBB ã®å½“ãŸã‚Šã‚’åˆ¤å®šã™ã‚‹
+            //----------------------------------------------------------------------------
+            bool CollisionOBB(
+                const BoundingBoxOBB& obbA,
+                const BoundingBoxOBB& obbB) {
+
+                return true;
+            }
+
+            //----------------------------------------------------------------------------
+            //! 2ã¤ã® AABB ãŒé‡ãªã£ã¦ã„ã‚‹ã‹ã‚’åˆ¤å®šã™ã‚‹ã€‚é¢ãŒæ¥ã—ã¦ã„ã‚‹å ´åˆã‚‚é‡ãªã‚Šã¨ã™ã‚‹
+            //----------------------------------------------------------------------------
+            bool CollisionAABB(BoundingBoxAABB p1, BoundingBoxAABB p2) {
+
+                // 1ã¤ã®è»¸ã§ã‚‚åŒºé–“ãŒé›¢ã‚Œã¦ã„ã‚Œã°é‡ãªã‚‰ãªã„ãŸã‚ã€ãã®æ™‚ç‚¹ã§åˆ¤å®šã‚’çµ‚ãˆã‚‹
+                if (p1.max.x < p2.min.x) {
+                    return false;
+                }
+
+                if (p1.min.x > p2.max.x) {
+                    return false;
+                }
+
+                if (p1.max.y < p2.min.y) {
+                    return false;
+                }
+
+                if (p1.min.y > p2.max.y) {
+                    return false;
+                }
+
+                if (p1.max.z < p2.min.z) {
+                    return false;
+                }
+
+                if (p1.min.z > p2.max.z) {
+                    return false;
+                }
+
+                return true;
+            }
+
+            //----------------------------------------------------------------------------
+            //! ä¸­å¿ƒã¨å¤§ãã•ã‹ã‚‰ AABB ã‚’ä½œã‚‹
+            //----------------------------------------------------------------------------
+            BoundingBoxAABB SetAABB(Vector3 centerposition, float width, float height, float depth) {
+
+                BoundingBoxAABB aabb{};
+
+                width = fabs(width);
+                height = fabs(height);
+                depth = fabs(depth);
+
+                aabb.min.x = centerposition.x - width / 2.0f;
+                aabb.min.y = centerposition.y - height / 2.0f;
+                aabb.min.z = centerposition.z - depth / 2.0f;
+
+                aabb.max.x = centerposition.x + width / 2.0f;
+                aabb.max.y = centerposition.y + height / 2.0f;
+                aabb.max.z = centerposition.z + depth / 2.0f;
+
+                return aabb;
+            }
+
+            //----------------------------------------------------------------------------
+            //! AABB ã®ä¸­ã¾ãŸã¯è¡¨é¢ã§ã€ç‚¹ã«æœ€ã‚‚è¿‘ã„ä½ç½®ã‚’æ±‚ã‚ã‚‹
+            //----------------------------------------------------------------------------
+            void ClosestPtPointAABB(Vector3 p, BoundingBoxAABB aabb, Vector3& q)
+            {
+                q.x = std::max(aabb.min.x, std::min(p.x, aabb.max.x));
+                q.y = std::max(aabb.min.y, std::min(p.y, aabb.max.y));
+                q.z = std::max(aabb.min.z, std::min(p.z, aabb.max.z));
+            }
+
+            //----------------------------------------------------------------------------
+            //! AABB ã¨ç‚¹ã®è·é›¢ã®2ä¹—ã‚’æ±‚ã‚ã‚‹ã€‚ç‚¹ãŒ AABB ã®ä¸­ã«ã‚ã‚‹å ´åˆã¯ 0
+            //----------------------------------------------------------------------------
+            float SqDistPointAABB(Vector3 p, BoundingBoxAABB aabb)
+            {
+                // è»¸ã”ã¨ã«ã€ç‚¹ãŒåŒºé–“ã®å¤–ã¸å‡ºã¦ã„ã‚‹é‡ã®2ä¹—ã‚’è¶³ã™
+                float sqDist = 0.0f;
+
+                if (p.x < aabb.min.x) sqDist += (aabb.min.x - p.x) * (aabb.min.x - p.x);
+                if (p.x > aabb.max.x) sqDist += (p.x - aabb.max.x) * (p.x - aabb.max.x);
+
+                if (p.y < aabb.min.y) sqDist += (aabb.min.y - p.y) * (aabb.min.y - p.y);
+                if (p.y > aabb.max.y) sqDist += (p.y - aabb.max.y) * (p.y - aabb.max.y);
+
+                if (p.z < aabb.min.z) sqDist += (aabb.min.z - p.z) * (aabb.min.z - p.z);
+                if (p.z > aabb.max.z) sqDist += (p.z - aabb.max.z) * (p.z - aabb.max.z);
+
+                return sqDist;
+            }
+
+            //----------------------------------------------------------------------------
+            //! AABB ã¨çƒã®å½“ãŸã‚Šã‚’åˆ¤å®šã™ã‚‹
+            //----------------------------------------------------------------------------
+            bool CollisionSphereAABB(
+                BoundingSphere sphere,
+                BoundingBoxAABB aabb)
+            {
+                // å¹³æ–¹æ ¹ã‚’æ±‚ã‚ãšã«æ¸ˆã‚€ã‚ˆã†ã€è·é›¢ã®2ä¹—ã¨åŠå¾„ã®2ä¹—ã‚’æ¯”ã¹ã‚‹
+                float lng = SqDistPointAABB(sphere.center, aabb);
+
+                if (lng < sphere.radius * sphere.radius)
+                {
+                    return true;
+                }
+
+                return false;
+            }
+
+            //----------------------------------------------------------------------------
+            //! OBB ã®ä¸­ã¾ãŸã¯è¡¨é¢ã§ã€ç‚¹ã«æœ€ã‚‚è¿‘ã„ä½ç½®ã‚’æ±‚ã‚ã‚‹
+            //----------------------------------------------------------------------------
+            void ClosestPtPointOBB(Vector3 point, BoundingBoxOBB obb, Vector3& answer)
+            {
+                Vector3 diff = point - obb.worldcenter;    // OBB ã®ä¸­å¿ƒã‹ã‚‰ç‚¹ã¸ã®ãƒ™ã‚¯ãƒˆãƒ«
+
+                answer = obb.worldcenter;
+
+                // OBB ã®ãƒ­ãƒ¼ã‚«ãƒ«åº§æ¨™ã¸å¤‰æ›ã™ã‚‹ã€‚è»¸ãŒæ­£è¦åŒ–ã•ã‚Œã¦ã„ã‚‹ã“ã¨ãŒå‰æ
+                float obbaxisx = diff.Dot(obb.axisX);
+                float obbaxisy = diff.Dot(obb.axisY);
+                float obbaxisz = diff.Dot(obb.axisZ);
+
+                // å„è»¸ã§ã€è¾ºã®é•·ã•ã®åŠåˆ†ã®ç¯„å›²ã«åã‚ãŸä½ç½®ãŒæœ€ã‚‚è¿‘ã„ç‚¹ã®åº§æ¨™
+                obbaxisx = std::clamp(obbaxisx, -0.5f * obb.lengthx, 0.5f * obb.lengthx);
+                obbaxisy = std::clamp(obbaxisy, -0.5f * obb.lengthy, 0.5f * obb.lengthy);
+                obbaxisz = std::clamp(obbaxisz, -0.5f * obb.lengthz, 0.5f * obb.lengthz);
+
+                answer = obb.worldcenter + obb.axisX * obbaxisx + obb.axisY * obbaxisy + obb.axisZ * obbaxisz;
+            }
+
+            //----------------------------------------------------------------------------
+            //! OBB ã¨ç‚¹ã®è·é›¢ã‚’æ±‚ã‚ã‚‹ã€‚ç‚¹ãŒ OBB ã®ä¸­ã«ã‚ã‚‹å ´åˆã¯ 0
+            //----------------------------------------------------------------------------
+            float DistPointOBB(Vector3 point, BoundingBoxOBB obb)
+            {
+                Vector3 answer{};
+
+                ClosestPtPointOBB(point, obb, answer);
+                float length = (answer - point).Length();
+
+                return length;
+            }
+
+            //----------------------------------------------------------------------------
+            //! å›è»¢è§’ã¨ä¸­å¿ƒã¨å¤§ãã•ã‹ã‚‰ OBB ã‚’ä½œã‚‹
+            //----------------------------------------------------------------------------
+            BoundingBoxOBB SetOBB(
+                Vector3 rot,
+                Vector3 pos,
+                float width,
+                float height,
+                float depth)
+            {
+                BoundingBoxOBB obb{};
+
+                BoundingBoxAABB aabb = SetAABB(pos, width, height, depth);
+                obb.max = aabb.max;
+                obb.min = aabb.min;
+
+                // è¡Œãƒ™ã‚¯ãƒˆãƒ«ã®è¦ç´„ã®å›è»¢è¡Œåˆ—ã§ã¯ã€1ã€œ3è¡Œç›®ãŒå›è»¢å¾Œã®ãƒ­ãƒ¼ã‚«ãƒ«ã® Xã€Yã€Z è»¸ã«ãªã‚‹
+                Matrix4x4 mtx = Matrix4x4::CreateFromYawPitchRoll(rot.y, rot.x, rot.z);
+
+                obb.axisX = Vector3(mtx._11, mtx._12, mtx._13);
+                obb.axisY = Vector3(mtx._21, mtx._22, mtx._23);
+                obb.axisZ = Vector3(mtx._31, mtx._32, mtx._33);
+
+                obb.lengthx = width;
+                obb.lengthy = height;
+                obb.lengthz = depth;
+
+                obb.worldcenter = pos;
+                obb.center = Vector3(0, 0, 0);
+
+                return obb;
+            }
+
+            //----------------------------------------------------------------------------
+            //! OBB ã¨çƒã®å½“ãŸã‚Šã‚’åˆ¤å®šã™ã‚‹
+            //----------------------------------------------------------------------------
+            bool CollisionSphereOBB(
+                BoundingSphere sphere,
+                BoundingBoxOBB obb)
+            {
+                float lng = DistPointOBB(sphere.center, obb);
+
+                if (lng < sphere.radius)
+                {
+                    return true;
+                }
+
+                return false;
+            }
+
+            //----------------------------------------------------------------------------
+            //! 2ã¤ã®ã‚«ãƒ—ã‚»ãƒ«ã®å½“ãŸã‚Šã‚’åˆ¤å®šã™ã‚‹
+            //----------------------------------------------------------------------------
+            bool CollisionCapsule(BoundingCapsule caps1, BoundingCapsule caps2)
+            {
+                // ã‚«ãƒ—ã‚»ãƒ«ã¯ä¸­å¿ƒç·šã‹ã‚‰åŠå¾„ä»¥å†…ã®ç‚¹ã®é›†ã¾ã‚Šãªã®ã§ã€ä¸­å¿ƒç·šåŒå£«ã®æœ€çŸ­è·é›¢ã‚’åŠå¾„ã®å’Œã¨æ¯”ã¹ã‚‹
+                Segment seg1;
+                seg1.startpoint = caps1.startpoint;
+                seg1.endpoint = caps1.endpoint;
+
+                Segment seg2;
+                seg2.startpoint = caps2.startpoint;
+                seg2.endpoint = caps2.endpoint;
+
+                Vector3 p1, p2;
+                float s, t;
+                float length = ClosestPtSegmentSegment(seg1, seg2, s, t, p1, p2);
+
+                if (length < caps1.radius + caps2.radius) {
+                    return true;
+                }
+
+                return false;
+            }
+
+            //----------------------------------------------------------------------------
+            //! 2ã¤ã®ç·šåˆ†ã®æœ€çŸ­è·é›¢ã¨ã€æœ€çŸ­è·é›¢ã‚’ä¸ãˆã‚‹ç·šåˆ†ä¸Šã®ç‚¹ã‚’æ±‚ã‚ã‚‹
+            //----------------------------------------------------------------------------
+            float ClosestPtSegmentSegment(
+                const Segment& seg1,
+                const Segment& seg2,
+                float& s,
+                float& t,
+                Vector3& p1,
+                Vector3& p2)
+            {
+                Vector3 d1 = seg1.endpoint - seg1.startpoint;
+                Vector3 d2 = seg2.endpoint - seg2.startpoint;
+                Vector3 r = seg1.startpoint - seg2.startpoint;  // seg2 ã®å§‹ç‚¹ã‹ã‚‰ seg1 ã®å§‹ç‚¹ã¸ã®ãƒ™ã‚¯ãƒˆãƒ«
+
+                float a = d1.Dot(d1);   // seg1 ã®é•·ã•ã®2ä¹—
+                float e = d2.Dot(d2);   // seg2 ã®é•·ã•ã®2ä¹—
+                float f = d2.Dot(r);
+
+                // é•·ã•ã®2ä¹—ãŒ 1e-5 ä»¥ä¸‹ã®ç·šåˆ†ã¯ç‚¹ã¨ã¿ãªã™ã€‚ä¸¡æ–¹ãŒç‚¹ã®å ´åˆã¯2ç‚¹ã®è·é›¢
+                if (a <= 1e-5 && e <= 1e-5) {
+                    s = t = 0.0f;
+                    p1 = seg1.startpoint;
+                    p2 = seg2.startpoint;
+                    return (p1 - p2).Length();
+                }
+
+                if (a <= 1e-5) {                    // seg1 ã ã‘ãŒç‚¹ã®å ´åˆ
+                    s = 0.0f;
+                    t = std::clamp(f / e, 0.0f, 1.0f);
+                }
+                else {
+                    float c = d1.Dot(r);
+                    if (e <= 1e-5) {    // seg2 ã ã‘ãŒç‚¹ã®å ´åˆ
+                        t = 0.0f;
+                        s = std::clamp(-c / a, 0.0f, 1.0f);
+                    }
+                    else {
+                        float b = d1.Dot(d2);
+
+                        float denom = a * e - b * b; // å¸¸ã« 0 ä»¥ä¸Šã€‚0 ã¯2ã¤ã®ç·šåˆ†ãŒå¹³è¡Œ
+
+                        // å¹³è¡Œã§ãªã„å ´åˆã¯ã€ç›´ç·šåŒå£«ã§æœ€ã‚‚è¿‘ã„ seg1 ä¸Šã®ç‚¹ã‚’æ±‚ã‚ã¦ç·šåˆ†ã®ç¯„å›²ã«åã‚ã‚‹
+                        // å¹³è¡Œãªå ´åˆã¯ s ã‚’ä»»æ„ã«æ±ºã‚ã¦ã‚ˆã„ãŸã‚ 0 ã«ã™ã‚‹
+                        if (denom != 0.0f) {
+                            s = std::clamp((b * f - c * e) / denom, 0.0f, 1.0f);
+                        }
+                        else {
+                            s = 0.0f;
+                        }
+
+                        // s ã«å¯¾ã—ã¦ seg2 ä¸Šã§æœ€ã‚‚è¿‘ã„ç‚¹ã‚’æ±‚ã‚ã€ç¯„å›²å¤–ãªã‚‰ t ã‚’ç«¯ã«åã‚ã¦ s ã‚’æ±‚ã‚ç›´ã™
+                        t = (b * s + f) / e;
+
+                        if (t < 0.0f) {
+                            t = 0.0f;
+                            s = std::clamp(-c / a, 0.0f, 1.0f);
+                        }
+                        else if (t > 1.0f) {
+                            t = 1.0f;
+                            s = std::clamp((b - c) / a, 0.0f, 1.0f);
+                        }
+                    }
+                }
+
+                p1 = seg1.startpoint + d1 * s;
+                p2 = seg2.startpoint + d2 * t;
+                return (p1 - p2).Length();
+
+            }
+
+            //----------------------------------------------------------------------------
+            //! é ‚ç‚¹ã‚’ SRT ã§å¤‰æ›ã—ãŸå¾Œã®å¢ƒç•Œçƒã‚’æ±‚ã‚ã‚‹
+            //----------------------------------------------------------------------------
+            BoundingSphere calcBSphere(const std::vector<Vector3>& vertices, const SRT transform)
+            {
+                if (vertices.empty()) {
+                    return BoundingSphere{ Vector3(0,0,0), 0.0f };
+                }
+
+                Matrix4x4 mtx = transform.GetMatrix();
+
+                // è¦ç´ æ•°ã‚’æŒ‡å®šã—ã¦ä½œã‚‹ã¨åŸç‚¹ã®è¦ç´ ãŒæ··ã–ã‚‹ãŸã‚ã€å®¹é‡ã ã‘ã‚’ç¢ºä¿ã—ã¦ push_back ã§è¿½åŠ ã™ã‚‹
+                std::vector<Vector3> transformedVertices;
+                transformedVertices.reserve(vertices.size());
+
+                // æœ€åˆã®é ‚ç‚¹ã§å¿…ãšç½®ãæ›ã‚ã‚‹ã‚ˆã†ã€è¡¨ã›ã‚‹æœ€å¤§ã¨æœ€å°ã®å€¤ã‹ã‚‰å§‹ã‚ã‚‹
+                Vector3 minVec = { FLT_MAX, FLT_MAX, FLT_MAX };
+                Vector3 maxVec = { -FLT_MAX, -FLT_MAX, -FLT_MAX };
+
+                // ä¸­å¿ƒã¯ã€å¤‰æ›å¾Œã®é ‚ç‚¹ã‚’å›²ã‚€ AABB ã®ä¸­å¿ƒã¨ã™ã‚‹
+                for (const auto& v : vertices) {
+                    Vector3 tv = Vector3::Transform(v, mtx);
+                    transformedVertices.push_back(tv);
+
+                    minVec.x = std::min(minVec.x, tv.x);
+                    minVec.y = std::min(minVec.y, tv.y);
+                    minVec.z = std::min(minVec.z, tv.z);
+
+                    maxVec.x = std::max(maxVec.x, tv.x);
+                    maxVec.y = std::max(maxVec.y, tv.y);
+                    maxVec.z = std::max(maxVec.z, tv.z);
+                }
+
+                Vector3 center = (minVec + maxVec) / 2.0f;
+
+                // é ‚ç‚¹ã”ã¨ã«å¹³æ–¹æ ¹ã‚’æ±‚ã‚ãšã«æ¸ˆã‚€ã‚ˆã†ã€è·é›¢ã®2ä¹—ã§æœ€ã‚‚é ã„é ‚ç‚¹ã‚’æ¢ã—ã€å¹³æ–¹æ ¹ã¯æœ€å¾Œã«1å›ã ã‘æ±‚ã‚ã‚‹
+                float maxRadiusSq = 0.0f;
+                for (const auto& tv : transformedVertices) {
+                    float dx = tv.x - center.x;
+                    float dy = tv.y - center.y;
+                    float dz = tv.z - center.z;
+                    float distSq = (dx * dx) + (dy * dy) + (dz * dz);
+
+                    if (distSq > maxRadiusSq) {
+                        maxRadiusSq = distSq;
+                    }
+                }
+
+                BoundingSphere bs;
+                bs.center = center;
+                bs.radius = std::sqrt(maxRadiusSq);
+
+                return bs;
+            }
+
+            //----------------------------------------------------------------------------
+            //! é ‚ç‚¹ã‚’å›è»¢ã•ã›ãŸå¾Œã® AABB ã‚’æ±‚ã‚ã‚‹
+            //----------------------------------------------------------------------------
+            BoundingBoxAABB calcAABB(
+                const std::vector<Vector3>& vertices,
+                SRT transform)
+            {
+
+                Matrix4x4 mtx = Matrix4x4::CreateFromYawPitchRoll(transform.rot.y, transform.rot.x, transform.rot.z);
+
+                std::vector<Vector3> transformedVertices(vertices.size());  
+
+                // è¦ç´ æ•°ã‚’æŒ‡å®šã—ã¦ä½œã£ãŸé…åˆ—ã®å¾Œã‚ã¸è¿½åŠ ã™ã‚‹ãŸã‚ã€å…ˆé ­ã®è¦ç´ ã¯åŸç‚¹ã®ã¾ã¾æ®‹ã‚Šã€çµæœã® AABB ã«åŸç‚¹ãŒå«ã¾ã‚Œã‚‹
+                for (const auto& v : vertices) {
+                    transformedVertices.push_back(Vector3::Transform(v,mtx));
+                }
+
+                BoundingBoxAABB aabb{};
+
+                Vector3 minVec = transformedVertices.front();
+                Vector3 maxVec = transformedVertices.front();
+
+                for (const auto& v : transformedVertices) {
+                    minVec.x = std::min(minVec.x, v.x);
+                    minVec.y = std::min(minVec.y, v.y);
+                    minVec.z = std::min(minVec.z, v.z);
+
+                    maxVec.x = std::max(maxVec.x, v.x);
+                    maxVec.y = std::max(maxVec.y, v.y);
+                    maxVec.z = std::max(maxVec.z, v.z);
+                }
+
+                aabb.min.x = minVec.x;
+                aabb.min.y = minVec.y;
+                aabb.min.z = minVec.z;
+                aabb.max.x = maxVec.x;
+                aabb.max.y = maxVec.y;
+                aabb.max.z = maxVec.z;
+
+                return aabb;
+            }
+
+            //----------------------------------------------------------------------------
+            //! AABB ã®8ã¤ã®é ‚ç‚¹ã‚’è¿”ã™
+            //----------------------------------------------------------------------------
+            std::vector<Vector3> GetCorners(const BoundingBoxAABB& box) {
+                const auto& min = box.min;
+                const auto& max = box.max;
+
+                return {
+                    Vector3(min.x, min.y, min.z),
+                    Vector3(max.x, min.y, min.z),
+                    Vector3(min.x, max.y, min.z),
+                    Vector3(max.x, max.y, min.z),
+                    Vector3(min.x, min.y, max.z),
+                    Vector3(max.x, min.y, max.z),
+                    Vector3(min.x, max.y, max.z),
+                    Vector3(max.x, max.y, max.z)
+                };
+            }
+
+            //----------------------------------------------------------------------------
+            //! AABB ã®8ã¤ã®é ‚ç‚¹ã‚’ SRT ã§å¤‰æ›ã—ã€ãã‚Œã‚’å«ã‚€ AABB ã‚’æ±‚ã‚ã‚‹
+            //----------------------------------------------------------------------------
+            BoundingBoxAABB TransformAABB(
+                const BoundingBoxAABB& inAABB,
+                SRT transform)
+            {
+
+                // å›è»¢ã™ã‚‹ã¨ç®±ã®å‘ããŒå¤‰ã‚ã‚‹ãŸã‚ã€8ã¤ã®é ‚ç‚¹ã‚’å…¨ã¦å¤‰æ›ã—ã¦ã‹ã‚‰å›²ã¿ç›´ã™
+                std::vector<Vector3> corners = GetCorners(inAABB);
+
+                Matrix4x4 mtx = transform.GetMatrix();
+
+                std::vector<Vector3> transformedVertices{};
+
+                for (const auto& v : corners) {
+                    transformedVertices.push_back(Vector3::Transform(v, mtx));
+                }
+
+                BoundingBoxAABB aabb{};
+
+                Vector3 minVec = transformedVertices.front();
+                Vector3 maxVec = transformedVertices.front();
+
+                for (const auto& v : transformedVertices) {
+                    minVec.x = std::min(minVec.x, v.x);
+                    minVec.y = std::min(minVec.y, v.y);
+                    minVec.z = std::min(minVec.z, v.z);
+
+                    maxVec.x = std::max(maxVec.x, v.x);
+                    maxVec.y = std::max(maxVec.y, v.y);
+                    maxVec.z = std::max(maxVec.z, v.z);
+                }
+
+                aabb.min.x = minVec.x;
+                aabb.min.y = minVec.y;
+                aabb.min.z = minVec.z;
+                aabb.max.x = maxVec.x;
+                aabb.max.y = maxVec.y;
+                aabb.max.z = maxVec.z;
+
+                return aabb;
+            }
+
+            //----------------------------------------------------------------------------
+            //! å§¿å‹¢ã¨å¤§ãã•ã‹ã‚‰å¢ƒç•Œã‚«ãƒ—ã‚»ãƒ«ã‚’ä½œã‚‹
+            //----------------------------------------------------------------------------
+            BoundingCapsule SetBoundingCapsule(
+                SRT transform,
+                float radius,
+                float height)
+            {
+                BoundingCapsule boundingcapsule{};
+
+                boundingcapsule.radius = radius;
+
+                // å›è»¢ã ã‘ã‚’ä½¿ã„ã€æ‹¡å¤§ç¸®å°ã¯ä¸­å¿ƒç·šã®é•·ã•ã¸åæ˜ ã—ãªã„
+                Matrix4x4 mtx = Matrix4x4::CreateFromYawPitchRoll(
+                    transform.rot.y,
+                    transform.rot.x,
+                    transform.rot.z);
+
+                Vector3 up = mtx.Up();
+
+                boundingcapsule.startpoint = transform.pos;
+                boundingcapsule.endpoint = transform.pos + height * up;
+
+                return boundingcapsule;
+            }
+
+            //----------------------------------------------------------------------------
+            //! æç”»ç”¨ã®å††æŸ±ã®å¤§ãã•ã¨å§¿å‹¢ã‹ã‚‰å¢ƒç•Œå††æŸ±ã‚’ä½œã‚‹
+            //----------------------------------------------------------------------------
+            BoundingCylinder SetBoundingCylinder(
+                SRT transform,
+                Cylinder cylinder)
+            {
+                BoundingCylinder boundingcylinder{};
+
+                boundingcylinder.radius = cylinder.GetRadius();
+                float height = cylinder.GetHeight();
+
+                Matrix4x4 mtx = Matrix4x4::CreateFromYawPitchRoll(
+                    transform.rot.y,
+                    transform.rot.x,
+                    transform.rot.z);
+
+                Vector3 up = mtx.Up();
+
+                boundingcylinder.bottom = transform.pos;
+                boundingcylinder.top = transform.pos + height * up;
+
+                return boundingcylinder;
+            }
+
+            //----------------------------------------------------------------------------
+            //! 2ã¤ã®å††æŸ±ã®å½“ãŸã‚Šã‚’ã€ä¸­å¿ƒç·šã®ç·šåˆ†åŒå£«ã®æœ€çŸ­è·é›¢ã¨åŠå¾„ã®å’Œã§åˆ¤å®šã™ã‚‹
+            //----------------------------------------------------------------------------
+            bool CollisionCylinder(
+                const BoundingCylinder& Cylinder1,
+                const BoundingCylinder& Cylinder2)
+            {
+                Segment seg1;
+                seg1.startpoint = Cylinder1.bottom;
+                seg1.endpoint = Cylinder1.top;
+
+                Segment seg2;
+                seg2.startpoint = Cylinder2.bottom;
+                seg2.endpoint = Cylinder2.top;
+
+                Vector3 p1, p2;
+                float s = 0.0f;
+                float t = 0.0f;
+
+                float distance = ClosestPtSegmentSegment(
+                    seg1,
+                    seg2,
+                    s,
+                    t,
+                    p1,
+                    p2);
+
+
+                // ä¸Šä¸‹ã®ç«¯ã®å½¢ã¯è€ƒãˆãšã€ä¸­å¿ƒç·šåŒå£«ã®æœ€çŸ­è·é›¢ãŒåŠå¾„ã®å’Œã‚ˆã‚Šå¤§ãã„å ´åˆã ã‘é›¢ã‚Œã¦ã„ã‚‹ã¨ã¿ãªã™
+                if (distance > Cylinder1.radius + Cylinder2.radius) {
+                    return false;
+                }
+
+                return true;
+            }
+
+            //--------------------------------------------------------------
+            //! å††æŸ±ã®ä¸Šä¸‹ã®ç«¯ã®å††
+            //--------------------------------------------------------------
+            struct Cap {
+                Vector3 center; //!< å††ã®ä¸­å¿ƒ
+                Vector3 normal; //!< å††ã®æ³•ç·šã€‚å††æŸ±ã®è»¸ã®ãƒ™ã‚¯ãƒˆãƒ«
+                float radius;   //!< å††ã®åŠå¾„
+            };
+
+            //----------------------------------------------------------------------------
+            //! 2ã¤ã®å††ãŒé‡ãªã£ã¦ã„ã‚‹ã‹ã‚’ã€capA ã®é¢ã¸ capB ã®ä¸­å¿ƒã‚’æŠ•å½±ã—ãŸè·é›¢ã§åˆ¤å®šã™ã‚‹
+            //! @param  [in] capA æŠ•å½±å…ˆã®é¢ã‚’æŒã¤å††
+            //! @param  [in] capB ä¸­å¿ƒã‚’æŠ•å½±ã™ã‚‹å††
+            //! @retval true      é¢ä¸Šã®ä¸­å¿ƒé–“ã®è·é›¢ãŒåŠå¾„ã®å’Œä»¥ä¸‹
+            //! @retval false     é›¢ã‚Œã¦ã„ã‚‹
+            //----------------------------------------------------------------------------
+            bool CapCircleIntersect(const Cap& capA, const Cap& capB) {
+                // capA ã®æ³•ç·šæ–¹å‘ã®æˆåˆ†ã‚’é™¤ãã€capA ã®é¢ä¸Šã¸ capB ã®ä¸­å¿ƒã‚’æŠ•å½±ã™ã‚‹
+                Vector3 delta = capB.center - capA.center;
+                float distToPlane = delta.Dot(capA.normal);
+                Vector3 projectedB = capB.center - capA.normal * distToPlane;
+
+                float planarDist = (projectedB - capA.center).Length();
+
+                return planarDist <= (capA.radius + capB.radius);
+            }
+
+            //----------------------------------------------------------------------------
+            //! 2ã¤ã®å††æŸ±ã®ä¸Šä¸‹ã®ç«¯ã®å††åŒå£«ãŒé‡ãªã£ã¦ã„ã‚‹ã‹ã‚’åˆ¤å®šã™ã‚‹
+            //! @retval true  ä¸Šä¸‹ã®ç«¯ã®4é€šã‚Šã®çµ„ã¿åˆã‚ã›ã®ã©ã‚Œã‹ãŒé‡ãªã£ã¦ã„ã‚‹
+            //! @retval false ã©ã‚Œã‚‚é‡ãªã£ã¦ã„ãªã„
+            //----------------------------------------------------------------------------
+            bool CylinderCapIntersect(
+                const BoundingCylinder& c1, 
+                const BoundingCylinder& c2) 
+            {
+                Vector3 top1 = c1.top;
+                Vector3 top2 = c2.top;
+
+                Vector3 c1axis = c1.top - c1.bottom;
+                Vector3 c2axis = c2.top - c2.bottom;
+
+                Cap c1_bottom = { c1.bottom, c1axis, c1.radius };
+                Cap c1_top = { top1,         c1axis, c1.radius };
+                Cap c2_bottom = { c2.bottom, c2axis, c2.radius };
+                Cap c2_top = { top2,         c2axis, c2.radius };
+
+                return
+                    CapCircleIntersect(c1_bottom, c2_bottom) ||
+                    CapCircleIntersect(c1_bottom, c2_top) ||
+                    CapCircleIntersect(c1_top, c2_bottom) ||
+                    CapCircleIntersect(c1_top, c2_top);
+            }
+
+            //----------------------------------------------------------------------------
+            //! 2ã¤ã®å††æŸ±ã®å½“ãŸã‚Šã‚’ã€ä¸Šä¸‹ã®ç«¯ã®å††ã¨å´é¢ã¾ã§å«ã‚ã¦åˆ¤å®šã™ã‚‹
+            //----------------------------------------------------------------------------
+            bool PreciseCylinderCollision(
+                const BoundingCylinder& Cylinder1,
+                const BoundingCylinder& Cylinder2)
+            {
+                Vector3 p1;
+                Vector3 p2;
+                float s = 0.0f;
+                float t = 0.0f;
+
+                Segment seg1;
+                seg1.startpoint = Cylinder1.bottom;
+                seg1.endpoint = Cylinder1.top;
+
+                Segment seg2;
+                seg2.startpoint = Cylinder2.bottom;
+                seg2.endpoint = Cylinder2.top;
+
+                // ä¸­å¿ƒç·šåŒå£«ãŒååˆ†é›¢ã‚Œã¦ã„ã‚‹å ´åˆã¯ã€ç«¯ã¨å´é¢ã‚’èª¿ã¹ãšã«çµ‚ãˆã‚‹
+                float distance = ClosestPtSegmentSegment(
+                    seg1,
+                    seg2,
+                    s,
+                    t,
+                    p1,
+                    p2);
+
+                if (distance > Cylinder1.radius * Cylinder2.radius) {
+                    return false;
+                }
+
+                bool sts = CylinderCapIntersect(Cylinder1, Cylinder2);
+                if (sts) {
+                    return true;
+                }
+
+                // ä¸€æ–¹ã®ç«¯ãŒä»–æ–¹ã®å´é¢ã«å…¥ã‚Šè¾¼ã‚“ã§ã„ã‚‹å ´åˆ
+                if (CylinderSideIntersect(Cylinder1, Cylinder2))
+                    return true;
+                if (CylinderSideIntersect(Cylinder2, Cylinder1))
+                    return true;
+
+                return false;
+
+            }
+
+            //----------------------------------------------------------------------------
+            //! ç‚¹ãŒç·šåˆ†ã®ä¸Šã«ã‚ã‚‹ã‹ã‚’åˆ¤å®šã™ã‚‹
+            //----------------------------------------------------------------------------
+            bool isPointOnSegment(
+                const Segment& seg, 
+                const Vector3& point, 
+                float epsilon)
+            {   
+                Vector3 AB = seg.endpoint - seg.startpoint;
+                Vector3 AP = point - seg.startpoint;
+                Vector3 BP = point - seg.endpoint;
+
+                // AB ã¨ AP ã®å¤–ç©ã®å¤§ãã•ãŒ epsilon ã‚’è¶…ãˆã‚‹å ´åˆã¯ã€ç‚¹ãŒç›´ç·šã‹ã‚‰å¤–ã‚Œã¦ã„ã‚‹
+                Vector3 cross = AB.Cross(AP);
+                if (cross.LengthSquared() > epsilon * epsilon) {
+                    return false;
+                }
+
+                // ç›´ç·šä¸Šã®ç‚¹ã®ã†ã¡ã€å§‹ç‚¹ã‚ˆã‚Šå‰ã¨çµ‚ç‚¹ã‚ˆã‚Šå¾Œã‚’å†…ç©ã®ç¬¦å·ã§é™¤ã
+                float dot1 = AB.Dot(AP);
+                float dot2 = (-AB).Dot(BP);
+
+                return dot1 >= 0 && dot2 >= 0;
+            }
+
+            float ClosestDistanceBetweenLines(
+                const Line& line1, 
+                const Line& line2,
+                float& s,
+                float& t,
+                Vector3& p1,
+                Vector3& p2
+            ) 
+            {
+                const Vector3& p = line1.point;
+                const Vector3& q = line2.point;
+                const Vector3& d1 = line1.direction;
+                const Vector3& d2 = line2.direction;
+
+                Vector3 r = p - q;
+
+                float a = d1.Dot(d1);
+                float e = d2.Dot(d2);
+                float f = d2.Dot(r);
+                float c = d1.Dot(r);
+                float b = d1.Dot(d2);
+                float denom = a * e - b * b;
+
+                // å¹³è¡Œã‹åŒä¸€ã®ç›´ç·šã®å ´åˆã¯æœ€ã‚‚è¿‘ã„ç‚¹ã®çµ„ãŒ1ã¤ã«æ±ºã¾ã‚‰ãªã„ãŸã‚ã€s ã‚’ 0 ã«å›ºå®šã—ã¦ t ã‚’æ±‚ã‚ã‚‹
+                if (std::abs(denom) < 1e-6f) {
+                    s = 0.0f;
+                    t = f / e;
+                }
+                else {
+                    s = (b * f - c * e) / denom;
+                    t = (a * f - b * c) / denom;
+                }
+
+                p1 = p + d1 * s;
+                p2 = q + d2 * t;
+
+                return (p1 - p2).Length();
+            }
+
+            //----------------------------------------------------------------------------
+            //! other ã®ä¸Šä¸‹ã®ç«¯ã®ä¸­å¿ƒãŒã€cylinderSide ã®å´é¢ã«è§¦ã‚Œã¦ã„ã‚‹ã‹ã‚’åˆ¤å®šã™ã‚‹
+            //----------------------------------------------------------------------------
+            bool CylinderSideIntersect(
+                const BoundingCylinder& cylinderSide, 
+                const BoundingCylinder& other)
+            {
+                Vector3 axis = cylinderSide.top - cylinderSide.bottom;
+                float height = axis.Length();
+                Vector3 axisDir = axis / height;
+
+                Vector3 otherCapCenters[2] = { other.bottom, other.top };
+
+                for (const Vector3& point : otherCapCenters) {
+                    // ç‚¹ã‚’ cylinderSide ã®è»¸ã¸æŠ•å½±ã—ãŸã€åº•é¢ã‹ã‚‰ã®é«˜ã•
+                    Vector3 baseToPoint = point - cylinderSide.bottom;
+                    float h = baseToPoint.Dot(axisDir);
+
+                    // åº•é¢ã‚ˆã‚Šä¸‹ã‹ä¸Šé¢ã‚ˆã‚Šä¸Šã«ã‚ã‚‹ç‚¹ã¯ã€å´é¢ã«ã¯è§¦ã‚Œãªã„
+                    if (h < 0.0f || h > height)
+                        continue;
+
+                    Vector3 closestPoint = cylinderSide.bottom + axisDir * h;
+
+                    // è»¸ã‹ã‚‰ç‚¹ã¾ã§ã®è·é›¢ã‚’ã€2ã¤ã®åŠå¾„ã®å’Œã¨æ¯”ã¹ã‚‹
+                    float radialDist = (point - closestPoint).Length();
+
+                    if (radialDist <= cylinderSide.radius + other.radius) {
+                        return true;
+                    }
+                }
+
+                return false;
+            }
+
+            //----------------------------------------------------------------------------
+            //! ç›´ç·šã¨å¹³é¢ã®äº¤ç‚¹ã‚’æ±‚ã‚ã‚‹
+            //----------------------------------------------------------------------------
+            bool LinetoPlaneCross(
+                const Plane& plane,
+                const Vector3& p0,
+                const Vector3& wv,
+                float& t,
+                Vector3& ans)
+            {
+
+                Vector3 n;              // å¹³é¢ã®æ³•ç·šï¼ˆæ­£è¦åŒ–æ¸ˆã¿ï¼‰
+                n.x = plane.a;
+                n.y = plane.b;
+                n.z = plane.c;
+
+                float dot;          // t ã‚’æ±‚ã‚ã‚‹å¼ã®åˆ†æ¯
+
+                dot = wv.Dot(n);
+                // ç›´ç·šã®å‘ãã¨æ³•ç·šã®å†…ç©ãŒ 0 ã«è¿‘ã„å ´åˆã¯ã€ç›´ç·šã¨å¹³é¢ãŒå¹³è¡Œã§äº¤ç‚¹ãŒç„¡ã„
+                if (fabsf(dot) < FLT_EPSILON) {
+
+                    printf("å¹³è¡Œã§ã™ \n");
+                    return false;
+                }
+
+                // å¹³é¢ã®æ–¹ç¨‹å¼ nãƒ»p + d = 0 ã« p = p0 + t Ã— wv ã‚’ä»£å…¥ã—ã¦ t ã‚’æ±‚ã‚ã‚‹
+                t = -(n.Dot(p0) + plane.d) / dot;
+
+                ans = p0 + t * wv;
+
+                return true;
+            }
+
+            //----------------------------------------------------------------------------
+            //! ç‚¹ãŒä¸‰è§’å½¢ã®å†…å´ã«ã‚ã‚‹ã‹ã‚’åˆ¤å®šã™ã‚‹
+            //----------------------------------------------------------------------------
+            bool CheckInTriangle(
+                const Vector3& a,
+                const Vector3& b,
+                const Vector3& c,
+                const Vector3& p) {
+
+                // 3è¾ºãã‚Œãã‚Œã«ã¤ã„ã¦ã€è¾ºã¨ã€Œè¾ºã®å§‹ç‚¹ã‹ã‚‰ç‚¹ã¸ã®ãƒ™ã‚¯ãƒˆãƒ«ã€ã®å¤–ç©ãŒä¸‰è§’å½¢ã®æ³•ç·šã¨åŒã˜å‘ããªã‚‰ã€ç‚¹ã¯è¾ºã®å†…å´ã«ã‚ã‚‹
+                Vector3 ab, bc, ca;         // 3è¾ºã®ãƒ™ã‚¯ãƒˆãƒ«
+                Vector3 ap, bp, cp;         // å„é ‚ç‚¹ã‹ã‚‰ç‚¹ã¸ã®ãƒ™ã‚¯ãƒˆãƒ«
+                Vector3 normal;             // ä¸‰è§’å½¢ã®æ³•ç·š
+                Vector3 n1, n2, n3;         // å„è¾ºã¨ã€ãã®è¾ºã®å§‹ç‚¹ã‹ã‚‰ç‚¹ã¸ã®ãƒ™ã‚¯ãƒˆãƒ«ã®å¤–ç©
+
+                ab = b - a;
+
+                bc = c - b;
+
+                ca = a - c;
+
+                ap = p - a;
+
+                bp = p - b;
+
+                cp = p - c;
+
+                normal = ab.Cross(bc);
+
+                n1 = ab.Cross(ap);
+
+                n2 = bc.Cross(bp);
+
+                n3 = ca.Cross(cp);
+
+                // å†…ç©ãŒè² ã®å ´åˆã¯å¤–ç©ãŒæ³•ç·šã¨é€†å‘ãã§ã€ç‚¹ã¯ãã®è¾ºã®å¤–å´ã«ã‚ã‚‹
+                float dot = n1.Dot(normal);
+                if (dot < 0) return false;
+
+                dot = n2.Dot(normal);
+                if (dot < 0) return false;
+
+                dot = n3.Dot(normal);
+                if (dot < 0) return false;
+
+                return true;
+            }
+        }    // namespace Collision
+    }    // namespace GE
+}    // namespace GM31

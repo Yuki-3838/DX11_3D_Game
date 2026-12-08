@@ -1,3 +1,7 @@
+//----------------------------------------------------------------------------
+//! @file  TitleScene.cpp
+//! @brief タイトル画面のシーンの、出発の演出、室内の描画、メニュー、読み込み
+//----------------------------------------------------------------------------
 #include "TitleScene.h"
 
 #include "../system/GameFlow.h"
@@ -18,25 +22,58 @@
 
 namespace
 {
+    //============================================================================
+    //! @name モデルのフォルダー
+    //============================================================================
+    //!@{
+
+    //! ギルドの室内のモデルを置いたフォルダー。テクスチャも同じフォルダーから読む
     constexpr const char* kGuildAssetDirectory = "assets/model/KayKitGuild/";
+
+    //!@}
+    //============================================================================
+    //! @name 出発の演出の時間
+    //============================================================================
+    //!@{
+
+    //! 出発の演出の開始から、画面の外へ歩き始めるまでの時間（秒）
     constexpr float kWalkStartSeconds = 2.20f;
+
+    //! 契約書を受け取った位置から画面の外まで歩く時間（秒）
     constexpr float kWalkDurationSeconds = 3.10f;
+
+    //! 出発の演出の開始から、画面と曲を暗く小さくし始めるまでの時間（秒）
     constexpr float kFadeStartSeconds = 4.40f;
+
+    //! 暗くし始めてから真っ暗になるまでの時間（秒）
     constexpr float kFadeSeconds = 0.70f;
 
+    //!@}
+
+    //----------------------------------------------------------------------------
+    //! 出発の演出を始める。決定の入力と START のボタンの両方から呼ぶ
+    //! @param [out] starting          出発の演出の最中かを書き込む先
+    //! @param [out] transitionSeconds 出発の演出の経過時間（秒）を書き込む先
+    //----------------------------------------------------------------------------
     void StartTitleTransition(bool& starting, float& transitionSeconds)
     {
         starting = true;
         transitionSeconds = 0.0f;
     }
-}
+}    // namespace
 
+//----------------------------------------------------------------------------
+//! 0〜1 に切り詰めた値を、両端で変化が緩やかになる3次式で 0〜1 へ変換する
+//----------------------------------------------------------------------------
 float TitleScene::SmoothStep(float value)
 {
     const float t = std::clamp(value, 0.0f, 1.0f);
     return t * t * (3.0f - 2.0f * t);
 }
 
+//----------------------------------------------------------------------------
+//! 2点の間を線形に補間する
+//----------------------------------------------------------------------------
 Vector3 TitleScene::Lerp(const Vector3& from, const Vector3& to, float amount)
 {
     const float t = std::clamp(amount, 0.0f, 1.0f);
@@ -46,6 +83,9 @@ Vector3 TitleScene::Lerp(const Vector3& from, const Vector3& to, float amount)
         from.z + (to.z - from.z) * t);
 }
 
+//----------------------------------------------------------------------------
+//! ギルドの室内のモデルを、ライティングありのシェーダーで描画する
+//----------------------------------------------------------------------------
 void TitleScene::DrawStaticMesh(CStaticMeshRenderer& renderer, const SRT& transform)
 {
     Matrix4x4 world = transform.GetMatrix();
@@ -54,6 +94,9 @@ void TitleScene::DrawStaticMesh(CStaticMeshRenderer& renderer, const SRT& transf
     renderer.Draw();
 }
 
+//----------------------------------------------------------------------------
+//! 出発の演出を進め、決定の入力で出発の演出を始める
+//----------------------------------------------------------------------------
 void TitleScene::update(uint64_t deltatime)
 {
     const float deltaSeconds = static_cast<float>(deltatime) / 1000000.0f;
@@ -64,16 +107,17 @@ void TitleScene::update(uint64_t deltatime)
         m_transitionSeconds += deltaSeconds;
 
         const Vector3 startingPosition(20.0f, 0.75f, 5.0f);
-        // テーブルの手前を通る接近経路にする。
-        // 椅子の占有範囲を通らない位置へ目標地点を置き、受け渡し時に
-        // プレイヤーが椅子やテーブルを突き抜けて見えないようにする。
+
+        // テーブルの手前を通って近づく。椅子の占める範囲を通らない位置へ目標地点を置き、
+        // 受け渡しのときにプレイヤーが椅子やテーブルを突き抜けて見えないようにする
         const Vector3 contractPosition(10.0f, 0.75f, 4.5f);
-        // 剣を納めてから歩き始める。移動距離を短くして速度を抑えることで、
-        // 足運びが飛んで見えないようにする。
-        // 画面外まで歩かせ、画面端でキャラクターが途切れないようにする。
+
+        // 剣を納めてから歩き始める。移動距離を短くして速さを抑え、足運びが飛んで見えないようにする
+        // 画面の外まで歩かせ、画面の端でキャラクターが途切れて見えないようにする
         const Vector3 exitPosition(50.0f, 0.75f, -42.0f);
-        // 歩きモーションの進行方向であるローカル-Z軸を退出方向へ合わせ、
-        // 移動補間の向きと足の向きがずれて横滑りに見えないようにする。
+
+        // 歩きのクリップの進む向きであるローカルの -Z 軸を出ていく向きへ合わせ、
+        // 移動の向きと足の向きがずれて横滑りに見えないようにする
         const Vector3 exitDirection = exitPosition - contractPosition;
         const float walkHeading = std::atan2(-exitDirection.x, -exitDirection.z);
 
@@ -91,7 +135,8 @@ void TitleScene::update(uint64_t deltatime)
             const float progress = SmoothStep(
                 (m_transitionSeconds - kWalkStartSeconds) / kWalkDurationSeconds);
             m_playerSrt.pos = Lerp(contractPosition, exitPosition, progress);
-            // モデルの前方向を移動方向へ合わせ、接地した足が同じ方向へ進むようにする。
+
+            // モデルの前の向きを移動の向きへ合わせ、接地した足が同じ向きへ進むようにする
             m_playerSrt.rot.y = walkHeading;
         }
 
@@ -102,16 +147,19 @@ void TitleScene::update(uint64_t deltatime)
                 m_playerWalkAnimation != nullptr;
             if (useWalkAnimation)
             {
-                // FBXのキーフレームを30fps相当で進める。
-                // タイトル演出の移動速度が遅くても歩きが速くなりすぎないようにする。
+                // 2回の更新に1回だけ歩きのキーフレームを進め、
+                // タイトルの演出のゆっくりした移動に対して足の動きが速くなりすぎないようにする
                 if ((m_playerWalkTick++ % 2) == 0)
                     ++m_playerWalkFrame;
             }
+            // 剣を納める、契約書へ手を伸ばす、剣を抜く動きの進み具合（0〜1）
+            // 演出の開始から、納刀は0〜0.45秒、手を伸ばすのは0.42〜1.2秒、抜刀は1.52〜2.24秒で進む
             const float reachAmount = SmoothStep((m_transitionSeconds - 0.42f) / 0.78f);
             const float sheatheAmount = SmoothStep(m_transitionSeconds / 0.45f);
             const float drawAmount = SmoothStep((m_transitionSeconds - 1.52f) / 0.72f);
-            // 上半身はタイトル専用の受け渡し姿勢を維持し、退出時だけ
-            // 読み込んだ歩きモーションで脚と足を動かす。
+
+            // 上半身はタイトル専用の受け渡しの姿勢を保ち、出ていくときだけ
+            // 読み込んだ歩きのクリップで脚と足を動かす
             m_playerAnimator.UpdateTitleContractPose(
                 *m_playerAnimationMesh,
                 m_playerBoneComb,
@@ -123,11 +171,10 @@ void TitleScene::update(uint64_t deltatime)
                 m_playerWalkFrame);
         }
 
-        // 暗くなるのに合わせて曲も小さくする。
-        // 以前は読み込みの直前に曲がぷつっと切れていた。
+        // 画面が暗くなるのに合わせて曲の音量も下げ、シーンの切り替えで曲が急に途切れないようにする
         SoundManager::SetBgmFade(1.0f - SmoothStep((m_transitionSeconds - kFadeStartSeconds) / kFadeSeconds));
 
-        // 真っ暗になったらすぐゲームシーンへ切り替える。残りの読み込みは、ドラゴンが飛んでいる間に裏で行う。
+        // 真っ暗になったらすぐゲームシーンへ切り替える。残りの読み込みは、竜が飛んでいる場面の間に裏で行う
         if (m_transitionSeconds >= kFadeStartSeconds + kFadeSeconds)
         {
             GameFlow::RequestFlightIntro();
@@ -136,7 +183,8 @@ void TitleScene::update(uint64_t deltatime)
         return;
     }
 
-    // キーボード(Enter・Space)でもゲームパッド(A・Start)でも始められる。
+    // キーボード（Enter、Space）でもゲームパッド（A、Start）でも始められる
+    // 自動で始める設定では、0.5秒だけタイトル画面を見せてから始める
     if (GameInput::Get().IsTriggered(GameAction::Confirm) ||
         (GameFlow::autoStart && m_timeSeconds > 0.5f))
     {
@@ -144,10 +192,13 @@ void TitleScene::update(uint64_t deltatime)
     }
 }
 
+//----------------------------------------------------------------------------
+//! 契約書と紐と封蝋を、テーブルの上からプレイヤーの手へ移る位置に描画する
+//----------------------------------------------------------------------------
 void TitleScene::DrawQuestDocument()
 {
-    // 契約書をテーブル手前右側へ置き、テーブル全体を横切らずに
-    // 自然な距離で手を伸ばせるようにする。
+    // 契約書をテーブルの手前の右側へ置き、テーブル全体を横切らずに
+    // 自然な距離で手を伸ばせるようにする
     const Vector3 tablePosition(4.5f, 17.2f, 8.0f);
     Vector3 handPosition(m_playerSrt.pos.x + 3.5f,
         m_playerSrt.pos.y + 16.0f,
@@ -158,37 +209,37 @@ void TitleScene::DrawQuestDocument()
         const auto handIt = bones.find("mixamorig:LeftHand");
         if (handIt != bones.end())
         {
-            // デバッグ用ボーン行列はプレイヤーのローカル空間なので、
-            // タイトル姿勢とプレイヤーのSRTを合成した実際の手の位置を使う。
-            // これにより契約書が腕の横や内部に浮かないようにする。
+            // デバッグ用の骨の行列はプレイヤーのローカル空間のため、
+            // タイトルの姿勢とプレイヤーの SRT を合成した実際の手の位置を使い、
+            // 契約書が腕の横や腕の中に浮いて見えないようにする
+            // 手の位置はこのまま保ち、紙を腕の外側へ出すための余白だけを後で加える
             const Matrix4x4 handWorld = handIt->second * m_playerSrt.GetMatrix();
             handPosition = Vector3::Transform(
                 Vector3(0.0f, 0.10f, 0.04f), handWorld);
-            // 手の位置は正確なまま保持し、紙を腕の外側へ出すための余白だけを
-            // 後段で加える。手の目標位置自体は動かさない。
         }
     }
+
+    // 契約書がテーブルから手へ移る進み具合（0〜1）。演出の開始から0.85〜1.5秒で進む
     const float takeProgress = m_starting
         ? SmoothStep((m_transitionSeconds - 0.85f) / 0.65f)
         : 0.0f;
 
     SRT document{};
-    // 契約書はテーブル上では水平に置き、手へ渡すときに立てる。
-    // カメラに近い向きを保ち、紙が板の側面に見えないようにする。
+    // 契約書はテーブルの上では水平に置き、手へ渡すときに立てる
+    // カメラに近い向きを保ち、紙が板の側面に見えないようにする
     document.rot = Vector3(-1.57f * takeProgress,
         0.02f * takeProgress, 0.10f * takeProgress);
     const Matrix4x4 documentRotation = Matrix4x4::CreateFromYawPitchRoll(
         document.rot.y, document.rot.x, document.rot.z);
 
-    // 自由な手に近い紙の下角を握り位置にする。
-    // 紙を胴体の前へ広げ、腕の横に垂れ下がらないようにする。
-    // 握り位置を紙のローカル座標で変換するため、歩行中も手と紙の角が一致する。
+    // 剣を持たない手に近い紙の下の角を握る位置にし、紙を胴体の前へ広げて、腕の横に垂れ下がらないようにする
+    // 握る位置を紙のローカル座標で変換するため、歩いている間も手と紙の角が一致する
     const Vector3 localGripPoint(2.15f, 0.0f, -2.45f);
     Vector3 documentHandPosition = handPosition -
         Vector3::TransformNormal(localGripPoint, documentRotation);
-    // 運搬中はカメラ側へ少しだけ離す。
-    // 歩行姿勢で手が胴体へ入り込んでも深度テストで紙が隠れないようにする。
-    // 補正量は小さくし、紙がキャラクター全体を覆わないようにする。
+
+    // 運んでいる間はカメラの側へ少しだけ離し、歩く姿勢で手が胴体へ入り込んでも深度テストで紙が隠れないようにする
+    // 紙がキャラクター全体を覆わないように、離す量は小さくする
     documentHandPosition += Vector3(0.0f, 0.0f, -0.30f);
     Vector3 towardCamera = m_camera.GetPosition() - documentHandPosition;
     if (towardCamera.LengthSquared() > 0.0001f)
@@ -200,8 +251,8 @@ void TitleScene::DrawQuestDocument()
     const Matrix4x4 documentWorld = document.GetMatrix();
     m_questDocument.Draw(documentWorld, Color(0.95f, 0.80f, 0.52f, 1.0f));
 
-    // 紐と封蝋は紙の子要素として紙の行列で描画する。
-    // ワールド座標の固定オフセットにすると、紙を傾けたときにずれるためである。
+    // 紐と封蝋は紙の子要素として紙の行列で描画する
+    // ワールド座標の固定のずれで置くと、紙を傾けたときに紙から離れるため
     const Matrix4x4 bandWorld =
         Matrix4x4::CreateTranslation(0.18f, 0.14f, 0.0f) * documentWorld;
     m_questDocumentBand.Draw(bandWorld, Color(0.31f, 0.07f, 0.05f, 1.0f));
@@ -211,6 +262,9 @@ void TitleScene::DrawQuestDocument()
     m_questSeal.Draw(sealWorld, Color(0.62f, 0.07f, 0.04f, 1.0f));
 }
 
+//----------------------------------------------------------------------------
+//! ギルドの室内、プレイヤー、契約書、タイトルとメニューを描画する
+//----------------------------------------------------------------------------
 void TitleScene::draw(uint64_t)
 {
     m_camera.Draw();
@@ -292,9 +346,9 @@ void TitleScene::draw(uint64_t)
     chest.scale = Vector3(8.0f, 8.0f, 8.0f);
     DrawStaticMesh(m_guildChestRenderer, chest);
 
-    // プレイヤーモデル内の剣はスキニングメッシュに含まれているため、
-    // 受け渡しを分かりやすくする暗い鞘を別モデルとして描画する。
-    // タイトル姿勢では剣を持つ腕を鞘の位置まで下げる。
+    // プレイヤーのモデルの剣はスキニングされたメッシュに含まれているため、
+    // 納刀を分かりやすく見せる暗い鞘を別のモデルとして描画する
+    // タイトルの姿勢では、剣を持つ腕を鞘の位置まで下げる
     SRT sheath{};
     sheath.pos = Vector3(m_playerSrt.pos.x - 2.7f, m_playerSrt.pos.y + 6.7f,
         m_playerSrt.pos.z + 0.7f);
@@ -302,9 +356,9 @@ void TitleScene::draw(uint64_t)
     sheath.scale = Vector3(0.78f, 0.62f, 0.78f);
     m_sheath.Draw(sheath, Color(0.12f, 0.035f, 0.018f, 1.0f));
 
-    // 紙をキャラクターより先に描画する。
-    // 小さなカメラ側補正で胴体の前に紙を置き、前腕と手は深度テストで
-    // 紙の下角より手前に表示する。
+    // 紙をキャラクターより先に描画する
+    // カメラの側へ少し離して胴体の前に紙を置き、前腕と手は深度テストで
+    // 紙の下の角より手前に表示する
     DrawQuestDocument();
 
     if (m_playerAnimationMesh)
@@ -325,11 +379,11 @@ void TitleScene::draw(uint64_t)
     const float h = viewport->WorkSize.y;
     const ImU32 gold = IM_COL32(224, 190, 128, 255);
 
-    // タイトル画面は3Dのギルド背景だけを残し、メニューはSTARTとENDに絞る。
+    // 画面全体へ薄い暗色を重ねる。タイトル画面に出すのは 3D のギルドの背景、作品名、START と END のメニューだけにする
     drawList->AddRectFilled(min, max, IM_COL32(7, 9, 15, 38));
 
-    // タイトル画面の作品名を中央上部へ表示する。
-    // メニューの情報量は増やさず、作品名だけをタイトルとして見せる。
+    // 作品名を画面の中央の上へ表示する。メニューの情報量は増やさず、作品名だけをタイトルとして見せる
+    // 黒い文字を右下へ少しずらして先に描き、影にする
     const char* gameTitle = "DragonHunt";
     ImFont* titleFont = ImGui::GetFont();
     const float titleFontSize = 56.0f;
@@ -376,11 +430,10 @@ void TitleScene::draw(uint64_t)
             const float contentWidth = ImGui::GetContentRegionAvail().x;
             if (ImGui::Button("START", ImVec2(contentWidth, buttonH)))
                 StartTitleTransition(m_starting, m_transitionSeconds);
-            // 決定のボタン名はSTARTの中の右端に小さく出す。
-            // 以前はSTARTとENDの間に「PRESS ENTER」の行を置いていて、3つ目の項目に見えた
-            // (2026-11-10の自動プレイの画面で確認)。
+            // 決定に使うボタン名は START のボタンの中の右端に小さく出す
+            // START と END の間に別の行を置くと、3つ目の項目に見えるため
             {
-                // ゲームパッドがつながっていればパッドのボタン名を出す。
+                // ゲームパッドがつながっていればパッドのボタン名を出す
                 const char* prompt = GameInput::Get().GetDisplayDevice() == InputDevice::Gamepad
                     ? "A" : "ENTER";
                 const ImVec2 buttonMin = ImGui::GetItemRectMin();
@@ -407,13 +460,16 @@ void TitleScene::draw(uint64_t)
 
     if (m_starting)
     {
-        // 真っ黒まで落とす。以前は少し透けたまま(235)読み込みで止まり、次の場面へ切れずに続いて見えた。
+        // 不透明度を 255 まで上げて真っ黒にする。少しでも透けていると、読み込みで止まった画面が次の場面へ続いて見えるため
         const float fadeProgress = SmoothStep((m_transitionSeconds - kFadeStartSeconds) / kFadeSeconds);
         drawList->AddRectFilled(min, max,
             IM_COL32(0, 0, 0, static_cast<int>(fadeProgress * 255.0f)));
     }
 }
 
+//----------------------------------------------------------------------------
+//! シェーダー、プレイヤーのモデルと歩きのクリップ、ギルドの室内のモデルを読み込む
+//----------------------------------------------------------------------------
 void TitleScene::init()
 {
     DebugUI::SetCursorVisible(true);
@@ -423,8 +479,8 @@ void TitleScene::init()
     shader->Create("shader/vertexLightingVS.hlsl", "shader/vertexLightingPS.hlsl");
     ShaderManager::Register<CShader>("Shader3D", std::move(shader));
 
-    // 登録済みの名前は登録し直されない(ResourceManager::Register)ので、ここで登録した版が本編でも使われる。
-    // GameSceneと必ず同じ版にすること。違う版にすると、タイトルから始めたときだけ本編の見た目が変わる。
+    // 登録済みの名前は登録し直されない (ResourceManager::Register) ため、ここで登録したシェーダーが本編でも使われる
+    // GameScene と必ず同じシェーダーにする。違うシェーダーにすると、タイトルから始めたときだけ本編の見た目が変わる
     auto skinShader = std::make_unique<CShader>();
     skinShader->Create("shader/vertexLightingOneSkinVSHybrid.hlsl", "shader/vertexLightingSkinPS.hlsl");
     ShaderManager::Register<CShader>("Shader3DSkin", std::move(skinShader));
@@ -441,8 +497,8 @@ void TitleScene::init()
     m_playerAnimator.Initialize(*m_playerAnimationMesh);
     m_playerBoneComb.Create();
 
-    // キャラクターに付属する歩きモーションを使用する。
-    // モデルパックには別名の候補もあるため、読み込み失敗時は2つ目を試す。
+    // キャラクターに付属する歩きのクリップを使う
+    // モデルのパックには別名の候補もあるため、読み込みに失敗したら2つ目を試す
     bool walkLoaded = m_playerAnimationData.LoadAnimation(
         "assets/motion/sword and shield walk.fbx", "walk");
     if (!walkLoaded)
@@ -457,8 +513,8 @@ void TitleScene::init()
     m_playerSrt.scale = Vector3(18.0f, 18.0f, 18.0f);
     m_playerSrt.pos = Vector3(20.0f, 0.75f, 5.0f);
     m_playerSrt.rot.y = 0.46f;
-    // 初期状態では剣をプレイヤーの脇へ下げる。
-    // START後に剣を納める動作を見せ、退出時に抜刀した状態へ戻す。
+    // 最初は剣をプレイヤーの脇へ下げておく
+    // START の後で剣を納める動きを見せ、出ていくときに剣を抜いた状態へ戻す
     m_playerAnimator.UpdateTitleContractPose(
         *m_playerAnimationMesh,
         m_playerBoneComb,
@@ -490,12 +546,15 @@ void TitleScene::init()
     m_guildChestRenderer.Init(m_guildChest);
 
     LogStartup("title: guild props loaded");
-    // タイトルを見せている間に、戦いの敵のモデルを裏で読んでおく。
-    // START を押してから飛来の場面が出るまでの黒い画面が、Wyvern の読み込み(Debug版で約3.6秒)の分だけ長かった。
+    // タイトルを見せている間に、戦う敵のモデルを裏で読み込んでおく
+    // START を押してから飛来の場面が出るまでの黒い画面が、Wyvern の読み込み（Debug 版で約3.6秒）の分だけ短くなる
     EnemyPreload::StartForNextBattle();
     DebugUI::SetVisible(false);
 }
 
+//----------------------------------------------------------------------------
+//! プレイヤーのモデルを解放し、デバッグ表示を戻す
+//----------------------------------------------------------------------------
 void TitleScene::dispose()
 {
     m_playerAnimationMesh.reset();

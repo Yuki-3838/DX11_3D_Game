@@ -1,180 +1,152 @@
+//----------------------------------------------------------------------------
+//! @file  CSprite.cpp
+//! @brief ãƒ†ã‚¯ã‚¹ãƒãƒ£ã‚’è²¼ã£ãŸå››è§’å½¢1æšã‚’æãã‚¹ãƒ—ãƒ©ã‚¤ãƒˆã®ã‚¯ãƒ©ã‚¹ã®å®Ÿè£…
+//----------------------------------------------------------------------------
 #include "transform.h"
 #include "CSprite.h"
 #include "renderer.h"
 
-/// @brief ƒXƒvƒ‰ƒCƒg—p‚Ì‹¤’ÊƒVƒF[ƒ_
 CShader CSprite::m_Shader{};
 
-/**
- * @brief ƒ}ƒeƒŠƒAƒ‹‚ğ‰Šú‰»‚·‚é
- *
- * ƒfƒtƒHƒ‹ƒg‚Ìƒ‰ƒCƒeƒBƒ“ƒO‚È‚µ”’ƒ}ƒeƒŠƒAƒ‹‚ğİ’è‚µAƒeƒNƒXƒ`ƒƒ‚ğ—LŒø‚É‚µ‚Ü‚·B
- */
+//----------------------------------------------------------------------------
+//! å…‰æºã®è¨ˆç®—ã‚’ã›ãšã€ãƒ†ã‚¯ã‚¹ãƒãƒ£ã‚’æœ‰åŠ¹ã«ã—ãŸç™½ã®ãƒãƒ†ãƒªã‚¢ãƒ«ã‚’ä½œã‚‹
+//----------------------------------------------------------------------------
 void CSprite::CreateMtrl() {
-	MATERIAL mtrl;
-	mtrl.Ambient = Color(0, 0, 0, 0);
-	mtrl.Diffuse = Color(1, 1, 1, 1);
-	mtrl.Emission = Color(0, 0, 0, 0);
-	mtrl.Specular = Color(0, 0, 0, 0);
-	mtrl.Shiness = 0;
-	mtrl.TextureEnable = TRUE;
+    MATERIAL mtrl;
+    mtrl.Ambient = Color(0, 0, 0, 0);     // ç’°å¢ƒå…‰ã®é …ã‚’è¶³ã•ãªã„
+    mtrl.Diffuse = Color(1, 1, 1, 1);     // ç™½ã«ã—ã¦ã€ãƒ†ã‚¯ã‚¹ãƒãƒ£ã®è‰²ã‚’ãã®ã¾ã¾å‡ºã™
+    mtrl.Emission = Color(0, 0, 0, 0);    // è‡ªå·±ç™ºå…‰ãªã—
+    mtrl.Specular = Color(0, 0, 0, 0);    // é¡é¢åå°„ãªã—
+    mtrl.Shiness = 0;                     // é¡é¢åå°„ã‚’ä½¿ã‚ãªã„ãŸã‚ 0
+    mtrl.TextureEnable = TRUE;            // m_Texture ã‚’è²¼ã‚‹
 
-	m_Material.Create(mtrl);
+    m_Material.Create(mtrl);
 }
 
-/**
- * @brief ƒ}ƒeƒŠƒAƒ‹‚ğ‰Šú‰»‚·‚é
- *
- * ƒfƒtƒHƒ‹ƒg‚Ìƒ‰ƒCƒeƒBƒ“ƒO‚È‚µ”’ƒ}ƒeƒŠƒAƒ‹‚ğİ’è‚µAƒeƒNƒXƒ`ƒƒ‚ğ—LŒø‚É‚µ‚Ü‚·B
- */
+//----------------------------------------------------------------------------
+//! ãƒãƒ†ãƒªã‚¢ãƒ«ã®å€¤ã‚’ç½®ãæ›ãˆã‚‹
+//----------------------------------------------------------------------------
 void CSprite::ModifyMtrl(MATERIAL mtrl) {
-	m_Material.SetMaterial(mtrl);
+    m_Material.SetMaterial(mtrl);
 }
-/**
- * @brief ƒXƒvƒ‰ƒCƒg—p‚ÌƒVƒF[ƒ_‚ğ“Ç‚İ‚İE¶¬‚·‚é
- *
- * ’¸“_ƒVƒF[ƒ_‚ÆƒsƒNƒZƒ‹ƒVƒF[ƒ_‚ğƒ[ƒh‚µ‚ÄƒoƒCƒ“ƒh‰Â”\‚Èó‘Ô‚É‚µ‚Ü‚·B
- */
+
+//----------------------------------------------------------------------------
+//! å…‰æºã®è¨ˆç®—ã‚’ã—ãªã„ã€ãƒ†ã‚¯ã‚¹ãƒãƒ£ç”¨ã®ã‚·ã‚§ãƒ¼ãƒ€ãƒ¼ã‚’ä½œã‚‹
+//----------------------------------------------------------------------------
 void CSprite::CreateShader() {
-	m_Shader.Create("shader/unlitTextureVS.hlsl", "shader/unlitTexturePS.hlsl");
+    m_Shader.Create("shader/unlitTextureVS.hlsl", "shader/unlitTexturePS.hlsl");
 }
 
-/**
- * @brief ƒeƒNƒXƒ`ƒƒ‚ğ“Ç‚İ‚Ş
- *
- * @param texfilename “Ç‚İ‚ŞƒeƒNƒXƒ`ƒƒƒtƒ@ƒCƒ‹‚ÌƒpƒX
- *
- * @note “Ç‚İ‚İ‚É¸”s‚µ‚½ê‡‚Í assert ‚É‚æ‚èƒNƒ‰ƒbƒVƒ…‚µ‚Ü‚·B
- */
+//----------------------------------------------------------------------------
+//! ãƒ†ã‚¯ã‚¹ãƒãƒ£ã‚’èª­ã¿è¾¼ã‚€ã€‚å¤±æ•—ã™ã‚‹ã¨ assert ã§æ­¢ã¾ã‚‹
+//----------------------------------------------------------------------------
 void CSprite::CreateTexture(const std::string& texfilename) {
-	bool sts = m_Texture.Load(texfilename);
-	assert(sts == true);
+    bool sts = m_Texture.Load(texfilename);
+    assert(sts == true);
 }
 
-/**
- * @brief ƒXƒvƒ‰ƒCƒg‚ÌƒRƒ“ƒXƒgƒ‰ƒNƒ^
- *
- * w’è‚³‚ê‚½•E‚‚³EƒeƒNƒXƒ`ƒƒEUV‚ÅƒXƒvƒ‰ƒCƒg‚ğ‰Šú‰»‚µ‚Ü‚·B
- *
- * @param width ƒXƒvƒ‰ƒCƒg‚Ì•iƒsƒNƒZƒ‹j
- * @param height ƒXƒvƒ‰ƒCƒg‚Ì‚‚³iƒsƒNƒZƒ‹j
- * @param texfilename g—p‚·‚éƒeƒNƒXƒ`ƒƒ‚Ìƒtƒ@ƒCƒ‹–¼
- * @param uv UVÀ•Wi¶ãA‰EãA¶‰ºA‰E‰ºj‚Ì”z—ñ
- */
-
+//----------------------------------------------------------------------------
+//! ãƒãƒ†ãƒªã‚¢ãƒ«ãƒ»ã‚·ã‚§ãƒ¼ãƒ€ãƒ¼ãƒ»ãƒ†ã‚¯ã‚¹ãƒãƒ£ã¨ã€åŸç‚¹ã‚’ä¸­å¿ƒã«ã—ãŸå››è§’å½¢ã®4é ‚ç‚¹ã‚’ä½œã‚‹
+//----------------------------------------------------------------------------
 CSprite::CSprite(int width, int height, std::string texfilename, std::array<Vector2, 4> uv)
 {
-	m_Width = width;
-	m_Height = height;
+    m_Width = width;
+    m_Height = height;
 
-	CreateMtrl();
-	CreateShader();
-	CreateTexture(texfilename);
+    CreateMtrl();
+    CreateShader();
+    CreateTexture(texfilename);
 
-	m_Vertices.clear();
-	m_Vertices.resize(4);
+    m_Vertices.clear();
+    m_Vertices.resize(4);
 
-	m_Vertices[0].Position = Vector3(-width / 2.0f, -height / 2.0f, 0);
-	m_Vertices[1].Position = Vector3(width / 2.0f, -height / 2.0f, 0);
-	m_Vertices[2].Position = Vector3(-width / 2.0f, height / 2.0f, 0);
-	m_Vertices[3].Position = Vector3(width / 2.0f, height / 2.0f, 0);
+    m_Vertices[0].Position = Vector3(-width / 2.0f, -height / 2.0f, 0);
+    m_Vertices[1].Position = Vector3(width / 2.0f, -height / 2.0f, 0);
+    m_Vertices[2].Position = Vector3(-width / 2.0f, height / 2.0f, 0);
+    m_Vertices[3].Position = Vector3(width / 2.0f, height / 2.0f, 0);
 
-	for (int i = 0; i < 4; ++i) {
-		m_Vertices[i].Diffuse = Color(1, 1, 1, 1);
-		m_Vertices[i].TexCoord = uv[i];
-	}
+    for (int i = 0; i < 4; ++i) {
+        m_Vertices[i].Diffuse = Color(1, 1, 1, 1);
+        m_Vertices[i].TexCoord = uv[i];
+    }
 
-	m_VertexBuffer.Create(m_Vertices);
+    m_VertexBuffer.Create(m_Vertices);
 
-	std::vector<unsigned int> indices = { 0, 1, 2, 3 };
-	m_IndexBuffer.Create(indices);
+    // 4é ‚ç‚¹ã‚’ä¸‰è§’å½¢ã‚¹ãƒˆãƒªãƒƒãƒ—ã§æããŸã‚ã€ã‚¤ãƒ³ãƒ‡ãƒƒã‚¯ã‚¹ã¯é ‚ç‚¹ã®ä¸¦ã³ã®ã¾ã¾
+    std::vector<unsigned int> indices = { 0, 1, 2, 3 };
+    m_IndexBuffer.Create(indices);
 }
 
-/**
- * @brief UVÀ•W‚ğXV‚·‚é
- *
- * @param uv V‚µ‚¢UVÀ•Wi”z—ñ’·4F¶ãE‰EãE¶‰ºE‰E‰ºj
- *
- * @note •ÏXŒã‚Í’¸“_ƒoƒbƒtƒ@‚ªÄ\’z‚³‚ê‚Ü‚·B
- */
+//----------------------------------------------------------------------------
+//! 4é ‚ç‚¹ã® UV åº§æ¨™ã‚’æ›¸ãæ›ãˆã€é ‚ç‚¹ãƒãƒƒãƒ•ã‚¡ã¸æ›¸ãè¾¼ã‚€
+//----------------------------------------------------------------------------
 void CSprite::ModifyUV(const Vector2* uv)
 {
-	m_Vertices[0].TexCoord = uv[0];
-	m_Vertices[1].TexCoord = uv[1];
-	m_Vertices[2].TexCoord = uv[2];
-	m_Vertices[3].TexCoord = uv[3];
+    m_Vertices[0].TexCoord = uv[0];
+    m_Vertices[1].TexCoord = uv[1];
+    m_Vertices[2].TexCoord = uv[2];
+    m_Vertices[3].TexCoord = uv[3];
 
-	m_VertexBuffer.Modify(m_Vertices);
+    m_VertexBuffer.Modify(m_Vertices);
 }
 
-/**
- * @brief ƒXƒvƒ‰ƒCƒg‚ğ•`‰æ‚·‚é
- *
- * w’è‚³‚ê‚½ƒXƒP[ƒ‹E‰ñ“]EˆÊ’u‚ÅƒXƒvƒ‰ƒCƒg‚ğ•`‰æ‚µ‚Ü‚·B
- *
- * @param scale ƒXƒP[ƒŠƒ“ƒOiX, Y, Zj
- * @param rotation ‰ñ“]ŠpiX, Y, ZFƒ‰ƒWƒAƒ“j
- * @param pos ƒ[ƒ‹ƒh‹óŠÔã‚ÌˆÊ’u
- */
+//----------------------------------------------------------------------------
+//! æ‹¡å¤§ãƒ»å›è»¢ãƒ»ä½ç½®ã‹ã‚‰ãƒ¯ãƒ¼ãƒ«ãƒ‰è¡Œåˆ—ã‚’ä½œã£ã¦æãã€‚ãƒ“ãƒ¥ãƒ¼ã¨ãƒ—ãƒ­ã‚¸ã‚§ã‚¯ã‚·ãƒ§ãƒ³ã®è¡Œåˆ—ã¯ã€ãã®æ™‚ç‚¹ã§è¨­å®šã•ã‚Œã¦ã„ã‚‹ã‚‚ã®ã‚’ä½¿ã†
+//----------------------------------------------------------------------------
 void CSprite::Draw(Vector3 scale, Vector3 rotation, Vector3 pos)
 {
-	SRT srt;
-	srt.scale = scale;
-	srt.rot = rotation;
-	srt.pos = pos;
+    SRT srt;
+    srt.scale = scale;
+    srt.rot = rotation;
+    srt.pos = pos;
 
-	Matrix4x4 worldmtx = srt.GetMatrix();
+    Matrix4x4 worldmtx = srt.GetMatrix();
 
-	Renderer::SetWorldMatrix(&worldmtx);
+    Renderer::SetWorldMatrix(&worldmtx);
 
-	ID3D11DeviceContext* devicecontext = Renderer::GetDeviceContext();
-	devicecontext->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
+    ID3D11DeviceContext* devicecontext = Renderer::GetDeviceContext();
+    devicecontext->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
 
-	m_Shader.SetGPU();
-	m_VertexBuffer.SetGPU();
-	m_IndexBuffer.SetGPU();
-	m_Material.SetGPU();
-	m_Texture.SetGPU();
+    m_Shader.SetGPU();
+    m_VertexBuffer.SetGPU();
+    m_IndexBuffer.SetGPU();
+    m_Material.SetGPU();
+    m_Texture.SetGPU();
 
-	devicecontext->DrawIndexed(
-		4, // ƒCƒ“ƒfƒbƒNƒX”
-		0, // ŠJnƒCƒ“ƒfƒbƒNƒX
-		0  // ’¸“_ƒoƒbƒtƒ@‚ÌƒIƒtƒZƒbƒg
-	);
+    devicecontext->DrawIndexed(
+        4, // ã‚¤ãƒ³ãƒ‡ãƒƒã‚¯ã‚¹æ•°
+        0, // é–‹å§‹ã‚¤ãƒ³ãƒ‡ãƒƒã‚¯ã‚¹
+        0  // é ‚ç‚¹ãƒãƒƒãƒ•ã‚¡ã®ã‚ªãƒ•ã‚»ãƒƒãƒˆ
+    );
 }
 
-/**
- * @brief ƒXƒvƒ‰ƒCƒg‚ğ•`‰æ
- *
- * @param Matrix4x4 s—ñ
- */
-void CSprite::Draw(Matrix4x4 mtx) 
+//----------------------------------------------------------------------------
+//! ç”»é¢ã®ãƒ”ã‚¯ã‚»ãƒ«åº§æ¨™ã® 2D è¡¨ç¤ºã«åˆ‡ã‚Šæ›¿ãˆã¦ã‹ã‚‰ã€æ¸¡ã—ãŸè¡Œåˆ—ã‚’ãƒ¯ãƒ¼ãƒ«ãƒ‰è¡Œåˆ—ã«ã—ã¦æã
+//----------------------------------------------------------------------------
+void CSprite::Draw(Matrix4x4 mtx)
 {
-	Renderer::SetWorldViewProjection2D();
-	Renderer::SetWorldMatrix(&mtx);
+    Renderer::SetWorldViewProjection2D();
+    Renderer::SetWorldMatrix(&mtx);
 
-	ID3D11DeviceContext* devicecontext = Renderer::GetDeviceContext();
-	devicecontext->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
+    ID3D11DeviceContext* devicecontext = Renderer::GetDeviceContext();
+    devicecontext->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
 
-	m_Shader.SetGPU();
-	m_VertexBuffer.SetGPU();
-	m_IndexBuffer.SetGPU();
-	m_Material.SetGPU();
-	m_Texture.SetGPU();
+    m_Shader.SetGPU();
+    m_VertexBuffer.SetGPU();
+    m_IndexBuffer.SetGPU();
+    m_Material.SetGPU();
+    m_Texture.SetGPU();
 
-	devicecontext->DrawIndexed(
-		4, // ƒCƒ“ƒfƒbƒNƒX”
-		0, // ŠJnƒCƒ“ƒfƒbƒNƒX
-		0  // ’¸“_ƒoƒbƒtƒ@‚ÌƒIƒtƒZƒbƒg
-	);
+    devicecontext->DrawIndexed(
+        4, // ã‚¤ãƒ³ãƒ‡ãƒƒã‚¯ã‚¹æ•°
+        0, // é–‹å§‹ã‚¤ãƒ³ãƒ‡ãƒƒã‚¯ã‚¹
+        0  // é ‚ç‚¹ãƒãƒƒãƒ•ã‚¡ã®ã‚ªãƒ•ã‚»ãƒƒãƒˆ
+    );
 }
 
-/**
- * @brief g—p‚µ‚Ä‚¢‚éƒŠƒ\[ƒX‚ğ‰ğ•ú‚·‚é
- *
- * @note Œ»İ‚Í–¢À‘•‚Å‚·‚ªA–¾¦“I‚È‰ğ•úˆ—‚ğ’Ç‰Á‚·‚éÛ‚Ég—p‚µ‚Ü‚·B
- */
+//----------------------------------------------------------------------------
+//! å‡¦ç†ã‚’æŒãŸãªã„ã€‚ãƒªã‚½ãƒ¼ã‚¹ã¯ãƒ¡ãƒ³ãƒãƒ¼ã®ãƒ‡ã‚¹ãƒˆãƒ©ã‚¯ã‚¿ãƒ¼ã§è§£æ”¾ã•ã‚Œã‚‹
+//----------------------------------------------------------------------------
 void CSprite::Dispose()
 {
-	// •K—v‚É‰‚¶‚ÄƒŠƒ\[ƒX‰ğ•ú‚ğ‹Lq
 }

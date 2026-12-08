@@ -1,32 +1,81 @@
+//----------------------------------------------------------------------------
+//! @file   field.h
+//! @brief  草のテクスチャを貼った1枚の四角形の地面
+//----------------------------------------------------------------------------
 #pragma once
 
-#include	<cstdint>
-#include	"gameobject.h"
-#include	"../system/commontypes.h"	
-#include	"../system/IScene.h"
-#include	"../system/CIndexBuffer.h"
-#include	"../system/CVertexBuffer.h"
-#include	"../system/CShader.h"
-#include	"../system/CMaterial.h"
-#include	"../system/CTexture.h"
+#include    <cstdint>
+#include    "gameobject.h"
+#include    "../system/commontypes.h"
+#include    "../system/IScene.h"
+#include    "../system/CIndexBuffer.h"
+#include    "../system/CVertexBuffer.h"
+#include    "../system/CShader.h"
+#include    "../system/CMaterial.h"
+#include    "../system/CTexture.h"
 
+//============================================================================
+//! 草のテクスチャを貼った1枚の四角形の地面
+//! @detail x と z が -1000〜1000 の範囲、高さ -0.3 の水平な四角形を、ライティングなしで描画します。
+//============================================================================
 class field : public gameobject {
 public:
-	// IScene�̃|�C���^���󂯎��R���X�g���N�^��ǉ�
-	field(IScene* scene) :gameobject(scene) {}
+    //--------------------------------------------------------------
+    //! @name 初期化
+    //--------------------------------------------------------------
+    //!@{
 
-	void update(uint64_t delta) override;
-	void draw(uint64_t delta) override;
-	void init() override;
-	void dispose() override;
+    //  所属するシーンを指定して生成する。描画のリソースは init で作る
+    //! @param [in] scene 所属するシーン。参照だけで、所有しない
+    field(IScene* scene) :gameobject(scene) {}
+
+    //!@}
+    //--------------------------------------------------------------
+    //! @name gameobject の継承関数
+    //--------------------------------------------------------------
+    //!@{
+
+    //  地面は動かないため、何もしない
+    //! @param [in] delta 前のフレームからの経過時間。地面は時間で変化しないため使わない
+    void update(uint64_t delta) override;
+
+    //  地面の四角形を描画する
+    //! @param [in] delta 前のフレームからの経過時間。地面は時間で変化しないため使わない
+    void draw(uint64_t delta) override;
+
+    //  頂点とインデックスのバッファ、シェーダー、マテリアル、テクスチャを作る
+    void init() override;
+
+    //  解放の処理はなく、リソースは各メンバーのデストラクターで解放される
+    void dispose() override;
+
+    //!@}
+    //--------------------------------------------------------------
+    //! @name 地面の形状
+    //--------------------------------------------------------------
+    //!@{
 
 private:
-	// �`��ׂ̈̏��i���b�V���Ɋւ����j
-	CIndexBuffer				m_IndexBuffer;				// �C���f�b�N�X�o�b�t�@
-	CVertexBuffer<VERTEX_3D>	m_VertexBuffer;				// ���_�o�b�t�@
+    //! 三角形ストリップで四角形を描く4個のインデックス
+    CIndexBuffer                m_IndexBuffer;
 
-	// �`��ׂ̈̏��i�����ڂɊւ�镔���j
-	CShader						m_Shader;					// �V�F�[�_�[
-	CMaterial					m_Material;					// �}�e���A��
-	CTexture					m_Texture;					// �e�N�X�`��
+    //! 四角形の4頂点。テクスチャ座標は 0〜10 で、草のテクスチャを1辺あたり10回繰り返す
+    CVertexBuffer<VERTEX_3D>    m_VertexBuffer;
+
+    //!@}
+    //--------------------------------------------------------------
+    //! @name 地面の見た目
+    //--------------------------------------------------------------
+    //!@{
+
+    //! ライティングを行わず、テクスチャの色で描くシェーダー
+    CShader                     m_Shader;
+
+    //! テクスチャを有効にした白のマテリアル。テクスチャの色をそのまま出すための設定
+    CMaterial                   m_Material;
+
+    //! 地面に貼る草のテクスチャ
+    CTexture                    m_Texture;
+
+    //!@}
 };

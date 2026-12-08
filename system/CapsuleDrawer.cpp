@@ -1,3 +1,9 @@
+//----------------------------------------------------------------------------
+//! @file   CapsuleDrawer.cpp
+//! @brief  å††æŸ±ã¨ä¸Šä¸‹2ã¤ã®çƒã‚’çµ„ã¿åˆã‚ã›ã¦ã‚«ãƒ—ã‚»ãƒ«ã‚’æç”»ã™ã‚‹é–¢æ•°ç¾¤
+//! @detail ã‚«ãƒ—ã‚»ãƒ«å°‚ç”¨ã®ãƒ¡ãƒƒã‚·ãƒ¥ã¯æŒãŸãšã€åŠå¾„ 1ãƒ»é«˜ã• 1 ã®å††æŸ±ãƒ¡ãƒƒã‚·ãƒ¥ã¨åŠå¾„ 1 ã®çƒãƒ¡ãƒƒã‚·ãƒ¥ã‚’
+//!         æ‹¡å¤§ç¸®å°ã¨å¹³è¡Œç§»å‹•ã§é…ç½®ã—ã¦æç”»ã—ã¾ã™ã€‚
+//----------------------------------------------------------------------------
 #include "CapsuleDrawer.h"
 
 #include "SphereDrawer.h"
@@ -5,129 +11,109 @@
 #include "CommonTypes.h"
 #include "transform.h"
 
-// ------------------------------------------------------------
-// “à•”ŠÖ”
-// ƒJƒvƒZƒ‹‚ğu‰~’Œ + ã‹… + ‰º‹…v‚Å•`‰æ‚·‚é
-// ------------------------------------------------------------
+//----------------------------------------------------------------------------
+//! ã‚«ãƒ—ã‚»ãƒ«ã®ä¸­å¿ƒã‚’åŸç‚¹ã¨ã—ã¦å††æŸ±ã¨ä¸Šä¸‹ã®çƒã‚’æç”»ã—ã€world ã§å¤‰å½¢ã™ã‚‹
+//! @param [in] radius         çƒã¨å††æŸ±ã®åŠå¾„ã€‚0 ä»¥ä¸‹ã®å ´åˆã¯ 1 ã¨ã—ã¦æ‰±ã†
+//! @param [in] cylinderHeight ä¸­å¤®ã®å††æŸ±éƒ¨åˆ†ã®é«˜ã•ã€‚è² ã®å ´åˆã¯ 0 ã¨ã—ã¦æ‰±ã†
+//! @param [in] col            æç”»è‰²
+//! @param [in] world          ã‚«ãƒ—ã‚»ãƒ«å…¨ä½“ã«æ›ã‘ã‚‹ãƒ¯ãƒ¼ãƒ«ãƒ‰è¡Œåˆ—
+//----------------------------------------------------------------------------
 static void DrawCapsuleParts(
-	float radius,
-	float cylinderHeight,
-	Color col,
-	const Matrix4x4& world)
+    float radius,
+    float cylinderHeight,
+    Color col,
+    const Matrix4x4& world)
 {
-	if (radius <= 0.0f) {
-		radius = 1.0f;
-	}
+    if (radius <= 0.0f) {
+        radius = 1.0f;
+    }
 
-	if (cylinderHeight < 0.0f) {
-		cylinderHeight = 0.0f;
-	}
+    if (cylinderHeight < 0.0f) {
+        cylinderHeight = 0.0f;
+    }
 
-	// ------------------------------------------------------------
-	// ’†‰›‚Ì‰~’Œ
-	//
-	// CCylinderMesh ‚Í Y=0 ` Y=1 ‚ÌŒ`ó‚Æ‚µ‚Äì‚ç‚ê‚Ä‚¢‚é‘O’ñB
-	// ‚»‚Ì‚½‚ßA
-	//   Scale(radius, cylinderHeight, radius)
-	//   Y•ûŒü‚É -cylinderHeight / 2 ˆÚ“®
-	// ‚µ‚ÄAƒJƒvƒZƒ‹’†S‚ğŒ´“_‚É‡‚í‚¹‚éB
-	// ------------------------------------------------------------
-	Matrix4x4 cylinderMtx =
-		Matrix4x4::CreateScale(radius, cylinderHeight, radius);
+    // å††æŸ±ãƒ¡ãƒƒã‚·ãƒ¥ã¯åº•é¢ãŒ Y=0ã€ä¸Šé¢ãŒ Y=1 ã®å½¢çŠ¶ã®ãŸã‚ã€é«˜ã•ã®åŠåˆ†ã ã‘ä¸‹ã’ã¦ã‚«ãƒ—ã‚»ãƒ«ã®ä¸­å¿ƒã‚’åŸç‚¹ã«åˆã‚ã›ã‚‹
+    Matrix4x4 cylinderMtx =
+        Matrix4x4::CreateScale(radius, cylinderHeight, radius);
 
-	cylinderMtx._41 = 0.0f;
-	cylinderMtx._42 = -cylinderHeight * 0.5f;
-	cylinderMtx._43 = 0.0f;
+    cylinderMtx._41 = 0.0f;
+    cylinderMtx._42 = -cylinderHeight * 0.5f;
+    cylinderMtx._43 = 0.0f;
 
-	CylinderDrawerDraw(cylinderMtx * world, col);
+    CylinderDrawerDraw(cylinderMtx * world, col);
 
-	// ------------------------------------------------------------
-	// ã‚Ì‹…
-	// ------------------------------------------------------------
-	Matrix4x4 topSphereMtx =
-		Matrix4x4::CreateScale(radius);
+    // ä¸Šã®åŠçƒã«ã‚ãŸã‚‹çƒã€‚å††æŸ±ã®ä¸Šé¢ã®ä¸­å¿ƒã«ç½®ã
+    Matrix4x4 topSphereMtx =
+        Matrix4x4::CreateScale(radius);
 
-	topSphereMtx._41 = 0.0f;
-	topSphereMtx._42 = cylinderHeight * 0.5f;
-	topSphereMtx._43 = 0.0f;
+    topSphereMtx._41 = 0.0f;
+    topSphereMtx._42 = cylinderHeight * 0.5f;
+    topSphereMtx._43 = 0.0f;
 
-	SphereDrawerDraw(topSphereMtx * world, col);
+    SphereDrawerDraw(topSphereMtx * world, col);
 
-	// ------------------------------------------------------------
-	// ‰º‚Ì‹…
-	// ------------------------------------------------------------
-	Matrix4x4 bottomSphereMtx =
-		Matrix4x4::CreateScale(radius);
+    // ä¸‹ã®åŠçƒã«ã‚ãŸã‚‹çƒã€‚å††æŸ±ã®åº•é¢ã®ä¸­å¿ƒã«ç½®ã
+    Matrix4x4 bottomSphereMtx =
+        Matrix4x4::CreateScale(radius);
 
-	bottomSphereMtx._41 = 0.0f;
-	bottomSphereMtx._42 = -cylinderHeight * 0.5f;
-	bottomSphereMtx._43 = 0.0f;
+    bottomSphereMtx._41 = 0.0f;
+    bottomSphereMtx._42 = -cylinderHeight * 0.5f;
+    bottomSphereMtx._43 = 0.0f;
 
-	SphereDrawerDraw(bottomSphereMtx * world, col);
+    SphereDrawerDraw(bottomSphereMtx * world, col);
 }
 
-// ------------------------------------------------------------
-// ‰Šú‰»
-// ------------------------------------------------------------
+//----------------------------------------------------------------------------
+//! ã‚«ãƒ—ã‚»ãƒ«ã‚’æ§‹æˆã™ã‚‹çƒã¨å††æŸ±ã®æç”»ã‚’åˆæœŸåŒ–ã™ã‚‹ã€‚æç”»ã®å‰ã«å‘¼ã³å‡ºã™
+//----------------------------------------------------------------------------
 void CapsuleDrawerInit()
 {
-	// ƒJƒvƒZƒ‹©g‚ÍƒƒbƒVƒ…‚ğ‚½‚¸A
-	// ‹…•`‰æ‚Æ‰~’Œ•`‰æ‚ğg‚Á‚Ä•`‰æ‚·‚é
-	SphereDrawerInit();
-	CylinderDrawerInit();
+    SphereDrawerInit();
+    CylinderDrawerInit();
 }
 
-// ------------------------------------------------------------
-// ”¼ŒaE‰~’Œ‚‚³EˆÊ’uw’è‚Å•`‰æ
-// posx, posy, posz ‚ÍƒJƒvƒZƒ‹‚Ì’†SˆÊ’u
-// ------------------------------------------------------------
+//----------------------------------------------------------------------------
+//! åŠå¾„ã¨å††æŸ±éƒ¨åˆ†ã®é«˜ã•ã‚’æŒ‡å®šã—ã€æŒ‡å®šã—ãŸä½ç½®ã‚’ä¸­å¿ƒã«ã‚«ãƒ—ã‚»ãƒ«ã‚’æç”»ã™ã‚‹
+//----------------------------------------------------------------------------
 void CapsuleDrawerDraw(
-	float radius,
-	float height,
-	Color col,
-	float posx,
-	float posy,
-	float posz)
+    float radius,
+    float height,
+    Color col,
+    float posx,
+    float posy,
+    float posz)
 {
-	Matrix4x4 world = Matrix4x4::CreateTranslation(posx, posy, posz);
+    Matrix4x4 world = Matrix4x4::CreateTranslation(posx, posy, posz);
 
-	DrawCapsuleParts(
-		radius,
-		height,
-		col,
-		world);
+    DrawCapsuleParts(
+        radius,
+        height,
+        col,
+        world);
 }
 
-// ------------------------------------------------------------
-// SRT w’è‚Å•`‰æ
-//
-// ‚±‚Ì”Å‚Å‚ÍA
-// ”¼Œa 1A’†‰›‰~’Œ‚‚³ 1 ‚ÌƒJƒvƒZƒ‹‚ğ
-// SRT ‚Ìs—ñ‚Å•ÏŒ`‚µ‚Ä•`‰æ‚·‚éB
-// ------------------------------------------------------------
+//----------------------------------------------------------------------------
+//! åŠå¾„ 1ã€å††æŸ±éƒ¨åˆ†ã®é«˜ã• 1 ã®ã‚«ãƒ—ã‚»ãƒ«ã‚’ SRT ã®è¡Œåˆ—ã§å¤‰å½¢ã—ã¦æç”»ã™ã‚‹
+//----------------------------------------------------------------------------
 void CapsuleDrawerDraw(SRT srt, Color col)
 {
-	Matrix4x4 world = srt.GetMatrix();
+    Matrix4x4 world = srt.GetMatrix();
 
-	DrawCapsuleParts(
-		1.0f,	// ”¼Œa
-		1.0f,	// ’†‰›‰~’Œ•”•ª‚Ì‚‚³
-		col,
-		world);
+    DrawCapsuleParts(
+        1.0f,   // åŠå¾„ã€‚å¤§ãã•ã¯ srt ã®æ‹¡å¤§ç¸®å°ã§æŒ‡å®šã™ã‚‹
+        1.0f,   // ä¸­å¤®ã®å††æŸ±éƒ¨åˆ†ã®é«˜ã•
+        col,
+        world);
 }
 
-// ------------------------------------------------------------
-// s—ñw’è‚Å•`‰æ
-//
-// ‚±‚Ì”Å‚Å‚ÍA
-// ”¼Œa 1A’†‰›‰~’Œ‚‚³ 1 ‚ÌƒJƒvƒZƒ‹‚ğ
-// w’è‚³‚ê‚½s—ñ‚Å•ÏŒ`‚µ‚Ä•`‰æ‚·‚éB
-// ------------------------------------------------------------
+//----------------------------------------------------------------------------
+//! åŠå¾„ 1ã€å††æŸ±éƒ¨åˆ†ã®é«˜ã• 1 ã®ã‚«ãƒ—ã‚»ãƒ«ã‚’æŒ‡å®šã®è¡Œåˆ—ã§å¤‰å½¢ã—ã¦æç”»ã™ã‚‹
+//----------------------------------------------------------------------------
 void CapsuleDrawerDraw(Matrix4x4 mtx, Color col)
 {
-	DrawCapsuleParts(
-		1.0f,	// ”¼Œa
-		1.0f,	// ’†‰›‰~’Œ•”•ª‚Ì‚‚³
-		col,
-		mtx);
+    DrawCapsuleParts(
+        1.0f,   // åŠå¾„ã€‚å¤§ãã•ã¯ mtx ã®æ‹¡å¤§ç¸®å°ã§æŒ‡å®šã™ã‚‹
+        1.0f,   // ä¸­å¤®ã®å††æŸ±éƒ¨åˆ†ã®é«˜ã•
+        col,
+        mtx);
 }

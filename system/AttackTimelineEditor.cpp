@@ -1,3 +1,8 @@
+//----------------------------------------------------------------------------
+//! @file  AttackTimelineEditor.cpp
+//! @brief プレイヤーの技をタイムライン上で調整するゲーム内エディターの、編集の操作と ImGui の描画
+//! @detail 時刻はすべてクリップの秒で持ちます。ゲームの1フレームは 1/60 秒で、クリップの上では再生速度を掛けた秒だけ進みます。
+//----------------------------------------------------------------------------
 #include "AttackTimelineEditor.h"
 
 #include <algorithm>
@@ -12,8 +17,15 @@
 
 namespace
 {
-// --- 色 ---
-// 予兆(青)・判定(赤)・硬直(灰)は、エディターと3D表示(剣の通り道)で同じ色にそろえる。
+
+//============================================================================
+//! @name タイムラインの色
+//============================================================================
+//!@{
+
+// 値は RGBA の各成分を 0〜255 で書く
+// 予兆（青）、判定（赤）、硬直（灰）は、エディターと3D表示（剣の通り道）で同じ色に揃える
+// COLOR_ROW_BG と COLOR_ROW_BG_ALT は、行の背景に1行おきに交互に使う
 constexpr ImU32 COLOR_WINDUP = IM_COL32(70, 130, 220, 255);
 constexpr ImU32 COLOR_ACTIVE = IM_COL32(232, 72, 60, 255);
 constexpr ImU32 COLOR_RECOVERY = IM_COL32(112, 116, 128, 255);
@@ -28,6 +40,13 @@ constexpr ImU32 COLOR_OUTSIDE = IM_COL32(0, 0, 0, 120);
 constexpr ImU32 COLOR_TEXT = IM_COL32(225, 228, 235, 255);
 constexpr ImU32 COLOR_TEXT_DIM = IM_COL32(150, 155, 165, 255);
 
+//!@}
+
+//----------------------------------------------------------------------------
+//! イベントの種類ごとの印の色を返す
+//! @param  [in] type イベントの種類
+//! @return 印の色
+//----------------------------------------------------------------------------
 ImU32 EventColor(Combat::TimelineEventType type)
 {
     switch (type)
@@ -39,6 +58,11 @@ ImU32 EventColor(Combat::TimelineEventType type)
     }
 }
 
+//----------------------------------------------------------------------------
+//! イベントの種類の画面に出す名前を返す
+//! @param  [in] type イベントの種類
+//! @return 名前。範囲外の値には空の文字列
+//----------------------------------------------------------------------------
 const char* EventTypeLabel(Combat::TimelineEventType type)
 {
     switch (type)
@@ -50,6 +74,11 @@ const char* EventTypeLabel(Combat::TimelineEventType type)
     }
 }
 
+//----------------------------------------------------------------------------
+//! 効果音の画面に出す名前を返す
+//! @param  [in] sound 効果音
+//! @return 名前。範囲外の値には空の文字列
+//----------------------------------------------------------------------------
 const char* SoundLabel(Combat::TimelineSound sound)
 {
     switch (sound)
@@ -62,12 +91,26 @@ const char* SoundLabel(Combat::TimelineSound sound)
     }
 }
 
+//----------------------------------------------------------------------------
+//! 2つのイベントの全ての値が一致するかを調べる
+//! @param  [in] a 比べるイベント
+//! @param  [in] b 比べるイベント
+//! @retval true  全ての値が一致する
+//! @retval false どれかの値が違う
+//----------------------------------------------------------------------------
 bool SameEvent(const Combat::TimelineEvent& a, const Combat::TimelineEvent& b)
 {
     return a.time == b.time && a.type == b.type && a.sound == b.sound &&
         a.strength == b.strength && a.duration == b.duration && a.count == b.count;
 }
 
+//----------------------------------------------------------------------------
+//! 2つの技の設定が、保存の対象になる全ての値で一致するかを調べる。保存していない変更の検出に使う
+//! @param  [in] a 比べる技の設定
+//! @param  [in] b 比べる技の設定
+//! @retval true  全ての値が一致する
+//! @retval false どれかの値が違う
+//----------------------------------------------------------------------------
 bool SameStep(const Combat::PlayerComboStep& a, const Combat::PlayerComboStep& b)
 {
     if (a.clipFile != b.clipFile || a.clipStart != b.clipStart || a.hitStart != b.hitStart ||
@@ -82,6 +125,11 @@ bool SameStep(const Combat::PlayerComboStep& a, const Combat::PlayerComboStep& b
     return true;
 }
 
+//----------------------------------------------------------------------------
+//! クリップのパスから、画面に出す名前（拡張子を除いたファイル名）を作る
+//! @param  [in] path クリップのパス（UTF-8）
+//! @return 画面に出す名前（UTF-8）
+//----------------------------------------------------------------------------
 std::string ClipDisplayName(const std::string& path)
 {
     const std::filesystem::path file = AttackTimelineFile::PathFromUtf8(path);
@@ -89,7 +137,9 @@ std::string ClipDisplayName(const std::string& path)
     return std::string(stem.begin(), stem.end());
 }
 
-// トラックの並び。上から順に描く。
+//--------------------------------------------------------------
+//! タイムラインの行の並び。上から順に描く
+//--------------------------------------------------------------
 enum class Row
 {
     Ruler,
@@ -101,15 +151,19 @@ enum class Row
     Sound,
     Shake,
     Sparks,
-    Count
+    Count    //!< 行の数。行としては使わない
 };
 
+//--------------------------------------------------------------
+//! タイムラインの1行の見出しと高さ
+//--------------------------------------------------------------
 struct RowLayout
 {
-    const char* label;
-    float height;
+    const char* label;    //!< 左端に出す見出し
+    float height;         //!< 行の高さ（ピクセル）
 };
 
+//! Row の並びと同じ順の、各行の見出しと高さ
 constexpr RowLayout ROWS[static_cast<int>(Row::Count)] = {
     { "", 22.0f },
     { "予兆・判定・硬直", 30.0f },
@@ -122,6 +176,11 @@ constexpr RowLayout ROWS[static_cast<int>(Row::Count)] = {
     { "火花", 22.0f },
 };
 
+//----------------------------------------------------------------------------
+//! イベントの種類を描く行を返す
+//! @param  [in] type イベントの種類
+//! @return イベントを描く行
+//----------------------------------------------------------------------------
 Row RowOfEvent(Combat::TimelineEventType type)
 {
     switch (type)
@@ -132,16 +191,31 @@ Row RowOfEvent(Combat::TimelineEventType type)
     }
 }
 
-constexpr float LABEL_WIDTH = 118.0f;
-constexpr float HANDLE_GRAB_PIXELS = 6.0f;
-} // namespace
+//============================================================================
+//! @name タイムラインの配置
+//============================================================================
+//!@{
 
+constexpr float LABEL_WIDTH = 118.0f;         //!< 見出しの列の幅（ピクセル）
+
+//! 区切りをつかめる、区切りから左右の距離（ピクセル）
+constexpr float HANDLE_GRAB_PIXELS = 6.0f;
+
+//!@}
+}    // namespace
+
+//----------------------------------------------------------------------------
+//! ゲーム側へ頼む処理を受け取り、クリップの一覧を作る
+//----------------------------------------------------------------------------
 void AttackTimelineEditor::Initialize(Host host)
 {
     m_host = std::move(host);
     RefreshClipList();
 }
 
+//----------------------------------------------------------------------------
+//! エディターを開き、再生位置を技の使い始めへ置く
+//----------------------------------------------------------------------------
 void AttackTimelineEditor::Open()
 {
     m_open = true;
@@ -151,6 +225,9 @@ void AttackTimelineEditor::Open()
     ++m_analysisRevision;
 }
 
+//----------------------------------------------------------------------------
+//! 保存していない変更があるかを調べる
+//----------------------------------------------------------------------------
 bool AttackTimelineEditor::IsDirty() const
 {
     for (int i = 0; i < Combat::PLAYER_ATTACK_SLOT_COUNT; ++i)
@@ -159,15 +236,20 @@ bool AttackTimelineEditor::IsDirty() const
     return false;
 }
 
+//----------------------------------------------------------------------------
+//! プレビューの再生を進め、通り過ぎたイベントを起こす。毎フレーム呼ぶ
+//----------------------------------------------------------------------------
 void AttackTimelineEditor::Update(float deltaSeconds)
 {
     if (!m_open || !m_playing)
         return;
     const Combat::PlayerComboStep& step = Step();
-    // 再生はゲームと同じ速さ(クリップの再生速度)に、プレビューの速さ(スロー)を掛けて進める。
+
+    // ゲームと同じ速さ（クリップの再生速度）に、プレビューの速さ（スロー）を掛けて進める
     const float previous = m_time;
     float next = m_time + deltaSeconds * step.playbackRate * m_speed;
-    // 通り過ぎたイベントを起こす(再生中だけ。再生位置をドラッグしているときは起こさない)。
+
+    // 通り過ぎたイベントを起こす。再生中だけで、再生位置をドラッグしているときは起こさない
     const auto fireBetween = [this, &step](float from, float to) {
         if (!m_host.fireEvent)
             return;
@@ -176,8 +258,8 @@ void AttackTimelineEditor::Update(float deltaSeconds)
                 m_host.fireEvent(event);
     };
 
-    // コンボを通して再生: 次の段への受付の時刻で、ゲームと同じく次の段へ移る
-    // (ゲームでは連打していればこの時刻に次の段が始まる)。
+    // コンボを通して再生する場合は、次の段への受付の時刻で次の段へ移る
+    // ゲームでも、連打していればこの時刻に次の段が始まる
     const Combat::PlayerAttackSlot nextSlot = NextComboSlot(m_slot);
     const float linkTime = std::min(step.ComboLinkClipTime(), step.clipEnd);
     if (m_chainPlay && nextSlot != m_slot && next >= linkTime && previous < linkTime)
@@ -198,7 +280,7 @@ void AttackTimelineEditor::Update(float deltaSeconds)
             m_playing = false;
             return;
         }
-        // くり返し。通しで再生していたなら、最初の段へ戻る。
+        // くり返す場合、通しで再生していたなら最初の段へ戻る
         if (!m_chainHistory.empty())
         {
             const Combat::PlayerAttackSlot first = m_chainHistory.front();
@@ -213,6 +295,9 @@ void AttackTimelineEditor::Update(float deltaSeconds)
     m_time = next;
 }
 
+//----------------------------------------------------------------------------
+//! その技から、連打したときに続く次の技を返す。続かなければ同じ技を返す
+//----------------------------------------------------------------------------
 Combat::PlayerAttackSlot AttackTimelineEditor::NextComboSlot(Combat::PlayerAttackSlot slot)
 {
     using Slot = Combat::PlayerAttackSlot;
@@ -222,15 +307,18 @@ Combat::PlayerAttackSlot AttackTimelineEditor::NextComboSlot(Combat::PlayerAttac
     case Slot::Weak2: return Slot::Weak3;
     case Slot::Heavy1: return Slot::Heavy2;
     case Slot::Heavy2: return Slot::Heavy3;
-    // ダッシュ攻撃は弱攻撃1段目の代わりに出るので、続きは弱攻撃の2段目(OneVsOneCombatと同じ)。
+    // ダッシュ攻撃は弱攻撃の1段目の代わりに出るため、続きは弱攻撃の2段目。OneVsOneCombat の連携と一致させる
     case Slot::Dash: return Slot::Weak2;
     default: return slot;
     }
 }
 
+//----------------------------------------------------------------------------
+//! 再生と通しで再生した段の履歴を保ったまま、技を切り替える
+//----------------------------------------------------------------------------
 void AttackTimelineEditor::ChangeSlotKeepingChain(Combat::PlayerAttackSlot slot)
 {
-    // SelectSlot と違い、再生を止めず、通しで再生した段の履歴も消さない。
+    // SelectSlot と違い、再生を止めず、通しで再生した段の履歴も消さない
     m_slot = slot;
     m_selectedEvent = -1;
     m_fitPending = true;
@@ -239,23 +327,29 @@ void AttackTimelineEditor::ChangeSlotKeepingChain(Combat::PlayerAttackSlot slot)
     ++m_analysisRevision;
 }
 
-// ------------------------------------------------------------
-// 編集の土台(履歴・制約・保存)
-// ------------------------------------------------------------
-
+//----------------------------------------------------------------------------
+//! いまの技の設定を、元に戻す履歴へ積む
+//----------------------------------------------------------------------------
 void AttackTimelineEditor::PushUndo()
 {
     PushUndo(Step());
 }
 
+//----------------------------------------------------------------------------
+//! 変更する前の技の設定を、元に戻す履歴へ積み、やり直しの履歴を消す
+//----------------------------------------------------------------------------
 void AttackTimelineEditor::PushUndo(const Combat::PlayerComboStep& before)
 {
+    // 履歴は最大300件。古いものから捨てる
     m_undo.push_back({ m_slot, before });
     if (m_undo.size() > 300)
         m_undo.erase(m_undo.begin());
     m_redo.clear();
 }
 
+//----------------------------------------------------------------------------
+//! 直前の編集を元に戻す。クリップが変わる場合は読み込み直す
+//----------------------------------------------------------------------------
 void AttackTimelineEditor::Undo()
 {
     if (m_undo.empty())
@@ -275,6 +369,9 @@ void AttackTimelineEditor::Undo()
     SetStatus("元に戻しました");
 }
 
+//----------------------------------------------------------------------------
+//! 元に戻した編集をやり直す。クリップが変わる場合は読み込み直す
+//----------------------------------------------------------------------------
 void AttackTimelineEditor::Redo()
 {
     if (m_redo.empty())
@@ -294,6 +391,9 @@ void AttackTimelineEditor::Redo()
     SetStatus("やり直しました");
 }
 
+//----------------------------------------------------------------------------
+//! 全ての技の設定をファイルへ保存し、結果を状態の欄に出す
+//----------------------------------------------------------------------------
 void AttackTimelineEditor::Save()
 {
     if (AttackTimelineFile::Save())
@@ -311,8 +411,12 @@ void AttackTimelineEditor::Save()
     }
 }
 
+//----------------------------------------------------------------------------
+//! 全ての技の設定をファイルから読み直し、履歴を消す
+//----------------------------------------------------------------------------
 void AttackTimelineEditor::Reload()
 {
+    // 読み直しでクリップが変わった技だけを読み込み直すため、読む前のクリップを覚えておく
     std::array<std::string, Combat::PLAYER_ATTACK_SLOT_COUNT> clips;
     for (int i = 0; i < Combat::PLAYER_ATTACK_SLOT_COUNT; ++i)
         clips[i] = Combat::EditablePlayerAttack(static_cast<Combat::PlayerAttackSlot>(i)).clipFile;
@@ -334,6 +438,9 @@ void AttackTimelineEditor::Reload()
     SetStatus("ファイルから読み直しました");
 }
 
+//----------------------------------------------------------------------------
+//! 選んでいる技を既定の値に戻す
+//----------------------------------------------------------------------------
 void AttackTimelineEditor::ResetSlotToDefault()
 {
     PushUndo();
@@ -346,6 +453,9 @@ void AttackTimelineEditor::ResetSlotToDefault()
     SetStatus(std::string(Combat::PlayerAttackSlotLabel(m_slot)) + " を既定の値に戻しました");
 }
 
+//----------------------------------------------------------------------------
+//! 編集した値を許される範囲に収め、姿勢に関わる変更なら解析をやり直させる
+//----------------------------------------------------------------------------
 void AttackTimelineEditor::MarkEdited(bool affectsPose)
 {
     Clamp(Step());
@@ -353,15 +463,19 @@ void AttackTimelineEditor::MarkEdited(bool affectsPose)
         ++m_analysisRevision;
 }
 
+//----------------------------------------------------------------------------
+//! 技の設定の値を、許される範囲と区切りの順番に収める
+//----------------------------------------------------------------------------
 void AttackTimelineEditor::Clamp(Combat::PlayerComboStep& step) const
 {
-    // クリップの長さがまだ分からない(解析が届く前の)うちは、長さで切り詰めない。
-    // 切り詰めると「使い終わり」より後ろのイベントなどを壊してしまう。
+    // クリップの長さがまだ分からない（解析が届く前の）うちは、長さで切り詰めない
+    // 仮の長さで切り詰めると、使い終わりより後ろのイベントなどの値が失われるため
     const float length = m_lastClipLength > 0.0f ? m_lastClipLength : 1000.0f;
     step.playbackRate = std::clamp(step.playbackRate, 0.1f, 4.0f);
     step.rootMotionScale = std::clamp(step.rootMotionScale, 0.0f, 4.0f);
     step.comboLinkSeconds = std::max(0.0f, step.comboLinkSeconds);
-    // 区切りの順番(使い始め ≦ 判定の始まり ≦ 判定の終わり ≦ 使い終わり)を守る。
+    // 区切りの順番（使い始め ≦ 判定の始まり ≦ 判定の終わり ≦ 使い終わり）を守る
+    // 軌跡の始まりと終わりは、両方が負の値なら判定と同じ区間を意味するため、その場合は触らない
     step.clipStart = std::clamp(step.clipStart, 0.0f, length);
     step.clipEnd = std::clamp(step.clipEnd, step.clipStart, length);
     step.hitStart = std::clamp(step.hitStart, step.clipStart, step.clipEnd);
@@ -380,6 +494,9 @@ void AttackTimelineEditor::Clamp(Combat::PlayerComboStep& step) const
     }
 }
 
+//----------------------------------------------------------------------------
+//! クリップの長さ（秒）を返す。解析が届く前は使い終わりの時刻で代用する
+//----------------------------------------------------------------------------
 float AttackTimelineEditor::ClipLength() const
 {
     if (m_lastClipLength > 0.0f)
@@ -387,45 +504,67 @@ float AttackTimelineEditor::ClipLength() const
     return std::max(Step().clipEnd, 0.1f);
 }
 
+//----------------------------------------------------------------------------
+//! ゲームの1フレーム（1/60秒）の間に進むクリップの秒を返す
+//----------------------------------------------------------------------------
 float AttackTimelineEditor::FrameStep() const
 {
-    // 1ゲームフレーム(1/60秒)の間に進むクリップの秒。
     return Step().playbackRate / 60.0f;
 }
 
+//----------------------------------------------------------------------------
+//! クリップの秒を、使い始めから数えたゲームのフレームの刻みへ合わせる
+//----------------------------------------------------------------------------
 float AttackTimelineEditor::Snap(float clipSeconds) const
 {
     if (!m_snap || ImGui::GetIO().KeyAlt)
         return clipSeconds;
-    // ゲームでは技の使い始めから1/60秒ごとに姿勢が進むので、その刻みへ吸着させる。
+
+    // ゲームでは技の使い始めから1/60秒ごとに姿勢が進むため、その刻みへ合わせる
     const float origin = Step().clipStart;
     const float frame = FrameStep();
     return origin + std::round((clipSeconds - origin) / frame) * frame;
 }
 
+//----------------------------------------------------------------------------
+//! クリップの秒が、技の使い始めから何フレーム目にあたるかを返す
+//----------------------------------------------------------------------------
 int AttackTimelineEditor::GameFrameOf(float clipSeconds) const
 {
     return static_cast<int>(std::lround((clipSeconds - Step().clipStart) / FrameStep()));
 }
 
+//----------------------------------------------------------------------------
+//! 再生位置を、クリップの範囲に収めて設定する
+//----------------------------------------------------------------------------
 void AttackTimelineEditor::SetTime(float clipSeconds)
 {
     m_time = std::clamp(clipSeconds, 0.0f, ClipLength());
 }
 
+//----------------------------------------------------------------------------
+//! 再生を止め、再生位置をゲームのフレーム単位で送る
+//----------------------------------------------------------------------------
 void AttackTimelineEditor::StepFrames(int frames)
 {
     m_playing = false;
     SetTime(Snap(m_time + static_cast<float>(frames) * FrameStep()));
 }
 
+//----------------------------------------------------------------------------
+//! 再生と停止を切り替える
+//----------------------------------------------------------------------------
 void AttackTimelineEditor::TogglePlay()
 {
+    // 使う範囲の外や終わりから再生を始めた場合は、使い始めから再生する
     m_playing = !m_playing;
     if (m_playing && (m_time >= Step().clipEnd - 0.0001f || m_time < Step().clipStart))
         m_time = Step().clipStart;
 }
 
+//----------------------------------------------------------------------------
+//! クリップ全体と前後の少しの余白が収まるように、表示する範囲を合わせる
+//----------------------------------------------------------------------------
 void AttackTimelineEditor::FitView()
 {
     const float length = ClipLength();
@@ -434,9 +573,12 @@ void AttackTimelineEditor::FitView()
     m_viewEnd = length + margin;
 }
 
+//----------------------------------------------------------------------------
+//! 手で選んだ技へ切り替え、再生を止めて使い始めへ戻る
+//----------------------------------------------------------------------------
 void AttackTimelineEditor::SelectSlot(Combat::PlayerAttackSlot slot)
 {
-    // 手で技を選んだら、通しで再生した段の履歴は捨てる(その技を、技を始める位置から見る)。
+    // 手で技を選んだら、通しで再生した段の履歴は捨て、その技を技の始まる位置から見る
     m_chainHistory.clear();
     m_slot = slot;
     m_selectedEvent = -1;
@@ -447,6 +589,9 @@ void AttackTimelineEditor::SelectSlot(Combat::PlayerAttackSlot slot)
     ++m_analysisRevision;
 }
 
+//----------------------------------------------------------------------------
+//! 指定の時刻にイベントを追加し、追加したイベントを選ぶ
+//----------------------------------------------------------------------------
 void AttackTimelineEditor::AddEvent(Combat::TimelineEventType type, float clipSeconds)
 {
     PushUndo();
@@ -475,6 +620,9 @@ void AttackTimelineEditor::AddEvent(Combat::TimelineEventType type, float clipSe
     SetStatus(std::string(EventTypeLabel(type)) + " を追加しました");
 }
 
+//----------------------------------------------------------------------------
+//! 選んでいるイベントを消す。選んでいなければ何もしない
+//----------------------------------------------------------------------------
 void AttackTimelineEditor::DeleteSelectedEvent()
 {
     auto& events = Step().events;
@@ -487,10 +635,13 @@ void AttackTimelineEditor::DeleteSelectedEvent()
     SetStatus("イベントを消しました");
 }
 
+//----------------------------------------------------------------------------
+//! 剣先の速さが最大の半分以上の区間（振っている区間）に判定を置く
+//----------------------------------------------------------------------------
 void AttackTimelineEditor::FitHitWindowToSwing(const Analysis& analysis)
 {
-    // 既定の表の値と同じ考え方で置く: 振っている区間 = 剣の速さが最大の50%を超える区間。
-    // 「使う範囲」の中で一番速い瞬間を含む、ひと続きの区間を探す。
+    // 既定の表の値と同じ考え方で、剣の速さが最大の50%以上の区間を振っている区間とする
+    // 使う範囲の中で一番速い瞬間を含む、ひと続きの区間を探す
     const Combat::PlayerComboStep& step = Step();
     const auto& times = analysis.sampleTimes;
     const auto& speeds = analysis.tipSpeeds;
@@ -515,7 +666,7 @@ void AttackTimelineEditor::FitHitWindowToSwing(const Analysis& analysis)
     while (last + 1 < static_cast<int>(speeds.size()) && speeds[last + 1] >= threshold && times[last + 1] <= step.clipEnd)
         ++last;
     PushUndo();
-    // 前後に1フレームずつ余裕を持たせる(振り始めと振り終わりの剣先も拾うため)。
+    // 振り始めと振り終わりの剣先も判定に含めるため、前後に1フレームずつ余裕を持たせる
     Combat::PlayerComboStep& editable = Step();
     editable.hitStart = Snap(std::max(step.clipStart, times[first] - FrameStep()));
     editable.hitEnd = Snap(std::min(step.clipEnd, times[last] + FrameStep()));
@@ -526,6 +677,9 @@ void AttackTimelineEditor::FitHitWindowToSwing(const Analysis& analysis)
     SetStatus(text);
 }
 
+//----------------------------------------------------------------------------
+//! 直前の操作の結果を状態の欄に出す
+//----------------------------------------------------------------------------
 void AttackTimelineEditor::SetStatus(const std::string& message, bool error)
 {
     m_status = message;
@@ -533,12 +687,16 @@ void AttackTimelineEditor::SetStatus(const std::string& message, bool error)
     m_statusTime = ImGui::GetTime();
 }
 
+//----------------------------------------------------------------------------
+//! 数値の欄を描いて編集を受け付け、元に戻す履歴を編集の始まりに1回だけ積む
+//----------------------------------------------------------------------------
 template <typename Widget>
 bool AttackTimelineEditor::EditField(bool affectsPose, Widget widget)
 {
     const Combat::PlayerComboStep before = Step();
     const bool changed = widget();
-    // ドラッグで値を動かしている間は毎フレーム変わるが、履歴は動かし始めの1回だけ積む。
+
+    // ドラッグで値を動かしている間は毎フレーム変わるが、履歴は動かし始めの1回だけ積む
     if (changed && !m_fieldEditing)
     {
         PushUndo(before);
@@ -551,6 +709,9 @@ bool AttackTimelineEditor::EditField(bool affectsPose, Widget widget)
     return changed;
 }
 
+//----------------------------------------------------------------------------
+//! assets/motion にある FBX のクリップの一覧を作り直す
+//----------------------------------------------------------------------------
 void AttackTimelineEditor::RefreshClipList()
 {
     m_clipFiles.clear();
@@ -567,7 +728,7 @@ void AttackTimelineEditor::RefreshClipList()
         const auto relative = (std::filesystem::path("assets/motion") / entry.path().filename()).generic_u8string();
         m_clipFiles.emplace_back(relative.begin(), relative.end());
     }
-    // 攻撃らしいクリップ(attack / slash / kick)を先に並べる。
+    // 選びやすいように、ファイル名に attack、slash、kick を含む攻撃のクリップを先に並べる
     const auto isAttack = [](const std::string& file) {
         return file.find("attack") != std::string::npos || file.find("slash") != std::string::npos ||
             file.find("kick") != std::string::npos;
@@ -580,17 +741,16 @@ void AttackTimelineEditor::RefreshClipList()
         });
 }
 
-// ------------------------------------------------------------
-// 描画
-// ------------------------------------------------------------
-
+//----------------------------------------------------------------------------
+//! エディターの ImGui のウィンドウを描く
+//----------------------------------------------------------------------------
 void AttackTimelineEditor::Draw(const Analysis& receivedAnalysis, bool bladeHitsEnemyNow)
 {
     if (!m_open)
         return;
 
-    // いま選んでいる技・クリップの解析結果でなければ使わない(無いものとして描く)。
-    // 前の技の結果をそのまま使うと、前のクリップの長さで値を切り詰めて壊してしまう。
+    // いま選んでいる技とクリップの解析結果でなければ使わず、解析結果が無いものとして描く
+    // 前の技の結果をそのまま使うと、前のクリップの長さで値を切り詰めて失うため
     static const Analysis noAnalysis;
     const bool fresh = receivedAnalysis.slot == m_slot && receivedAnalysis.clipFile == Step().clipFile;
     const Analysis& analysis = fresh ? receivedAnalysis : noAnalysis;
@@ -606,6 +766,7 @@ void AttackTimelineEditor::Draw(const Analysis& receivedAnalysis, bool bladeHits
         m_fitPending = false;
     }
 
+    // 最初に出すときは、画面の下端に画面の幅いっぱいで置く
     const ImGuiViewport* viewport = ImGui::GetMainViewport();
     const float height = 398.0f;
     ImGui::SetNextWindowPos(
@@ -646,11 +807,14 @@ void AttackTimelineEditor::Draw(const Analysis& receivedAnalysis, bool bladeHits
     ImGui::End();
 }
 
+//----------------------------------------------------------------------------
+//! キーボードの操作を受け付ける
+//----------------------------------------------------------------------------
 void AttackTimelineEditor::HandleShortcuts()
 {
-    // エディターを開いている間はゲームを止めているので、キーはすべてエディターが使ってよい。
-    // ウィンドウを一度クリックしないと効かない、という作りにはしない(開いてすぐ Space で再生できるように)。
-    // 文字を打ち込んでいる間(数値の欄など)だけは、そちらへ譲る。
+    // エディターを開いている間はゲームを止めているため、キーはすべてエディターの操作に使う
+    // 開いてすぐ Space で再生できるように、ウィンドウをクリックしていなくてもキーを受け付ける
+    // 数値の欄などに文字を打ち込んでいる間だけは、キーをその欄の入力に使う
     ImGuiIO& io = ImGui::GetIO();
     if (io.WantTextInput)
         return;
@@ -675,8 +839,8 @@ void AttackTimelineEditor::HandleShortcuts()
     if (ImGui::IsKeyPressed(ImGuiKey_Delete, false) || ImGui::IsKeyPressed(ImGuiKey_Backspace, false))
         DeleteSelectedEvent();
     if (ImGui::IsKeyPressed(ImGuiKey_F, false)) FitView();
-    // [ ] で、判定の始まり・終わりを再生位置へ置く。
-    // 剣が一番速く動いている瞬間などを再生位置で探し、そのまま区切りを置けるようにする。
+    // [ ] で、判定の始まりと終わりを再生位置へ置く
+    // 剣が一番速く動いている瞬間などを再生位置で探し、そのまま区切りを置けるようにする
     if (ImGui::IsKeyPressed(ImGuiKey_LeftBracket, false))
     {
         PushUndo();
@@ -691,15 +855,19 @@ void AttackTimelineEditor::HandleShortcuts()
         MarkEdited(false);
         SetStatus("判定の終わりを再生位置に置きました");
     }
-    // 1〜3でイベントを再生位置に追加する。
+    // 1〜3 のキーで、効果音、カメラの揺れ、火花のイベントを再生位置に追加する
     if (ImGui::IsKeyPressed(ImGuiKey_1, false)) AddEvent(Combat::TimelineEventType::Sound, m_time);
     if (ImGui::IsKeyPressed(ImGuiKey_2, false)) AddEvent(Combat::TimelineEventType::CameraShake, m_time);
     if (ImGui::IsKeyPressed(ImGuiKey_3, false)) AddEvent(Combat::TimelineEventType::Sparks, m_time);
 }
 
+//----------------------------------------------------------------------------
+//! 技の選択、クリップ、保存、再生の操作、3D表示の切り替えの並ぶ上の欄を描く
+//----------------------------------------------------------------------------
 void AttackTimelineEditor::DrawToolbar()
 {
-    // 技の選択。
+    //---- 技の選択 ----
+    // 弱攻撃、強攻撃、ダッシュ攻撃の組の間は少し離して並べる。保存していない技の名前には * を付ける
     for (int i = 0; i < Combat::PLAYER_ATTACK_SLOT_COUNT; ++i)
     {
         const auto slot = static_cast<Combat::PlayerAttackSlot>(i);
@@ -775,11 +943,12 @@ void AttackTimelineEditor::DrawToolbar()
         ImGui::EndTooltip();
     }
 
-    // 再生の操作。
+    //---- 再生の操作 ----
     if (ImGui::Button("|<"))
     {
         m_playing = false;
-        // 通しで再生していたなら、最初の段の始めへ戻る。
+
+        // 通しで再生していたなら、最初の段の始めへ戻る
         if (!m_chainHistory.empty())
         {
             const Combat::PlayerAttackSlot first = m_chainHistory.front();
@@ -816,7 +985,7 @@ void AttackTimelineEditor::DrawToolbar()
     ImGui::SameLine(0.0f, 14.0f);
     if (ImGui::Checkbox("コンボで続ける", &m_chainPlay) && !m_chainPlay && !m_chainHistory.empty())
     {
-        // 切ったら、いま見ている段を単独で見る位置へ戻す。
+        // 通しの再生を切ったら、いま見ている段を単独で見る位置へ戻す
         m_chainHistory.clear();
         ++m_analysisRevision;
     }
@@ -829,7 +998,8 @@ void AttackTimelineEditor::DrawToolbar()
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("区切りやイベントを、ゲームの1フレーム(1/60秒)の刻みに合わせる。Altを押している間は外れる");
 
-    // 3D表示の切り替え(1行に収まらないので段を分ける)。
+    //---- 3D表示の切り替え ----
+    // 1行に収まらないため、行を分ける
     ImGui::TextDisabled("表示");
     ImGui::SameLine();
     if (ImGui::Checkbox("剣の通り道", &m_showSwordPath))
@@ -853,7 +1023,7 @@ void AttackTimelineEditor::DrawToolbar()
         char format[48]{};
         std::snprintf(format, sizeof(format), "間合い %%.0f (%.1fマス)", m_enemyGap / 10.0f);
         ImGui::SliderFloat("##gap", &m_enemyGap, 0.0f, 60.0f, format);
-        // 動かし終えたときだけ解析し直す(動かしている間は姿勢だけ追う)。
+        // 間合いを動かしている間は姿勢だけを追い、動かし終えたときだけ解析をやり直させる
         if (ImGui::IsItemDeactivatedAfterEdit())
             ++m_analysisRevision;
         if (ImGui::IsItemHovered())
@@ -861,6 +1031,9 @@ void AttackTimelineEditor::DrawToolbar()
     }
 }
 
+//----------------------------------------------------------------------------
+//! クリップを選ぶ一覧を描き、選んだクリップへ差し替える
+//----------------------------------------------------------------------------
 void AttackTimelineEditor::DrawClipCombo()
 {
     Combat::PlayerComboStep& step = Step();
@@ -886,6 +1059,7 @@ void AttackTimelineEditor::DrawClipCombo()
                 }
                 else
                 {
+                    // 読み込めなかったクリップには替えず、積んだ履歴も取り消して、元のクリップを読み込み直す
                     step.clipFile = previous;
                     m_undo.pop_back();
                     if (m_host.reloadClip)
@@ -900,6 +1074,9 @@ void AttackTimelineEditor::DrawClipCombo()
     }
 }
 
+//----------------------------------------------------------------------------
+//! 各区間のフレーム数、再生位置、敵に当たっているか、直前の操作の結果を1行に描く
+//----------------------------------------------------------------------------
 void AttackTimelineEditor::DrawSummary(bool bladeHitsEnemyNow)
 {
     const Combat::PlayerComboStep& step = Step();
@@ -922,7 +1099,7 @@ void AttackTimelineEditor::DrawSummary(bool bladeHitsEnemyNow)
         else
             ImGui::TextColored(ImVec4(0.75f, 0.75f, 0.8f, 1.0f), "敵には届いていない");
     }
-    // 直前の操作の結果。数秒で薄くする。
+    // 直前の操作の結果は4秒そのまま出し、その後の2秒で薄くして消す
     if (!m_status.empty())
     {
         const float age = static_cast<float>(ImGui::GetTime() - m_statusTime);
@@ -937,6 +1114,9 @@ void AttackTimelineEditor::DrawSummary(bool bladeHitsEnemyNow)
     }
 }
 
+//----------------------------------------------------------------------------
+//! タイムラインの行を描き、マウスでの区切りとイベントの操作を受け付ける
+//----------------------------------------------------------------------------
 void AttackTimelineEditor::DrawTimeline(const Analysis& analysis)
 {
     Combat::PlayerComboStep& step = Step();
@@ -948,7 +1128,7 @@ void AttackTimelineEditor::DrawTimeline(const Analysis& analysis)
         totalHeight += row.height;
     const ImVec2 size(width, totalHeight);
 
-    // 操作はこの見えないボタン1つで受け、何をつかんだかは自分で判定する。
+    // マウスの操作はこの見えないボタン1つで受け、何をつかんだかはマウスの位置から判定する
     ImGui::InvisibleButton("timeline_canvas", size,
         ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight);
     const bool hovered = ImGui::IsItemHovered();
@@ -958,6 +1138,8 @@ void AttackTimelineEditor::DrawTimeline(const Analysis& analysis)
     const float trackLeft = origin.x + LABEL_WIDTH;
     const float trackRight = origin.x + width - 6.0f;
     const float trackWidth = std::max(trackRight - trackLeft, 10.0f);
+
+    // 表示する範囲の幅が0に近いと時刻と位置の変換で0に近い値で割るため、最小0.02秒にする
     if (m_viewEnd - m_viewStart < 0.02f)
         m_viewEnd = m_viewStart + 0.02f;
     const auto timeToX = [&](float t) {
@@ -974,7 +1156,8 @@ void AttackTimelineEditor::DrawTimeline(const Analysis& analysis)
     const auto rowH = [&](Row row) { return ROWS[static_cast<int>(row)].height; };
     const auto rowMid = [&](Row row) { return rowY(row) + rowH(row) * 0.5f; };
 
-    // --- 拡大・縮小と送り ---
+    //---- 拡大・縮小と送り ----
+    // Ctrl とホイールではマウスの位置を中心に拡大・縮小し、ホイールだけでは表示幅の10%ずつ左右へ送る
     if (hovered && io.MouseWheel != 0.0f)
     {
         if (io.KeyCtrl)
@@ -992,7 +1175,8 @@ void AttackTimelineEditor::DrawTimeline(const Analysis& analysis)
         }
     }
 
-    // --- 背景 ---
+    //---- 背景 ----
+    // 行の背景を1行おきに色を変えて塗り、左端に行の見出しを描く
     ImGui::PushClipRect(origin, ImVec2(origin.x + width, origin.y + totalHeight), true);
     for (int i = 0; i < static_cast<int>(Row::Count); ++i)
     {
@@ -1005,15 +1189,16 @@ void AttackTimelineEditor::DrawTimeline(const Analysis& analysis)
     drawList->AddLine(ImVec2(trackLeft, origin.y), ImVec2(trackLeft, origin.y + totalHeight), IM_COL32(70, 75, 85, 255));
     ImGui::PushClipRect(ImVec2(trackLeft, origin.y), ImVec2(trackRight, origin.y + totalHeight), true);
 
-    // クリップの外(0未満・長さ超え)と、使わない範囲を暗くする。
+    // クリップの外（0未満と長さより後）を暗くする
     const float clipLength = ClipLength();
     drawList->AddRectFilled(ImVec2(timeToX(m_viewStart), rowY(Row::Phases)), ImVec2(timeToX(0.0f), origin.y + totalHeight), IM_COL32(0, 0, 0, 170));
     drawList->AddRectFilled(ImVec2(timeToX(clipLength), rowY(Row::Phases)), ImVec2(timeToX(m_viewEnd), origin.y + totalHeight), IM_COL32(0, 0, 0, 170));
 
-    // --- 目盛り ---
+    //---- 目盛り ----
     {
         const float pixelsPerSecond = trackWidth / (m_viewEnd - m_viewStart);
-        // ラベルの間隔は、文字が重ならない範囲で一番細かいものを選ぶ。
+
+        // 数字の間隔は、数字が重ならない56ピクセル以上の間隔のうち一番細かいものを選び、その5分の1ごとに細かい目盛りを描く
         static constexpr float steps[] = { 0.01f, 0.02f, 0.05f, 0.1f, 0.2f, 0.5f, 1.0f };
         float labelStep = 1.0f;
         for (float candidate : steps)
@@ -1036,7 +1221,8 @@ void AttackTimelineEditor::DrawTimeline(const Analysis& analysis)
         }
     }
 
-    // --- 予兆・判定・硬直 ---
+    //---- 予兆・判定・硬直 ----
+    // クリップ全体を細い灰色の帯で描き、その上に使う範囲を3色の帯で重ねる。帯に収まる場合だけフレーム数を書く
     const float phasesTop = rowY(Row::Phases) + 3.0f;
     const float phasesBottom = rowY(Row::Phases) + rowH(Row::Phases) - 3.0f;
     const auto drawSegment = [&](float from, float to, ImU32 color, const char* label, float seconds) {
@@ -1055,21 +1241,23 @@ void AttackTimelineEditor::DrawTimeline(const Analysis& analysis)
     drawSegment(step.hitStart, step.hitEnd, COLOR_ACTIVE, "判定", step.ActiveSeconds());
     drawSegment(step.hitEnd, step.clipEnd, COLOR_RECOVERY, "硬直", step.RecoverySeconds());
 
-    // --- 剣の軌跡 ---
+    //---- 剣の軌跡 ----
+    // 軌跡の始まりと終わりが両方とも負の値なら、判定と同じ区間を薄い色で描く
     const bool trailLinked = step.trailStart < 0.0f && step.trailEnd < 0.0f;
     {
         const float top = rowY(Row::Trail) + 5.0f;
         const float bottom = rowY(Row::Trail) + rowH(Row::Trail) - 5.0f;
         drawList->AddRectFilled(ImVec2(timeToX(step.TrailStart()), top), ImVec2(timeToX(step.TrailEnd()), bottom),
             trailLinked ? IM_COL32(240, 200, 90, 110) : COLOR_TRAIL, 3.0f);
-        // 帯に収まるときだけ「判定と同じ」と書く(はみ出すと隣の行と重なって読めない)。
+        // 帯に収まるときだけ「判定と同じ」と書く。はみ出すと隣の行と重なって読めないため
         const char* linkedText = "判定と同じ";
         const float barWidth = timeToX(step.TrailEnd()) - timeToX(step.TrailStart());
         if (trailLinked && barWidth > ImGui::CalcTextSize(linkedText).x + 8.0f)
             drawList->AddText(ImVec2(timeToX(step.TrailStart()) + 4.0f, top - 2.0f), IM_COL32(40, 30, 10, 255), linkedText);
     }
 
-    // --- 次の段へ ---
+    //---- 次の段へ ----
+    // 判定の終わりから次の段への受付の時刻まで線を引き、受付の時刻にひし形の印を描く
     const float linkTime = step.ComboLinkClipTime();
     {
         const float x = timeToX(linkTime);
@@ -1078,7 +1266,8 @@ void AttackTimelineEditor::DrawTimeline(const Analysis& analysis)
         drawList->AddQuadFilled(ImVec2(x, y - 7.0f), ImVec2(x + 7.0f, y), ImVec2(x, y + 7.0f), ImVec2(x - 7.0f, y), COLOR_LINK);
     }
 
-    // --- 敵に当たる区間(3Dの側が計算した結果) ---
+    //---- 敵に当たる区間 ----
+    // 区間は Analysis::enemyHitRanges で渡される値。短い区間も見えるように、幅は最小2ピクセルにする
     if (!analysis.hasEnemy)
         drawList->AddText(ImVec2(trackLeft + 6.0f, rowY(Row::EnemyHit) + 1.0f), COLOR_TEXT_DIM, "敵がいないので計算していない");
     else if (analysis.enemyHitRanges.empty())
@@ -1090,8 +1279,8 @@ void AttackTimelineEditor::DrawTimeline(const Analysis& analysis)
                 ImVec2(std::max(timeToX(to), timeToX(from) + 2.0f), rowY(Row::EnemyHit) + rowH(Row::EnemyHit) - 4.0f),
                 COLOR_ENEMY_HIT, 2.0f);
 
-    // --- 剣の速さ(グラフ) ---
-    // 剣先が速く動いている所が「振っている」所。判定はこの山に合わせて置くとよい。
+    //---- 剣の速さのグラフ ----
+    // 剣先が速く動いている所が振っている所で、判定はこの山に合わせて置く。縦軸は最大の速さを行の高さに合わせる
     if (analysis.tipSpeeds.size() >= 2)
     {
         const float maxSpeed = std::max(1.0f, *std::max_element(analysis.tipSpeeds.begin(), analysis.tipSpeeds.end()));
@@ -1102,7 +1291,7 @@ void AttackTimelineEditor::DrawTimeline(const Analysis& analysis)
         for (std::size_t i = 0; i < analysis.tipSpeeds.size(); ++i)
             points.emplace_back(timeToX(analysis.sampleTimes[i]),
                 bottom - (bottom - top) * analysis.tipSpeeds[i] / maxSpeed);
-        // 判定の区間の下は塗って、判定と振りの山が重なっているかを見やすくする。
+        // 判定の区間のグラフの下を塗り、判定と振りの山が重なっているかを見やすくする
         for (std::size_t i = 1; i < points.size(); ++i)
         {
             const float time = analysis.sampleTimes[i];
@@ -1112,7 +1301,7 @@ void AttackTimelineEditor::DrawTimeline(const Analysis& analysis)
                 IM_COL32(232, 72, 60, 70));
         }
         drawList->AddPolyline(points.data(), static_cast<int>(points.size()), COLOR_SPEED, ImDrawFlags_None, 1.5f);
-        // 使う範囲の中で一番速い瞬間に印を付ける。
+        // 使う範囲の中で一番速い瞬間に印とフレーム数を付ける
         int fastest = -1;
         for (std::size_t i = 0; i < analysis.tipSpeeds.size(); ++i)
         {
@@ -1132,7 +1321,8 @@ void AttackTimelineEditor::DrawTimeline(const Analysis& analysis)
         }
     }
 
-    // --- イベント ---
+    //---- イベント ----
+    // 種類ごとの行にひし形の印を描き、選んでいるイベントには白い枠を付ける
     for (int i = 0; i < static_cast<int>(step.events.size()); ++i)
     {
         const Combat::TimelineEvent& event = step.events[i];
@@ -1145,7 +1335,8 @@ void AttackTimelineEditor::DrawTimeline(const Analysis& analysis)
             drawList->AddQuad(ImVec2(x, y - r - 3), ImVec2(x + r + 3, y), ImVec2(x, y + r + 3), ImVec2(x - r - 3, y), IM_COL32(255, 255, 255, 255), 2.0f);
     }
 
-    // --- 区切りのつまみ ---
+    //---- 区切りのつまみ ----
+    // ドラッグできる区切りの位置を、帯より少し長い縦棒で示す
     const auto drawHandle = [&](float t, float top, float bottom, ImU32 color) {
         const float x = timeToX(t);
         drawList->AddRectFilled(ImVec2(x - 2.0f, top - 1.0f), ImVec2(x + 2.0f, bottom + 1.0f), color);
@@ -1157,7 +1348,8 @@ void AttackTimelineEditor::DrawTimeline(const Analysis& analysis)
     drawHandle(step.TrailStart(), rowY(Row::Trail) + 4.0f, rowY(Row::Trail) + rowH(Row::Trail) - 4.0f, IM_COL32(255, 240, 200, 230));
     drawHandle(step.TrailEnd(), rowY(Row::Trail) + 4.0f, rowY(Row::Trail) + rowH(Row::Trail) - 4.0f, IM_COL32(255, 240, 200, 230));
 
-    // --- 再生位置 ---
+    //---- 再生位置 ----
+    // 全ての行を縦に貫く線と、目盛りの行の三角の印で示す
     {
         const float x = timeToX(m_time);
         drawList->AddLine(ImVec2(x, origin.y), ImVec2(x, origin.y + totalHeight), COLOR_PLAYHEAD, 1.5f);
@@ -1166,9 +1358,9 @@ void AttackTimelineEditor::DrawTimeline(const Analysis& analysis)
     ImGui::PopClipRect();
     ImGui::PopClipRect();
 
-    // ------------------------------------------------------------
-    // マウス操作
-    // ------------------------------------------------------------
+    //--------------------------------------------------------------
+    // 描いた行の位置を使って、マウスでつかんだ物を判定し、値を動かす
+    //--------------------------------------------------------------
     const ImVec2 mouse = io.MousePos;
     const float mouseTime = xToTime(mouse.x);
     const auto rowAt = [&](float y) {
@@ -1181,7 +1373,8 @@ void AttackTimelineEditor::DrawTimeline(const Analysis& analysis)
     const Row mouseRow = rowAt(mouse.y);
     const bool overTrack = mouse.x >= trackLeft - 2.0f;
 
-    // マウスの下にあるもの(つかめるもの)を探す。
+    //---- マウスの下にあるつかめる物を探す ----
+    // つかめる物が無い位置では、再生位置をつかむ
     DragState hover;
     if (hovered && overTrack)
     {
@@ -1189,7 +1382,7 @@ void AttackTimelineEditor::DrawTimeline(const Analysis& analysis)
             hover.target = DragTarget::Playhead;
         else if (mouseRow == Row::Phases)
         {
-            // 端は、近い方を優先する(判定の帯が細いときでも両端をつかみ分けられるように)。
+            // 判定の帯が細いときでも両端をつかみ分けられるように、端はマウスに近い方を優先する
             struct Candidate { DragTarget target; float time; };
             const Candidate candidates[] = {
                 { DragTarget::HitStart, step.hitStart }, { DragTarget::HitEnd, step.hitEnd },
@@ -1240,7 +1433,7 @@ void AttackTimelineEditor::DrawTimeline(const Analysis& analysis)
             hover.target = DragTarget::Playhead;
     }
 
-    // つかめるものの上では、マウスの形とヒントを変える。
+    //---- つかめる物の上では、マウスの形とヒントを変える ----
     if (hovered && m_drag.target == DragTarget::None)
     {
         switch (hover.target)
@@ -1282,10 +1475,11 @@ void AttackTimelineEditor::DrawTimeline(const Analysis& analysis)
         }
     }
 
-    // 押した瞬間: つかむ。
+    //---- 押した瞬間につかむ ----
+    // 値を動かす物をつかんだときは、動かす前の値を元に戻す履歴へ積む
     if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
     {
-        // イベントの行のダブルクリックは追加。
+        // イベントの行のイベントが無い位置をダブルクリックしたら、その位置にイベントを追加する
         if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && hover.target != DragTarget::Event &&
             (mouseRow == Row::Sound || mouseRow == Row::Shake || mouseRow == Row::Sparks))
         {
@@ -1324,14 +1518,15 @@ void AttackTimelineEditor::DrawTimeline(const Analysis& analysis)
                 PushUndo();
                 break;
             }
-            // イベント以外をつかんだら、イベントの選択を外す(右の欄が技の設定に戻る)。
-            // 目盛りで再生位置を動かすだけのときは、選択を残す(イベントの前後を見比べられるように)。
+            // イベント以外をつかんだら、イベントの選択を外し、右の欄を技の設定に戻す
+            // 目盛りで再生位置を動かすだけのときは、イベントの前後を見比べられるように選択を残す
             if (m_drag.target != DragTarget::Event && m_drag.target != DragTarget::None && mouseRow != Row::Ruler)
                 m_selectedEvent = -1;
         }
     }
 
-    // ドラッグ中: 動かす。
+    //---- ドラッグ中は、つかんだ物を動かす ----
+    // 区切りは隣の区切りを越えないように、帯を丸ごと動かすときは使う範囲から出ないように収める
     if (active && m_drag.target != DragTarget::None && ImGui::IsMouseDown(ImGuiMouseButton_Left))
     {
         const float t = Snap(mouseTime);
@@ -1377,7 +1572,7 @@ void AttackTimelineEditor::DrawTimeline(const Analysis& analysis)
         if (m_drag.target != DragTarget::Playhead)
         {
             MarkEdited(false);
-            // 区切りを動かしているときは、再生位置もそこへ合わせる(その瞬間の姿勢がすぐ見える)。
+            // 区切りを動かしているときは、その瞬間の姿勢がすぐ見えるように再生位置もそこへ合わせる
             if (m_drag.target != DragTarget::Event && m_drag.target != DragTarget::HitRange &&
                 m_drag.target != DragTarget::TrailRange && m_drag.target != DragTarget::ComboLink)
                 SetTime(t);
@@ -1385,13 +1580,13 @@ void AttackTimelineEditor::DrawTimeline(const Analysis& analysis)
     }
     if (!ImGui::IsMouseDown(ImGuiMouseButton_Left) && m_drag.target != DragTarget::None)
     {
-        // 使い始めを動かすと踏み込みの基準が変わるので、離したときに解析をやり直してもらう。
+        // 使い始めを動かすと踏み込みの基準が変わるため、離したときに解析をやり直させる
         if (m_drag.target == DragTarget::ClipStart)
             ++m_analysisRevision;
         m_drag = {};
     }
 
-    // 右クリック: イベントのメニュー。
+    //---- イベントの右クリックで、移動・複製・削除のメニューを出す ----
     if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Right) && hover.target == DragTarget::Event)
     {
         m_selectedEvent = hover.eventIndex;
@@ -1422,7 +1617,7 @@ void AttackTimelineEditor::DrawTimeline(const Analysis& analysis)
         ImGui::EndPopup();
     }
 
-    // イベントの追加ボタン(行をダブルクリックしなくても足せるように)。
+    //---- 行をダブルクリックしなくてもイベントを足せるように、追加のボタンを並べる ----
     ImGui::Spacing();
     ImGui::TextDisabled("再生位置に追加:");
     ImGui::SameLine();
@@ -1440,12 +1635,15 @@ void AttackTimelineEditor::DrawTimeline(const Analysis& analysis)
     }
 }
 
+//----------------------------------------------------------------------------
+//! 右の欄に、選んだイベントの設定、またはイベントを選んでいなければ技の設定を描く
+//----------------------------------------------------------------------------
 void AttackTimelineEditor::DrawProperties(const Analysis& analysis)
 {
     Combat::PlayerComboStep& step = Step();
     const float clipLength = ClipLength();
 
-    // 選んだイベントの設定。
+    //---- 選んだイベントの設定 ----
     if (m_selectedEvent >= 0 && m_selectedEvent < static_cast<int>(step.events.size()))
     {
         Combat::TimelineEvent& event = step.events[m_selectedEvent];
@@ -1500,7 +1698,8 @@ void AttackTimelineEditor::DrawProperties(const Analysis& analysis)
         return;
     }
 
-    // 技の設定。
+    //---- 技の設定 ----
+    // 次の段への受付は、秒で持つ値をゲームのフレーム数（1/60秒）に直して編集する
     ImGui::SeparatorText(Combat::PlayerAttackSlotLabel(m_slot));
     ImGui::PushItemWidth(120.0f);
     const auto timeField = [&](const char* label, float* value) {

@@ -1,79 +1,98 @@
-#include	<cstdint>
-#include	<vector>
-#include	<cassert>
-#include	"wall.h"	
-#include	"../system/commontypes.h"
-#include	"../system/PlaneDrawer.h"
+//----------------------------------------------------------------------------
+//! @file  wall.cpp
+//! @brief 当たり判定に使う平面の壁のゲームオブジェクトの実装
+//----------------------------------------------------------------------------
+#include    <cstdint>
+#include    <vector>
+#include    <cassert>
+#include    "wall.h"
+#include    "../system/commontypes.h"
+#include    "../system/PlaneDrawer.h"
 
+//----------------------------------------------------------------------------
+//! 位置と回転と大きさを既定値へ戻し、平面の方程式を求め直す
+//----------------------------------------------------------------------------
 void wall::init() {
 
-	m_srt.pos = Vector3(0, 0, 0);
-	m_srt.scale = Vector3(1.0f, 1.0f, 1.0f);
-	m_srt.rot = Vector3(0, 0, 0);
-	
-	// �ǂ̍����ƕ�
-	m_height = 100;
-	m_width = 300.0f;
+    m_srt.pos = Vector3(0, 0, 0);
+    m_srt.scale = Vector3(1.0f, 1.0f, 1.0f);
+    m_srt.rot = Vector3(0, 0, 0);
 
-	calcEqation();
+    m_height = 100;
+    m_width = 300.0f;
+
+    calcEqation();
 }
 
+//----------------------------------------------------------------------------
+//! 何もしない。壁は動かないため、毎フレームの更新はない
+//----------------------------------------------------------------------------
 void wall::update(uint64_t dt) {
 
 }
 
-void wall::draw(uint64_t dt) 
+//----------------------------------------------------------------------------
+//! 壁を白の半透明の平面で描画する。当たり判定のデバッグ表示に使う
+//----------------------------------------------------------------------------
+void wall::draw(uint64_t dt)
 {
-	PlaneDrawerDraw(
-		m_srt.rot,
-		m_width,
-		m_height,
-		Color(1, 1, 1, 0.4f),
-		m_srt.pos.x,
-		m_srt.pos.y,
-		m_srt.pos.z);
+    PlaneDrawerDraw(
+        m_srt.rot,
+        m_width,
+        m_height,
+        Color(1, 1, 1, 0.4f),
+        m_srt.pos.x,
+        m_srt.pos.y,
+        m_srt.pos.z);
 }
 
+//----------------------------------------------------------------------------
+//! 壁を赤の半透明の平面で描画する。当たっている壁を draw の白と見分けるために使う
+//----------------------------------------------------------------------------
 void wall::drawred(uint64_t dt)
 {
-	PlaneDrawerDraw(
-		m_srt.rot,
-		m_width,
-		m_height,
-		Color(1, 0, 0, 0.4f),
-		m_srt.pos.x,
-		m_srt.pos.y,
-		m_srt.pos.z);
+    PlaneDrawerDraw(
+        m_srt.rot,
+        m_width,
+        m_height,
+        Color(1, 0, 0, 0.4f),
+        m_srt.pos.x,
+        m_srt.pos.y,
+        m_srt.pos.z);
 }
 
+//----------------------------------------------------------------------------
+//! 解放するリソースがないため、何もしない
+//----------------------------------------------------------------------------
 void wall::dispose() {
 
 }
 
+//----------------------------------------------------------------------------
+//! 壁の位置・Y 軸回りの回転・幅・高さから壁の頂点を求め、壁を含む平面の方程式を求める
+//----------------------------------------------------------------------------
 void wall::calcEqation() {
-	// �ǂ̂S���_�f�[�^�쐬
-	std::vector<Vector3>	wallvertices;
-	wallvertices.reserve(4);
-	Matrix4x4 rotmtxY = Matrix4x4::CreateRotationY(m_srt.rot.y);
+    // 壁の中心を原点とした長方形の4頂点を Y 軸回りに回転し、壁の位置へ移す
+    std::vector<Vector3>    wallvertices;
+    wallvertices.reserve(4);
+    Matrix4x4 rotmtxY = Matrix4x4::CreateRotationY(m_srt.rot.y);
 
-	for (unsigned int y = 0; y <= 1; y++) {
-		Vector3	vtx{};
-		for (unsigned int x = 0; x <= 1; x++) {
+    for (unsigned int y = 0; y <= 1; y++) {
+        Vector3 vtx{};
+        for (unsigned int x = 0; x <= 1; x++) {
 
-			// ���_���W�Z�b�g
-			vtx.x = -m_width / 2.0f + x * m_width;
-			vtx.y = -m_height / 2.0f + y * m_height;
-			vtx.z = 0.0f;
+            vtx.x = -m_width / 2.0f + x * m_width;
+            vtx.y = -m_height / 2.0f + y * m_height;
+            vtx.z = 0.0f;
 
-			// �ǂ̉�]���𔽉f������
-			vtx = Vector3::Transform(vtx, rotmtxY);
-			vtx += m_srt.pos;
+            vtx = Vector3::Transform(vtx, rotmtxY);
+            vtx += m_srt.pos;
 
-			wallvertices.push_back(vtx);
-		}
-	}
+            wallvertices.push_back(vtx);
+        }
+    }
 
-	// ���ʂ̕������쐬
-	m_planeEquation.MakeEquatation(wallvertices[0], wallvertices[1], wallvertices[2]);
+    // 平面は同一直線上にない3頂点で決まるため、左下・右下・左上の3頂点だけを使う
+    m_planeEquation.MakeEquatation(wallvertices[0], wallvertices[1], wallvertices[2]);
 
 }

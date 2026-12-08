@@ -1,3 +1,7 @@
+//----------------------------------------------------------------------------
+//! @file   SceneClassFactory.h
+//! @brief  ã‚·ãƒ¼ãƒ³ã®ã‚¯ãƒ©ã‚¹ã‚’åå‰ã§ç™»éŒ²ã—ã€åå‰ã‹ã‚‰ç”Ÿæˆã™ã‚‹ãƒ•ã‚¡ã‚¯ãƒˆãƒªãƒ¼ã¨ã€è‡ªå‹•ç™»éŒ²ã®ãƒã‚¯ãƒ­
+//----------------------------------------------------------------------------
 #pragma once
 #include <string>
 #include <memory>
@@ -6,46 +10,32 @@
 #include <cassert>
 #include "IScene.h"
 
-/**
- * @brief ƒV[ƒ“‚ÌƒNƒ‰ƒX‚ğ–¼‘O‚Å“o˜^E¶¬‚·‚é‚½‚ß‚Ìƒtƒ@ƒNƒgƒŠƒNƒ‰ƒX
- *
- * @details ‚±‚ÌƒNƒ‰ƒX‚ÍƒVƒ“ƒOƒ‹ƒgƒ“‚Æ‚µ‚Ä“®ì‚µA•¶š—ñ–¼‚É‘Î‰‚·‚é IScene ”h¶ƒNƒ‰ƒX‚Ì
- * ƒCƒ“ƒXƒ^ƒ“ƒX‚ğ¶¬‚·‚é‚½‚ß‚ÌŠÖ”‚ğ“o˜^EŠÇ—‚µ‚Ü‚·Bcreate() ŠÖ”‚ğ’Ê‚¶‚Ä•¶š—ñ‚©‚ç
- * ƒV[ƒ“ƒCƒ“ƒXƒ^ƒ“ƒX‚ğ“®“I‚É¶¬‚Å‚«‚Ü‚·B
- */
+//============================================================================
+//! ã‚·ãƒ¼ãƒ³ã®ã‚¯ãƒ©ã‚¹ã‚’åå‰ã§ç™»éŒ²ã—ã€åå‰ã‹ã‚‰ç”Ÿæˆã™ã‚‹ãƒ•ã‚¡ã‚¯ãƒˆãƒªãƒ¼ã‚¯ãƒ©ã‚¹
+//! @detail ãƒ—ãƒ­ã‚»ã‚¹ã«1ã¤ã ã‘ã®å®Ÿä½“ã§ã€IScene ã®æ´¾ç”Ÿã‚¯ãƒ©ã‚¹ã‚’ç”Ÿæˆã™ã‚‹é–¢æ•°ã‚’åå‰ã”ã¨ã«ç®¡ç†ã—ã¾ã™ã€‚
+//!         create() ã«åå‰ã‚’æ¸¡ã™ã¨ã€ç™»éŒ²ã•ã‚ŒãŸé–¢æ•°ã§ã‚·ãƒ¼ãƒ³ã‚’ç”Ÿæˆã—ã¾ã™ã€‚
+//============================================================================
 class SceneClassFactory {
 public:
-    /**
-     * @brief IScene ”h¶ƒNƒ‰ƒX‚ÌƒCƒ“ƒXƒ^ƒ“ƒX‚ğ¶¬‚·‚éŠÖ”Œ^
-     */
+    //! IScene ã®æ´¾ç”Ÿã‚¯ãƒ©ã‚¹ã®å®Ÿä½“ã‚’ç”Ÿæˆã™ã‚‹é–¢æ•°ã®å‹
     using SceneCreatorFunc = std::function<std::unique_ptr<IScene>()>;
 
-    /**
-     * @brief ƒVƒ“ƒOƒ‹ƒgƒ“ƒCƒ“ƒXƒ^ƒ“ƒX‚ğæ“¾
-     *
-     * @return SceneClassFactory ‚Ì—Bˆê‚ÌƒCƒ“ƒXƒ^ƒ“ƒX
-     */
+    //  ãƒ—ãƒ­ã‚»ã‚¹ã«1ã¤ã ã‘ã®å®Ÿä½“ã‚’è¿”ã™
     static SceneClassFactory& getInstance() {
         static SceneClassFactory instance;
         return instance;
     }
 
-    /**
-     * @brief ƒNƒ‰ƒX–¼‚Æ¶¬ŠÖ”‚ğ“o˜^‚·‚é
-     *
-     * @param name ƒNƒ‰ƒX–¼icreate() ‚Åw’è‚·‚éƒL[j
-     * @param func ƒNƒ‰ƒXƒCƒ“ƒXƒ^ƒ“ƒX‚ğ¶¬‚·‚éŠÖ”i—áFstd::make_uniquej
-     */
+    //  ã‚¯ãƒ©ã‚¹ã®åå‰ã¨ç”Ÿæˆã™ã‚‹é–¢æ•°ã‚’ç™»éŒ²ã™ã‚‹ã€‚åŒã˜åå‰ã¯å¾Œã‹ã‚‰ç™»éŒ²ã—ãŸé–¢æ•°ã§ä¸Šæ›¸ãã™ã‚‹
+    //! @param [in] name create() ã§æŒ‡å®šã™ã‚‹åå‰
+    //! @param [in] func ã‚·ãƒ¼ãƒ³ã®å®Ÿä½“ã‚’ç”Ÿæˆã™ã‚‹é–¢æ•°
     void registerClass(const std::string& name, SceneCreatorFunc func) {
         registry[name] = func;
     }
 
-    /**
-     * @brief “o˜^‚³‚ê‚½ƒNƒ‰ƒX–¼‚©‚çƒV[ƒ“ƒCƒ“ƒXƒ^ƒ“ƒX‚ğ¶¬‚·‚é
-     *
-     * @param name ¶¬‚µ‚½‚¢ƒNƒ‰ƒX‚Ì–¼‘OiregisterClass ‚Å“o˜^‚³‚ê‚½ƒL[j
-     * @return std::unique_ptr<IScene> ŠY“–ƒNƒ‰ƒX‚Ìƒ†ƒj[ƒNƒ|ƒCƒ“ƒ^iŒ©‚Â‚©‚ç‚È‚¯‚ê‚Î nullptrj
-     */
+    //  ç™»éŒ²ã•ã‚ŒãŸåå‰ã‹ã‚‰ã‚·ãƒ¼ãƒ³ã®å®Ÿä½“ã‚’ç”Ÿæˆã™ã‚‹
+    //! @param  [in] name registerClass() ã§ç™»éŒ²ã—ãŸåå‰
+    //! @return ç”Ÿæˆã—ãŸã‚·ãƒ¼ãƒ³ã€‚ç™»éŒ²ã•ã‚Œã¦ã„ãªã„åå‰ã®å ´åˆã¯ã€Debug ç‰ˆã§ã¯ assert ã§æ­¢ã¾ã‚Šã€Release ç‰ˆã§ã¯ nullptr
     std::unique_ptr<IScene> create(const std::string& name) {
         auto it = registry.find(name);
         if (it != registry.end()) {
@@ -56,26 +46,14 @@ public:
     }
 
 private:
-    /**
-     * @brief ƒNƒ‰ƒX–¼‚Æ¶¬ŠÖ”‚Ìƒ}ƒbƒsƒ“ƒOƒe[ƒuƒ‹
-     */
+    //! ã‚¯ãƒ©ã‚¹ã®åå‰ã‹ã‚‰ç”Ÿæˆã™ã‚‹é–¢æ•°ã‚’æ±‚ã‚ã‚‹è¡¨
     std::unordered_map<std::string, SceneCreatorFunc> registry;
 };
 
-/**
- * @brief ƒNƒ‰ƒX‚ğ SceneClassFactory ‚É©“®“o˜^‚·‚éƒ}ƒNƒ
- *
- * @details IScene ”h¶ƒNƒ‰ƒX‚Ìƒ\[ƒXƒtƒ@ƒCƒ‹‚É‚±‚Ìƒ}ƒNƒ‚ğ‹Lq‚·‚é‚±‚Æ‚ÅAÃ“I‚É
- * SceneClassFactory ‚É“o˜^‚³‚êA•¶š—ñ‚É‚æ‚é“®“I¶¬‚ª‰Â”\‚É‚È‚è‚Ü‚·B
- *
- * g—p—áF
- * @code
- * class TitleScene : public IScene { ... };
- * REGISTER_CLASS(TitleScene);
- * @endcode
- *
- * @param CLASSNAME “o˜^‘ÎÛ‚ÌƒNƒ‰ƒX–¼
- */
+//! IScene ã®æ´¾ç”Ÿã‚¯ãƒ©ã‚¹ã‚’ã€ã‚¯ãƒ©ã‚¹åã‚’åå‰ã¨ã—ã¦ SceneClassFactory ã¸è‡ªå‹•ã§ç™»éŒ²ã™ã‚‹ãƒã‚¯ãƒ­
+//! @param  [in] CLASSNAME ç™»éŒ²ã™ã‚‹ã‚¯ãƒ©ã‚¹å
+//! @detail æ´¾ç”Ÿã‚¯ãƒ©ã‚¹ã®ã‚½ãƒ¼ã‚¹ãƒ•ã‚¡ã‚¤ãƒ«ã«æ›¸ãã¨ã€é™çš„ãªå¤‰æ•°ã®åˆæœŸåŒ–ã§ç™»éŒ²ã•ã‚Œã¾ã™ã€‚
+//!         [ä¾‹] class TitleScene : public IScene { ... }; ã®å¾Œã« REGISTER_CLASS(TitleScene); ã¨æ›¸ã
 #define REGISTER_CLASS(CLASSNAME) \
     namespace { \
         struct CLASSNAME##Registrar { \

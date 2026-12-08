@@ -1,3 +1,9 @@
+//----------------------------------------------------------------------------
+//! @file   AttackTimelineFile.h
+//! @brief  プレイヤーの技のタイムライン(時間、判定、軌跡、イベント)をテキストファイルへ読み書きする関数群
+//! @detail 手で読めて、git で差分が見やすいよう、1行に1つの値を書く形式です。時刻はすべてクリップの秒です。
+//!         ファイルに無い技と値は既定値(Combat::DefaultPlayerAttack)のままにします。
+//----------------------------------------------------------------------------
 #pragma once
 
 #include <cstdio>
@@ -8,27 +14,21 @@
 
 #include "CombatAttackTable.h"
 
-/**
- * @file AttackTimelineFile.h
- * @brief プレイヤーの技のタイムライン(時間・判定・軌跡・イベント)をテキストファイルへ読み書きする。
- *
- * ファイルは assets/data/attack_timeline.txt。ゲーム内のタイムラインエディター(F6)が保存する。
- * 手で読めて、gitで差分が見やすい形にしている(1行に1つの値)。例:
- *
- *   [weak1]
- *   clip = assets/motion/sword and shield slash (5).fbx
- *   clip_start = 0.240
- *   hit_start = 0.440
- *   ...
- *   event = sound 0.450 whoosh
- *   event = shake 0.600 1.20 0.20
- *   event = sparks 0.650 14 1.00
- *
- * 時刻はすべてクリップの秒。ファイルに無い技・値は既定値(Combat::DefaultPlayerAttack)のまま。
- */
+// ファイルの例
+//
+//   [weak1]
+//   clip = assets/motion/sword and shield slash (5).fbx
+//   clip_start = 0.240
+//   hit_start = 0.440
+//   ...
+//   event = sound 0.450 whoosh
+//   event = shake 0.600 1.20 0.20
+//   event = sparks 0.650 14 1.00
 namespace AttackTimelineFile
 {
-/** 技の組(プレイヤーのモデル)ごとに別のファイルにする。クリップの骨格が違うので、値を共有できない。 */
+//  技の組(プレイヤーのモデル)ごとのファイルのパスを返す
+//! @return 使っている技の組のファイルのパス
+//! @detail クリップの骨格が違うため、技の組ごとに別のファイルにして値を共有しません。
 inline const char* DefaultPath()
 {
     return Combat::ActivePlayerAttackSet() == Combat::PlayerAttackSet::Knight
@@ -36,18 +36,24 @@ inline const char* DefaultPath()
         : "assets/data/attack_timeline.txt";
 }
 
-/**
- * @brief 使う技の組を切り替え、技の値をその組の既定値へ戻してから、組のファイルを読む。
- * GameScene の初期化で1回呼ぶ(プレイヤーのモデルを選んだ直後)。
- */
+//  使う技の組を切り替え、技の値をその組の既定値へ戻してから、組のファイルを読む
+//! @param  [in] set 使う技の組
+//! @retval true  ファイルを読めた
+//! @retval false ファイルが無いため既定値のまま
+//! @detail プレイヤーのモデルを選んだ直後に1回呼びます。
 inline bool SelectSetAndLoad(Combat::PlayerAttackSet set);
 
-/** UTF-8の文字列からパスを作る(クリップのファイル名に日本語が入っても読めるように)。 */
+//  UTF-8 の文字列からパスを作る。クリップのファイル名に日本語が入っても読めるようにするため
+//! @param  [in] text UTF-8 のパスの文字列
+//! @return ファイルシステムのパス
 inline std::filesystem::path PathFromUtf8(const std::string& text)
 {
     return std::filesystem::path(std::u8string(text.begin(), text.end()));
 }
 
+//  音の種類をファイルに書く名前へ変換する
+//! @param  [in] sound 音の種類
+//! @return ファイルに書く名前。知らない種類は "whoosh"
 inline const char* SoundKey(Combat::TimelineSound sound)
 {
     switch (sound)
@@ -60,6 +66,9 @@ inline const char* SoundKey(Combat::TimelineSound sound)
     }
 }
 
+//  ファイルに書かれた名前を音の種類へ変換する
+//! @param  [in] key ファイルに書かれた名前
+//! @return 音の種類。知らない名前は Whoosh
 inline Combat::TimelineSound SoundFromKey(const std::string& key)
 {
     for (int i = 0; i < static_cast<int>(Combat::TimelineSound::Count); ++i)
@@ -73,6 +82,9 @@ inline Combat::TimelineSound SoundFromKey(const std::string& key)
 
 namespace Detail
 {
+//  前後の空白と改行を取り除く
+//! @param  [in] text 元の文字列
+//! @return 前後の空白を除いた文字列。空白だけなら空
 inline std::string Trim(const std::string& text)
 {
     const auto begin = text.find_first_not_of(" \t\r\n");
@@ -82,6 +94,11 @@ inline std::string Trim(const std::string& text)
     return text.substr(begin, end - begin + 1);
 }
 
+//  event 行の値を読む
+//! @param  [in]  value "sound"、"shake"、"sparks" のいずれかで始まる値
+//! @param  [out] event 読んだイベント
+//! @retval true  読めた
+//! @retval false 種類か時刻が読めない
 inline bool ParseEvent(const std::string& value, Combat::TimelineEvent& event)
 {
     std::istringstream stream(value);
@@ -111,6 +128,9 @@ inline bool ParseEvent(const std::string& value, Combat::TimelineEvent& event)
     return false;
 }
 
+//  イベントを event 行の値の文字列にする
+//! @param  [in] event 書くイベント
+//! @return ParseEvent() で読める形式の文字列
 inline std::string FormatEvent(const Combat::TimelineEvent& event)
 {
     char buffer[128]{};
@@ -130,13 +150,12 @@ inline std::string FormatEvent(const Combat::TimelineEvent& event)
     }
     return buffer;
 }
-} // namespace Detail
+}    // namespace Detail
 
-/**
- * @brief 最後に読んだ・保存したときの値(=ファイルの中身)。
- * エディターが「保存していない変更があるか」を判断するのに使う。
- * シーンを作り直してもエディターの判断がずれないよう、ここ(プロセスに1つ)で覚えておく。
- */
+//  最後に読んだとき、または保存したときの値(ファイルの中身と同じ値)を返す
+//! @return 技の枠ごとの値
+//! @detail エディターで、保存していない変更があるかを判断するのに使います。
+//!         シーンを作り直しても判断がずれないよう、プロセスに1つだけ持ちます。
 inline std::array<Combat::PlayerComboStep, Combat::PLAYER_ATTACK_SLOT_COUNT>& SavedState()
 {
     static std::array<Combat::PlayerComboStep, Combat::PLAYER_ATTACK_SLOT_COUNT> saved = [] {
@@ -148,21 +167,23 @@ inline std::array<Combat::PlayerComboStep, Combat::PLAYER_ATTACK_SLOT_COUNT>& Sa
     return saved;
 }
 
+//  今の技の値を、ファイルの中身と同じ値として覚える
 inline void RememberCurrentAsSaved()
 {
     for (int i = 0; i < Combat::PLAYER_ATTACK_SLOT_COUNT; ++i)
         SavedState()[i] = Combat::EditablePlayerAttack(static_cast<Combat::PlayerAttackSlot>(i));
 }
 
-/**
- * @brief ファイルを読み、Combat::EditablePlayerAttack を上書きする。
- * @return ファイルを読めたか(無ければfalse。そのときは既定値のまま)。
- */
+//  ファイルを読み、Combat::EditablePlayerAttack を上書きする
+//! @param  [in] path 読むファイルのパス(UTF-8)
+//! @retval true  ファイルを読めた
+//! @retval false ファイルが無いため既定値のまま
 inline bool Load(const std::string& path = DefaultPath())
 {
     std::ifstream file(AttackTimelineFile::PathFromUtf8(path));
     if (!file)
         return false;
+    // 途中で戻っても、読み終えた時点の値をファイルの中身として覚える
     struct RememberOnExit
     {
         ~RememberOnExit() { RememberCurrentAsSaved(); }
@@ -185,7 +206,7 @@ inline bool Load(const std::string& path = DefaultPath())
                 if (name == Combat::PlayerAttackSlotKey(slot))
                 {
                     // 既定値から始め、ファイルにある値だけを上書きする
-                    // (何度読み直しても、前に読んだ値やイベントが残らないように)。
+                    // 何度読み直しても、前に読んだ値やイベントが残らないようにするため
                     current = &Combat::EditablePlayerAttack(slot);
                     *current = Combat::DefaultPlayerAttack(slot);
                 }
@@ -221,13 +242,16 @@ inline bool Load(const std::string& path = DefaultPath())
         }
         catch (...)
         {
-            // 数値として読めない行は飛ばす(手で書き換えたときの打ち間違いでゲームを止めない)。
+            // 手で書き換えたときの打ち間違いでゲームを止めないよう、数値として読めない行は飛ばす
         }
     }
     return true;
 }
 
-/** Combat::EditablePlayerAttack の内容をファイルへ書く。 */
+//  Combat::EditablePlayerAttack の内容をファイルへ書く
+//! @param  [in] path 書くファイルのパス(UTF-8)。フォルダが無ければ作る
+//! @retval true  書き込めた
+//! @retval false ファイルを開けないか、書き込みに失敗した
 inline bool Save(const std::string& path = DefaultPath())
 {
     std::error_code error;
@@ -236,6 +260,7 @@ inline bool Save(const std::string& path = DefaultPath())
     if (!file)
         return false;
 
+    // 改行は CR+LF にそろえる。バイナリで開いているため、改行の文字は変換されない
     const auto line = [&file](const std::string& text) { file << text << "\r\n"; };
     const auto number = [](float value) {
         char buffer[32]{};
@@ -273,6 +298,7 @@ inline bool Save(const std::string& path = DefaultPath())
     return true;
 }
 
+//  使う技の組を切り替え、技の値をその組の既定値へ戻してから、組のファイルを読む
 inline bool SelectSetAndLoad(Combat::PlayerAttackSet set)
 {
     Combat::ActivePlayerAttackSet() = set;
@@ -284,4 +310,4 @@ inline bool SelectSetAndLoad(Combat::PlayerAttackSet set)
     RememberCurrentAsSaved();
     return Load();
 }
-} // namespace AttackTimelineFile
+}    // namespace AttackTimelineFile
