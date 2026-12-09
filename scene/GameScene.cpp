@@ -1896,7 +1896,7 @@ void GameScene::update(uint64_t deltatime)
         // 一番低い足を地面へ合わせる処理を技にも当てると、ダッシュ攻撃で脚を抱えた分だけ体が引き下ろされ、膝が地面に着いたまま飛ぶ
         // 技の間は体を下げないだけにすると、跳んでいない弱1・弱3・強攻撃でも足が初期姿勢より高い分だけ浮く
         // 腰が上がったかでは、膝を伸ばしただけでも腰が上がるため区別できない
-        // そのため技ごとに地面を離れる技かを決め (現在はダッシュ攻撃だけ)、離れる技の間だけ体を下げず、ほかの技は足を地面に着ける
+        // そのため技ごとに地面を離れる技かを決め (ダッシュ攻撃・前転・強3。CombatAttackTable の leavesGround)、離れる技の間だけ体を下げず、ほかの技は足を地面に着ける
         const bool clipDecidesHeight =
             m_combat.IsPlayerAttacking() || m_playerAnimator.IsMotionPlaying() ||
             m_player->isKnockedBack();
@@ -1948,6 +1948,7 @@ void GameScene::update(uint64_t deltatime)
                 0.0f,
                 forwardZ * rootForward + rightZ * rootRight));
         }
+        UpdatePlantedFootAnchor();
     }
 
     // 調整用の攻撃の固定を敵へ渡す。デバッグ表示の「戦闘」タブを開いていないときも dev_settings.ini の force_enemy_attack を有効にするため、毎フレームここで渡す
@@ -3324,6 +3325,59 @@ void GameScene::AimPlayerAttack()
     const bool lockedOn = m_lockOnTarget && !m_enemies.empty() && !m_combat.IsEnemyDefeated();
     const Vector3 targetPosition = lockedOn ? m_enemies.front()->getSRT().pos : Vector3(0.0f, 0.0f, 0.0f);
     m_player->aimAttack(m_camera.GetYaw(), lockedOn, targetPosition);
+}
+
+//----------------------------------------------------------------------------
+//! 技の間、地面に着いている足が滑らないようにキャラクターの位置をずらす
+//! @detail 低い方の足 (つま先) が前のフレームから動いた分だけ、キャラクターの位置を逆へずらします。
+//!         地面に着いている足は、ワールドでは同じ場所に止まって見えます。
+//!         腰の移動を踏み込みとして足す (rootMotionScale) のではなく足を基準にする理由は、
+//!         騎士の combo_attack が腰ごと向きを変えながら踏みかえ、クリップ自体も軸足を少し引きずっているためです。
+//!         腰の移動を足しても弱3の出だしで身長の1割ほど滑りますが、足を基準にすれば引きずりも消えます
+//!         (クリップの足が本当に止まっているときは、ずらす量は腰の移動と同じになります)。
+//----------------------------------------------------------------------------
+void GameScene::UpdatePlantedFootAnchor()
+{
+    if (!m_player || !m_playerAnimationMesh || m_player->isKnockedBack() || m_player->isDodging() ||
+        !m_playerAnimator.AttackAnchorsPlantedFoot() ||
+        m_leftLegChain.toe.empty() || m_rightLegChain.toe.empty())
+    {
+        m_anchorFoot = -1;
+        return;
+    }
+    Vector3 toes[2]{};
+    if (!m_playerAnimationMesh->GetBoneModelPosition(m_leftLegChain.toe, toes[0]) ||
+        !m_playerAnimationMesh->GetBoneModelPosition(m_rightLegChain.toe, toes[1]))
+    {
+        m_anchorFoot = -1;
+        return;
+    }
+    // モデルの空間の差をワールドの向きと大きさへ直す (位置は使わない)
+    const Matrix4x4 world = m_player->getRenderSRT().GetMatrix();
+    const auto toWorld = [&world](const Vector3& modelVector) {
+        return Vector3::TransformNormal(modelVector, world);
+    };
+    // 基準の足は低い方。ただし両足とも着いているときに毎フレーム入れ替わらないよう、
+    // 今の足より少し低い (ワールドで 0.05 以上。身長は約 18) ときだけ替える
+    // 差を大きく (0.2) すると、踏み出しかけて少し浮いた足を基準にし続け、着いている方の足が滑る (弱2から弱3)
+    constexpr float SWITCH_HEIGHT = 0.05f;
+    const float heightDifference = toWorld(toes[1] - toes[0]).y;    // 右 - 左
+    int foot = m_anchorFoot;
+    if (foot < 0)
+        foot = heightDifference < 0.0f ? 1 : 0;
+    else if (foot == 0 && heightDifference < -SWITCH_HEIGHT)
+        foot = 1;
+    else if (foot == 1 && heightDifference > SWITCH_HEIGHT)
+        foot = 0;
+
+    if (foot == m_anchorFoot)
+    {
+        Vector3 shift = toWorld(m_anchorFootModel - toes[foot]);
+        shift.y = 0.0f;
+        m_player->applyRootMotion(shift);
+    }
+    m_anchorFoot = foot;
+    m_anchorFootModel = toes[foot];
 }
 
 //----------------------------------------------------------------------------

@@ -403,3 +403,6 @@ shader_cache/
 
 # 読み込みの保存ファイル(system/ModelCache.h)。初回の読み込みで作られる。
 /cache/
+
+# Doxygen で生成したリファレンス
+docs/generated/
