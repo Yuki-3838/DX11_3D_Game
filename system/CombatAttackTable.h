@@ -22,11 +22,14 @@ namespace Tuning
 //!@{
 
 //! プレイヤーの最大体力
+//! 敵の攻撃のダメージ (叩き付け 11、薙ぎ払い 15 など) は、平均して約9回の被弾で倒れる大きさにしてある
+//! 初めて遊ぶ人は負けることが多く、2〜3回目で勝てる強さを狙い、腕前を変えた自動のプレイヤー (AutoPlayer.h) の勝率で決めた
 inline constexpr float PLAYER_MAX_HP = 100.0f;
 
 //! 敵の最大体力。読み合いを何度も繰り返す長さの戦闘にするため、プレイヤーの体力と切り離して大きくする
-//! 敵の攻撃1周期 (予兆→攻撃→隙→様子見) は約4秒。平均の与ダメージを毎秒12程度と見積もると、予兆を読めるプレイヤーで約2分半〜3分の戦闘になる
-inline constexpr float ENEMY_MAX_HP = 2000.0f;
+//! 自動のプレイヤー (AutoPlayer.h) に戦わせると、腕前によらず与ダメージは毎秒約13になり、1500 なら勝つ試合が約2分になる
+//! 審査会や展示で1人が2〜3回続けて遊べる長さにするため、2000 (勝つ試合で約2分半) から減らした
+inline constexpr float ENEMY_MAX_HP = 1500.0f;
 
 //!@}
 //============================================================================
@@ -146,7 +149,7 @@ inline constexpr float ENEMY_RECOVERY = ENEMY_SLAM_CLIP.RecoverySeconds();
 //! 叩き付けの後、次の行動までの待ち（秒）
 inline constexpr float ENEMY_COOLDOWN = 1.15f;
 
-inline constexpr int ENEMY_DAMAGE = 15;    //!< 叩き付けのダメージ
+inline constexpr int ENEMY_DAMAGE = 11;    //!< 叩き付けのダメージ
 
 //! 叩き付けの攻撃判定が届く距離。敵AIが攻撃を決める距離 (enemy.h の ATTACK_DISTANCE、32) とは別の値
 //! 前転の移動距離 (34) を使えば1回で間合いの外へ出られる距離にして、予兆を見て距離を取る選択を成り立たせる
@@ -181,7 +184,7 @@ inline constexpr float ENEMY_BITE_RECOVERY = ENEMY_BITE_CLIP.RecoverySeconds();
 //! 噛みつきの後、次の行動までの待ち（秒）
 inline constexpr float ENEMY_BITE_COOLDOWN = 0.95f;
 
-inline constexpr int ENEMY_BITE_DAMAGE = 10;    //!< 噛みつきのダメージ
+inline constexpr int ENEMY_BITE_DAMAGE = 7;    //!< 噛みつきのダメージ
 
 //! 噛みつきの攻撃判定が届く距離。射程が短く、距離を取っていれば当たらない
 inline constexpr float ENEMY_BITE_HIT_RANGE = 34.0f;
@@ -207,7 +210,7 @@ inline constexpr float ENEMY_SWEEP_RECOVERY = ENEMY_SWEEP_CLIP.RecoverySeconds()
 //! 薙ぎ払いの後、次の行動までの待ち（秒）
 inline constexpr float ENEMY_SWEEP_COOLDOWN = 1.30f;
 
-inline constexpr int ENEMY_SWEEP_DAMAGE = 22;    //!< 薙ぎ払いのダメージ
+inline constexpr int ENEMY_SWEEP_DAMAGE = 15;    //!< 薙ぎ払いのダメージ
 
 //! 薙ぎ払いの攻撃判定が届く距離。射程が広く、回避せずに距離を取るだけでは避けきれない
 inline constexpr float ENEMY_SWEEP_HIT_RANGE = 55.0f;
@@ -252,7 +255,7 @@ inline constexpr float ENEMY_SPIN_RECOVERY = 1.05f;
 //! 尾回転の後、次の行動までの待ち（秒）
 inline constexpr float ENEMY_SPIN_COOLDOWN = 1.40f;
 
-inline constexpr int ENEMY_SPIN_DAMAGE = 18;    //!< 尾回転のダメージ
+inline constexpr int ENEMY_SPIN_DAMAGE = 13;    //!< 尾回転のダメージ
 
 //! 尾の届く距離。薙ぎ払い (55) とほぼ同じ長さ
 inline constexpr float ENEMY_SPIN_HIT_RANGE = 52.0f;
@@ -318,7 +321,7 @@ inline constexpr float ENEMY_FIREBALL_RECOVERY = 0.85f;
 //! 火球の後、次の行動までの待ち（秒）
 inline constexpr float ENEMY_FIREBALL_COOLDOWN = 1.20f;
 
-inline constexpr int ENEMY_FIREBALL_DAMAGE = 14;    //!< 火球のダメージ
+inline constexpr int ENEMY_FIREBALL_DAMAGE = 10;    //!< 火球のダメージ
 
 //! 予兆のうち、向き直りを止める位置の割合。最後の25%の間に動いた分だけ狙いが逸れる
 inline constexpr float ENEMY_FIREBALL_AIM_LOCK_RATIO = 0.75f;
@@ -362,7 +365,7 @@ inline constexpr float ENEMY_CHARGE_RECOVERY = 1.10f;
 //! 突進の後、次の行動までの待ち（秒）
 inline constexpr float ENEMY_CHARGE_COOLDOWN = 1.40f;
 
-inline constexpr int ENEMY_CHARGE_DAMAGE = 20;    //!< 突進のダメージ
+inline constexpr int ENEMY_CHARGE_DAMAGE = 14;    //!< 突進のダメージ
 
 //! 予兆のうち、向き直りを止める位置の割合。最後の20%に入った時点で走り出す向きが決まる
 inline constexpr float ENEMY_CHARGE_AIM_LOCK_RATIO = 0.80f;
@@ -446,7 +449,7 @@ inline constexpr float PUNISH_POSTURE_MULTIPLIER = 2.0f;
 //! 最初の怯みのしきい値。怯むたびに ENEMY_FLINCH_THRESHOLD_GROWTH 倍し、150 → 188 → 234 → 293 → 366 → 375 (上限) と上げる
 inline constexpr float ENEMY_FLINCH_BASE_THRESHOLD = 150.0f;
 
-//! 怯むたびにしきい値へ掛ける倍率。序盤は怯みやすく、終盤ほど狙って溜めないと怯まないようにし、1戦 (体力2000) の怯みを8回前後に収める
+//! 怯むたびにしきい値へ掛ける倍率。序盤は怯みやすく、終盤ほど狙って溜めないと怯まないようにし、1戦の怯みを数回に収める (体力2000 で8回前後だったため、1500 では6回前後の見込み)
 inline constexpr float ENEMY_FLINCH_THRESHOLD_GROWTH = 1.25f;
 
 //! 怯みのしきい値の上限
@@ -467,7 +470,7 @@ inline constexpr float ENEMY_FLINCH_SECONDS = 0.90f;
 //! 最初の怒りに必要な累計ダメージ。体力で決まる弱り具合が少しずつの変化なのに対し、怒りは殴り続けるとある瞬間に切り替わる変化にして、戦いの途中で立ち回りを変えさせる
 inline constexpr float ENEMY_RAGE_DAMAGE_THRESHOLD = 260.0f;
 
-//! 怒るたびに必要なダメージへ掛ける倍率。260 → 351 → 474 → 640 と増え、体力2000の1戦で3〜4回怒る
+//! 怒るたびに必要なダメージへ掛ける倍率。260 → 351 → 474 → 640 と増え、体力1500の1戦では3回怒る (累計 260、611、1085)
 inline constexpr float ENEMY_RAGE_THRESHOLD_GROWTH = 1.35f;
 
 //! 怒っている時間（秒）

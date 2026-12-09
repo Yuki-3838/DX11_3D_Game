@@ -40,6 +40,7 @@
 #include "../gameobject/field.h"
 #include "../gameobject/wall.h"
 #include "../gameobject/enemy.h"
+#include "../system/AutoPlayer.h"
 
 //============================================================================
 //! ドラゴンとの戦闘の場面
@@ -849,6 +850,29 @@ private:
 
     //! 撮影・調整用(dev_settings.ini の debug_finish)を1回だけ効かせる
     bool m_debugFinishDone = false;
+
+    //--------------------------------------------------------------
+    //! @name 難易度の調整用の自動のプレイヤー (dev_settings.ini の auto_play)
+    //--------------------------------------------------------------
+    //!@{
+
+    //  自動のプレイヤーに画面の情報を渡し、このフレームに押す操作を受け取る
+    AutoPlay::Action UpdateAutoPlay(float deltaSeconds);
+
+    //  試合の結果を1行書き、決まった数の試合を終えたらゲームを閉じる
+    void WriteAutoPlayResult(const char* result);
+
+    AutoPlay::Player m_autoPlayer;
+    int m_autoPlayLevel = -1;             //!< 腕前。-1 は使わない
+    float m_autoPlayPreviousHp = 0.0f;    //!< 被弾を数えるための前のフレームの体力
+    int m_autoPlayHitsTaken = 0;          //!< この試合で被弾した回数
+    int m_autoPlayHitsByKind[6] = {};     //!< 攻撃の種類ごとの被弾の回数
+    bool m_autoPlayResultWritten = false; //!< この試合の結果を書いたか
+    float m_autoPlayLowestHp = 0.0f;      //!< この試合で最も減ったときの体力
+    int m_autoPlayRageCount = 0;          //!< この試合で敵が怒った回数
+    bool m_autoPlayWasEnraged = false;
+
+    //!@}
 
     //! 時間配分(どれも実時間の秒)。討伐は倒れるクリップ(2.5秒)を最後まで見せてから暗くする
     static constexpr float FINISH_VICTORY_FREEZE_END = 0.10f;

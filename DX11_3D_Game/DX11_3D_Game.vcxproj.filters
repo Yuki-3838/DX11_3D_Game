@@ -234,6 +234,9 @@
     <ClInclude Include="..\system\AttackTimelineFile.h">
       <Filter>ヘッダー ファイル</Filter>
     </ClInclude>
+    <ClInclude Include="..\system\AutoPlayer.h">
+      <Filter>ヘッダー ファイル</Filter>
+    </ClInclude>
     <ClInclude Include="..\system\ArenaFloor.h">
       <Filter>ヘッダー ファイル</Filter>
     </ClInclude>
