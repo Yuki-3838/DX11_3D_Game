@@ -22,7 +22,7 @@ namespace Tuning
 //!@{
 
 //! プレイヤーの最大体力
-//! 敵の攻撃のダメージ (叩き付け 11、薙ぎ払い 15 など) は、平均して約9回の被弾で倒れる大きさにしてある
+//! 敵の攻撃のダメージ (叩き付け 10、薙ぎ払い 14 など) は、平均して約10回の被弾で倒れる大きさにしてある
 //! 初めて遊ぶ人は負けることが多く、2〜3回目で勝てる強さを狙い、腕前を変えた自動のプレイヤー (AutoPlayer.h) の勝率で決めた
 inline constexpr float PLAYER_MAX_HP = 100.0f;
 
@@ -149,7 +149,7 @@ inline constexpr float ENEMY_RECOVERY = ENEMY_SLAM_CLIP.RecoverySeconds();
 //! 叩き付けの後、次の行動までの待ち（秒）
 inline constexpr float ENEMY_COOLDOWN = 1.15f;
 
-inline constexpr int ENEMY_DAMAGE = 11;    //!< 叩き付けのダメージ
+inline constexpr int ENEMY_DAMAGE = 10;    //!< 叩き付けのダメージ
 
 //! 叩き付けの攻撃判定が届く距離。敵AIが攻撃を決める距離 (enemy.h の ATTACK_DISTANCE、32) とは別の値
 //! 前転の移動距離 (34) を使えば1回で間合いの外へ出られる距離にして、予兆を見て距離を取る選択を成り立たせる
@@ -210,7 +210,7 @@ inline constexpr float ENEMY_SWEEP_RECOVERY = ENEMY_SWEEP_CLIP.RecoverySeconds()
 //! 薙ぎ払いの後、次の行動までの待ち（秒）
 inline constexpr float ENEMY_SWEEP_COOLDOWN = 1.30f;
 
-inline constexpr int ENEMY_SWEEP_DAMAGE = 15;    //!< 薙ぎ払いのダメージ
+inline constexpr int ENEMY_SWEEP_DAMAGE = 14;    //!< 薙ぎ払いのダメージ
 
 //! 薙ぎ払いの攻撃判定が届く距離。射程が広く、回避せずに距離を取るだけでは避けきれない
 inline constexpr float ENEMY_SWEEP_HIT_RANGE = 55.0f;
@@ -255,7 +255,7 @@ inline constexpr float ENEMY_SPIN_RECOVERY = 1.05f;
 //! 尾回転の後、次の行動までの待ち（秒）
 inline constexpr float ENEMY_SPIN_COOLDOWN = 1.40f;
 
-inline constexpr int ENEMY_SPIN_DAMAGE = 13;    //!< 尾回転のダメージ
+inline constexpr int ENEMY_SPIN_DAMAGE = 12;    //!< 尾回転のダメージ
 
 //! 尾の届く距離。薙ぎ払い (55) とほぼ同じ長さ
 inline constexpr float ENEMY_SPIN_HIT_RANGE = 52.0f;
@@ -321,7 +321,7 @@ inline constexpr float ENEMY_FIREBALL_RECOVERY = 0.85f;
 //! 火球の後、次の行動までの待ち（秒）
 inline constexpr float ENEMY_FIREBALL_COOLDOWN = 1.20f;
 
-inline constexpr int ENEMY_FIREBALL_DAMAGE = 10;    //!< 火球のダメージ
+inline constexpr int ENEMY_FIREBALL_DAMAGE = 9;    //!< 火球のダメージ
 
 //! 予兆のうち、向き直りを止める位置の割合。最後の25%の間に動いた分だけ狙いが逸れる
 inline constexpr float ENEMY_FIREBALL_AIM_LOCK_RATIO = 0.75f;
@@ -365,7 +365,7 @@ inline constexpr float ENEMY_CHARGE_RECOVERY = 1.10f;
 //! 突進の後、次の行動までの待ち（秒）
 inline constexpr float ENEMY_CHARGE_COOLDOWN = 1.40f;
 
-inline constexpr int ENEMY_CHARGE_DAMAGE = 14;    //!< 突進のダメージ
+inline constexpr int ENEMY_CHARGE_DAMAGE = 13;    //!< 突進のダメージ
 
 //! 予兆のうち、向き直りを止める位置の割合。最後の20%に入った時点で走り出す向きが決まる
 inline constexpr float ENEMY_CHARGE_AIM_LOCK_RATIO = 0.80f;
