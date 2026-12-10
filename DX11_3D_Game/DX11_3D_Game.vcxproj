@@ -83,6 +83,13 @@
     <ClInclude Include="..\system\Inputmanager.h" />
     <ClInclude Include="..\system\IScene.h" />
     <ClInclude Include="..\system\GameFlow.h" />
+    <ClInclude Include="..\system\GuildQuestBoard.h" />
+    <ClInclude Include="..\system\GuildKnight.h" />
+    <ClInclude Include="..\system\TorchFire.h" />
+    <ClInclude Include="..\system\GuildOutdoor.h" />
+    <ClInclude Include="..\system\QuestMenu.h" />
+    <ClInclude Include="..\system\QuestPaper.h" />
+    <ClInclude Include="..\system\UIFonts.h" />
     <ClInclude Include="..\system\LineDrawer.h" />
     <ClInclude Include="..\system\meshmanager.h" />
     <ClInclude Include="..\system\noncopyable.h" />
@@ -175,6 +182,15 @@
     <ClCompile Include="..\system\AttackTimelineEditor.cpp" />
     <ClCompile Include="..\system\SphereDrawer.cpp" />
     <ClCompile Include="..\system\stb.cpp">
+      <Optimization Condition="'$(Configuration)'=='Debug'">MaxSpeed</Optimization>
+      <BasicRuntimeChecks Condition="'$(Configuration)'=='Debug'">Default</BasicRuntimeChecks>
+    </ClCompile>
+    <ClCompile Include="..\system\GuildQuestBoard.cpp" />
+    <ClCompile Include="..\system\GuildKnight.cpp" />
+    <ClCompile Include="..\system\TorchFire.cpp" />
+    <ClCompile Include="..\system\GuildOutdoor.cpp" />
+    <ClCompile Include="..\system\UIFonts.cpp" />
+    <ClCompile Include="..\system\QuestPaper.cpp">
       <Optimization Condition="'$(Configuration)'=='Debug'">MaxSpeed</Optimization>
       <BasicRuntimeChecks Condition="'$(Configuration)'=='Debug'">Default</BasicRuntimeChecks>
     </ClCompile>

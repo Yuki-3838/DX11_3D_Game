@@ -26,6 +26,10 @@ namespace GameFlow
     //! 直前の戦いの結果。リザルトの場面で読み出す
     inline Result lastResult = Result::Defeat;
 
+    //! 直前の戦いで、登場の演出が終わってから決着がつくまでの時間（秒）。一時停止の間の時間を含まない
+    //! リザルトの場面で、依頼書へ書き込む時間として読み出す
+    inline float lastHuntSeconds = 0.0f;
+
     //! 次に切り替える場面の名前。空の場合は切り替えの要求がない
     inline std::string requestedScene{};
 
@@ -80,6 +84,19 @@ namespace GameFlow
     inline Result GetResult()
     {
         return lastResult;
+    }
+
+    //  決着までにかかった時間を記録する
+    //! @param [in] seconds 登場の演出が終わってから決着がつくまでの時間（秒）
+    inline void SetHuntSeconds(float seconds)
+    {
+        lastHuntSeconds = seconds;
+    }
+
+    //  直前の戦いで、決着までにかかった時間（秒）を返す
+    inline float GetHuntSeconds()
+    {
+        return lastHuntSeconds;
     }
 
     //  次に切り替える場面を要求する

@@ -1,0 +1,13 @@
+Source: Poly Haven (https://polyhaven.com)
+License: CC0 1.0 Universal (public domain). No attribution required.
+
+Downloaded from dl.polyhaven.org on 2026-12-04. Only the FBX (1k) and the diffuse
+texture of each model are kept, because the renderer uses only the diffuse map.
+
+Models:
+  WoodenTable_01         https://polyhaven.com/a/WoodenTable_01
+  WoodenChair_01         https://polyhaven.com/a/WoodenChair_01
+  wine_barrel_01         https://polyhaven.com/a/wine_barrel_01
+  wooden_crate_01        https://polyhaven.com/a/wooden_crate_01
+  lantern_chandelier_01  https://polyhaven.com/a/lantern_chandelier_01
+  wooden_bucket_01       https://polyhaven.com/a/wooden_bucket_01

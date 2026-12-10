@@ -176,6 +176,64 @@ namespace
     }
 
     //----------------------------------------------------------------------------
+    //! サンプルの番号から、-1〜1 の擬似乱数を求める
+    //! @param  [in] index サンプルの番号
+    //! @param  [in] seed  同じ番号から別の値の列を作るための値
+    //! @return -1〜1 の値。同じ引数からは同じ値を返す
+    //----------------------------------------------------------------------------
+    float NoiseAt(uint32_t index, uint32_t seed)
+    {
+        uint32_t value = index * 747796405u + seed * 2891336453u;
+        value = ((value >> ((value >> 28u) + 4u)) ^ value) * 277803737u;
+        value = (value >> 22u) ^ value;
+        return static_cast<float>(value & 0xFFFFu) / 32767.5f - 1.0f;
+    }
+
+    //----------------------------------------------------------------------------
+    //! 依頼書へ判を押す音を合成する
+    //! @return 0.4 秒の PCM
+    //! @detail 木の台へ判を打ち付ける低い音に、紙を叩く短い雑音を重ねます。
+    //!         低い音は打った瞬間に高く、すぐに低く下がる正弦波です。
+    //----------------------------------------------------------------------------
+    std::vector<int16_t> MakeStampSound()
+    {
+        return GenerateAudio(0.4f, [](float time) {
+            const uint32_t index = static_cast<uint32_t>(time * SAMPLE_RATE);
+            // 打った瞬間の 120Hz から 0.05 秒で 58Hz へ下がる低い音
+            const float pitch = 58.0f + 62.0f * std::exp(-time * 60.0f);
+            const float thump = std::sinf(2.0f * PI_F * pitch * time) * 0.95f * std::exp(-time * 26.0f);
+            // 木の台が鳴る 340Hz の短い音
+            const float knock = Tone(340.0f, time) * 0.22f * std::exp(-time * 70.0f);
+            // 紙を叩く雑音。最初の 0.02 秒だけ鳴る
+            const float slap = NoiseAt(index, 11u) * 0.38f * std::exp(-time * 160.0f);
+            const float signal = thump + knock + slap;
+            return std::make_pair(signal, signal * 0.97f);
+        });
+    }
+
+    //----------------------------------------------------------------------------
+    //! 掲示板から依頼書をはがす紙の音を合成する
+    //! @return 0.55 秒の PCM
+    //! @detail 雑音を1次のローパスフィルターで丸め、細かく揺らした音量で紙のこすれる音にします。
+    //!         ローパスフィルターの前の値を残すため、関数オブジェクトの中に状態を持ちます。
+    //----------------------------------------------------------------------------
+    std::vector<int16_t> MakePaperSound()
+    {
+        float filteredLeft = 0.0f;     // ローパスフィルターの左の前の値
+        float filteredRight = 0.0f;    // ローパスフィルターの右の前の値
+        return GenerateAudio(0.55f, [filteredLeft, filteredRight](float time) mutable {
+            const uint32_t index = static_cast<uint32_t>(time * SAMPLE_RATE);
+            filteredLeft += (NoiseAt(index, 23u) - filteredLeft) * 0.35f;
+            filteredRight += (NoiseAt(index, 37u) - filteredRight) * 0.35f;
+            // 0.06 秒で立ち上がり、後半は小さくなる音量に、紙のこすれる細かい揺れを掛ける
+            const float envelope = std::min(time / 0.06f, 1.0f) * std::exp(-time * 5.5f);
+            const float flutter = 0.55f + 0.45f * std::fabs(std::sinf(time * 2.0f * PI_F * 23.0f));
+            const float gain = 0.75f * envelope * flutter;
+            return std::make_pair(filteredLeft * gain, filteredRight * gain);
+        });
+    }
+
+    //----------------------------------------------------------------------------
     //! 戦闘の BGM を合成する。戦闘の BGM の WAV が読み込めない場合に使う
     //! @return 36 秒でループする PCM
     //! @detail 112 BPM の短調のループです。低音のパルス、裏拍、短い反復音を組み合わせ、
@@ -344,6 +402,8 @@ namespace
             m_enemyRoarSamples = LoadWaveFile("assets/audio/dragon_roar.wav");
             m_dodgeSamples = LoadWaveFile("assets/audio/dodge.wav");
             m_dragonAttackSamples = LoadWaveFile("assets/audio/dragon_attack.wav");
+            m_stampSamples = MakeStampSound();
+            m_paperSamples = MakePaperSound();
 
             // 戦闘中に初めて鳴らした瞬間にフレームが止まらないよう、出力先を開き、音量を掛けた音を先に作る
             const WAVEFORMATEX format = GetFormat();
@@ -359,6 +419,8 @@ namespace
             ScaledSamples(m_enemyRoarSamples, m_sfxVolume);
             ScaledSamples(m_dodgeSamples, m_sfxVolume);
             ScaledSamples(m_dragonAttackSamples, m_sfxVolume);
+            ScaledSamples(m_stampSamples, m_sfxVolume);
+            ScaledSamples(m_paperSamples, m_sfxVolume);
             StartSfxThread();
         }
 
@@ -393,6 +455,8 @@ namespace
             m_enemyRoarSamples.clear();
             m_dodgeSamples.clear();
             m_dragonAttackSamples.clear();
+            m_stampSamples.clear();
+            m_paperSamples.clear();
             m_gameBgmSamples.clear();
             SaveVolumeSettings();
             m_initialized = false;
@@ -454,6 +518,18 @@ namespace
         void PlaySwordSwing()
         {
             PlaySfx(m_swordSwingSamples);
+        }
+
+        //  依頼書へ判を押す音を鳴らす
+        void PlayStamp()
+        {
+            PlaySfx(m_stampSamples);
+        }
+
+        //  掲示板から依頼書をはがす紙の音を鳴らす
+        void PlayPaper()
+        {
+            PlaySfx(m_paperSamples);
         }
 
         //  敵の咆哮を鳴らす。途中で止められるよう見分けを付ける
@@ -954,6 +1030,13 @@ namespace
         std::vector<int16_t> m_enemyRoarSamples;
         std::vector<int16_t> m_dodgeSamples;
         std::vector<int16_t> m_dragonAttackSamples;
+
+        //! 依頼書へ判を押す音。MakeStampSound() で合成する
+        std::vector<int16_t> m_stampSamples;
+
+        //! 依頼書をはがす紙の音。MakePaperSound() で合成する
+        std::vector<int16_t> m_paperSamples;
+
         float m_bgmVolume = BGM_MASTER_VOLUME;    //!< 0〜1
         float m_sfxVolume = SFX_MASTER_VOLUME;    //!< 0〜1
 
@@ -1025,6 +1108,16 @@ namespace SoundManager
     //! 敵の攻撃の音を鳴らす
     //----------------------------------------------------------------------------
     void PlayDragonAttack() { g_audio.PlayDragonAttack(); }
+
+    //----------------------------------------------------------------------------
+    //! 依頼書へ判を押す音を鳴らす
+    //----------------------------------------------------------------------------
+    void PlayStamp() { g_audio.PlayStamp(); }
+
+    //----------------------------------------------------------------------------
+    //! 掲示板から依頼書をはがす紙の音を鳴らす
+    //----------------------------------------------------------------------------
+    void PlayPaper() { g_audio.PlayPaper(); }
 
     //----------------------------------------------------------------------------
     //! BGM の音量(0〜1)を返す

@@ -7,6 +7,7 @@
 #include "DebugUI.h"
 #include "renderer.h"
 #include "FrameProfiler.h"
+#include "UIFonts.h"
 #include <fstream>
 
 namespace
@@ -96,6 +97,8 @@ void DebugUI::Init(ID3D11Device* device, ID3D11DeviceContext* context)
     if (debugFont == nullptr)
         io.Fonts->AddFontDefault();
     // フォントのアトラスのテクスチャはここでは作らず、DirectX11 のバックエンドの初期化の後、最初の ImGui_ImplDX11_NewFrame で作られる
+    // 最初に追加したフォントが既定のフォントになるため、タイトルとリザルトのメニューのフォントはデバッグ表示のフォントの後に追加する
+    UIFonts::Load();
 
     ImGui_ImplWin32_Init(Application::GetWindow());
     ImGui_ImplDX11_Init(device, context);

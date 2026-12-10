@@ -25,6 +25,7 @@
 #include    "system/SoundManager.h"
 #include    "system/StartupLog.h"
 #include    "system/FrameProfiler.h"
+#include    "system/EnemyPreload.h"
 
 namespace
 {
@@ -289,6 +290,8 @@ void gamedispose()
     DebugUI::DisposeUI();
 
     SceneManager::Dispose();
+    // 敵のモデルの先読みはテクスチャの作成に描画のデバイスを使うため、デバイスを解放する前に終わらせて捨てる
+    EnemyPreload::Discard();
     SoundManager::Shutdown();
 
     FrameProfiler::Get().Shutdown();
