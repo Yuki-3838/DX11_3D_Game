@@ -1,0 +1,11 @@
+Source: Poly Haven (https://polyhaven.com)
+License: CC0 1.0 Universal (public domain). No attribution required.
+
+Downloaded from dl.polyhaven.org on 2026-12-04 (diffuse map, 2k JPG).
+
+  old_wood_floor        https://polyhaven.com/a/old_wood_floor
+  plastered_stone_wall  https://polyhaven.com/a/plastered_stone_wall
+  brown_planks_05       https://polyhaven.com/a/brown_planks_05
+  beam_wall_01          https://polyhaven.com/a/beam_wall_01
+  wooden_gate           https://polyhaven.com/a/wooden_gate
+  medieval_wood         https://polyhaven.com/a/medieval_wood

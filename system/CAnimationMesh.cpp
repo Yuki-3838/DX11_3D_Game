@@ -1870,7 +1870,8 @@ bool CAnimationMesh::SolveLegIK(
     const Vector3& targetToeModelPosition,
     float maxExtensionRatio,
     float softening,
-    const Matrix4x4* footModelOrientation)
+    const Matrix4x4* footModelOrientation,
+    const Vector3* bendModelDirection)
 {
     auto upperIt = m_BoneDictionary.find(chain.upperLeg);
     auto lowerIt = m_BoneDictionary.find(chain.lowerLeg);
@@ -1968,7 +1969,7 @@ bool CAnimationMesh::SolveLegIK(
         hipRotation = hipRotation * Matrix4x4::CreateFromAxisAngle(aimAxis, aimAngle);
     const Matrix4x4 hipTransform = RotateAboutPoint(a, hipRotation);
 
-    const Matrix4x4 upperGlobalNew = upperGlobal * hipTransform;
+    Matrix4x4 upperGlobalNew = upperGlobal * hipTransform;
     const Matrix4x4 lowerGlobalAfterHip = lowerGlobal * hipTransform;
     const Matrix4x4 footGlobalAfterHip = footGlobal * hipTransform;
 
@@ -1983,8 +1984,36 @@ bool CAnimationMesh::SolveLegIK(
         bAfter,
         Matrix4x4::CreateFromAxisAngle(kneeAxis, desiredKneeAngle - currentKneeAngle));
 
-    const Matrix4x4 lowerGlobalNew = lowerGlobalAfterHip * kneeTransform;
+    Matrix4x4 lowerGlobalNew = lowerGlobalAfterHip * kneeTransform;
     const Matrix4x4 footGlobalChain = footGlobalAfterHip * kneeTransform;
+
+    // 膝を向ける向きを指定されたときは、股と足首を結ぶ線を軸に股と膝を回し、膝をその向きへ寄せる。足首の位置は軸の上のため動かない
+    if (bendModelDirection != nullptr)
+    {
+        Vector3 axis = MatrixPosition(footGlobalChain) - a;
+        const Vector3 knee = MatrixPosition(lowerGlobalNew) - a;
+        if (axis.Length() > 0.0001f)
+        {
+            axis.Normalize();
+            const Vector3 kneeSide = knee - axis * axis.Dot(knee);
+            const Vector3 wantedSide = *bendModelDirection - axis * axis.Dot(*bendModelDirection);
+            if (kneeSide.Length() > 0.0001f && wantedSide.Length() > 0.0001f)
+            {
+                Vector3 from = kneeSide;
+                Vector3 to = wantedSide;
+                from.Normalize();
+                to.Normalize();
+                const float angle = SafeAcos(from.Dot(to));
+                // 回す向きは、回した後の膝が指定の向きにより近くなる方を選ぶ
+                const Matrix4x4 plus = Matrix4x4::CreateFromAxisAngle(axis, angle);
+                const Matrix4x4 minus = Matrix4x4::CreateFromAxisAngle(axis, -angle);
+                const Matrix4x4 swivel = Vector3::Transform(from, plus).Dot(to) >= Vector3::Transform(from, minus).Dot(to) ? plus : minus;
+                const Matrix4x4 swivelTransform = RotateAboutPoint(a, swivel);
+                upperGlobalNew = upperGlobalNew * swivelTransform;
+                lowerGlobalNew = lowerGlobalNew * swivelTransform;
+            }
+        }
+    }
 
     // 足の裏を地面と平行なまま残すため、足首は元の向き (指定があればその向き) のまま、位置だけを脚に合わせて動かす
     Matrix4x4 footGlobalNew = footOrientation;

@@ -2391,6 +2391,8 @@ void GameScene::BeginBattleFinish(bool victory)
     m_combat.CancelPlayerAttack();
     m_combat.CancelEnemyAttack();
     GameFlow::SetResult(victory ? GameFlow::Result::Victory : GameFlow::Result::Defeat);
+    // 決着の演出のスローモーションの時間を含めないよう、決着の瞬間の戦闘の経過時間を記録する
+    GameFlow::SetHuntSeconds(m_battleSeconds);
     // BGMを切る。決着の瞬間の静けさで「終わった」と伝える(咆哮だけが響く)
     SoundManager::StopBgm();
     // 時間の遅れはスローモーションだけで表す。ヒットストップが残っていると、その分だけモーションが遅れて動き出す
