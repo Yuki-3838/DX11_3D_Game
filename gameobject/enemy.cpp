@@ -1162,16 +1162,40 @@ bool enemy::addPostureDamage(float amount, const Vector3& hitFromPosition)
 
     m_posture = 0.0f;
     ++m_flinchCount;
-    // 攻撃された側と反対へ顔を背ける。敵の右側から攻撃されたら左へ背ける
+    startFlinch(hitFromPosition);
+    return true;
+}
+
+//----------------------------------------------------------------------------
+//! ジャスト回避からの反撃を受けたときに、怯み値に関係なく怯む
+//----------------------------------------------------------------------------
+bool enemy::flinchFromCounter(const Vector3& hitFromPosition)
+{
+    // 怯みは重ねない。咆哮と倒れる動きは、途中で止めると何が起きたのか分からなくなるため怯ませない
+    if (m_motionState == MotionState::Flinch ||
+        m_motionState == MotionState::Roar ||
+        m_motionState == MotionState::Dead)
+    {
+        return false;
+    }
+    startFlinch(hitFromPosition);
+    return true;
+}
+
+//----------------------------------------------------------------------------
+//! 怯みを始める。相手のいる側と反対へ顔を背ける
+//----------------------------------------------------------------------------
+void enemy::startFlinch(const Vector3& fromPosition)
+{
+    // 敵の右側から攻撃されたら左へ背ける
     // 敵の右方向は、正面 (-sin, -cos) を上から見て時計回りに 90 度回した向き
     const Vector3 forward(-std::sin(m_srt.rot.y), 0.0f, -std::cos(m_srt.rot.y));
     const Vector3 right(-forward.z, 0.0f, forward.x);
     const float side =
-        (hitFromPosition.x - m_srt.pos.x) * right.x +
-        (hitFromPosition.z - m_srt.pos.z) * right.z;
+        (fromPosition.x - m_srt.pos.x) * right.x +
+        (fromPosition.z - m_srt.pos.z) * right.z;
     m_flinchYawSign = side >= 0.0f ? 1.0f : -1.0f;
     changeState(MotionState::Flinch);
-    return true;
 }
 
 //----------------------------------------------------------------------------

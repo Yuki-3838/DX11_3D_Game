@@ -145,6 +145,13 @@ public:
     //! @retval false 怯まなかった
     bool addPostureDamage(float amount, const Vector3& hitFromPosition);
 
+    //  ジャスト回避からの反撃を受けたときに、怯み値に関係なく怯む
+    //! @param  [in] hitFromPosition 反撃してきたプレイヤーの位置。怯むときは、この位置と反対側へ顔を背ける
+    //! @retval true  このときに怯んだ
+    //! @retval false 怯まなかった(すでに怯んでいる・咆哮中・倒れている)
+    //! @detail 怯み値と怯んだ回数は変えません。攻撃を当てて怯ませるときのしきい値を上げないためです。
+    bool flinchFromCounter(const Vector3& hitFromPosition);
+
     //  怯んでいる最中なら true を返す
     bool isFlinching() const;
 
@@ -452,6 +459,10 @@ private:
 
     //  状態を切り替え、状態の時間を 0 へ戻す。切り替わりで飛ぶ体の傾きは m_poseCarry に残して短い時間でつなぐ
     void changeState(MotionState nextState);
+
+    //  怯みを始める。相手のいる側と反対へ顔を背ける
+    //! @param [in] fromPosition 攻撃してきた相手の位置。この位置と反対側へ顔を背ける
+    void startFlinch(const Vector3& fromPosition);
 
     //  選んだ攻撃の予兆 (溜め) へ入る。尾回転なら、この時点で回る向きも決める
     //! @detail 溜めの最初のコマから、回る向きに合ったモーション (左回り・右回り) を描くためです。
