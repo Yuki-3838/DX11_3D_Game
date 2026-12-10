@@ -150,4 +150,14 @@ namespace EnemyPreload
             return nullptr;
         return data;
     }
+
+    //  読みかけのものは終わるまで待ち、受け取られていないものと一緒に捨てる
+    //! @detail 描画のデバイスを解放する前に呼びます。裏の読み込みはテクスチャの作成に描画のデバイスを使うため、
+    //!         先読みの途中でゲームを閉じると、解放した後のデバイスを使って読み取りアクセス違反になります。
+    inline void Discard()
+    {
+        std::lock_guard<std::mutex> lock(Mutex());
+        if (Pending().valid())
+            Pending().get();
+    }
 }    // namespace EnemyPreload
