@@ -60,10 +60,13 @@ struct Skill
 
     //! その場に立ったまま何もしない (敵の攻撃がその場の相手に当たるかを確かめるため)
     bool standStill = false;
+
+    //! 回避も攻撃もせず、敵の近くを横へ歩いて回り続ける (動いている相手に敵の攻撃が当たるかを確かめるため)
+    bool circleAround = false;
 };
 
 //  腕前の番号から腕前の値を返す
-//! @param  [in] level 0 が初めて遊ぶ人、1 が2回目、2 が3回目、3 が慣れた人。4、5 は空振りを確かめる相手。範囲外は端の値
+//! @param  [in] level 0 が初めて遊ぶ人、1 が2回目、2 が3回目、3 が慣れた人。4〜6 は空振りを確かめる相手。範囲外は端の値
 //! @return 腕前の値
 inline const Skill& SkillOf(int level)
 {
@@ -81,8 +84,10 @@ inline const Skill& SkillOf(int level)
         { "brawler", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f },
         // その場に立ったまま何もしない。敵が選んだ攻撃が、動かない相手に当たるかを見る
         { "statue",  0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, true },
+        // 敵の近くを横へ歩いて回り続ける。2.5秒ごとに回る向きを変える (auto_play=6)
+        { "circler", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, false, true },
     };
-    return skills[std::clamp(level, 0, 5)];
+    return skills[std::clamp(level, 0, 6)];
 }
 
 //--------------------------------------------------------------
@@ -204,6 +209,16 @@ public:
         // 吹き飛ばされている間は何もできない
         if (p.knockedBack)
             return action;
+
+        // 敵の近くを横へ歩いて回る。体の表面から約12の距離を保ち、2.5秒ごとに回る向きを変える
+        if (m_skill->circleAround)
+        {
+            const float side = std::fmod(m_time, 5.0f) < 2.5f ? 1.0f : -1.0f;
+            const Vector3 tangent(-towardBody.z * side, 0.0f, towardBody.x * side);
+            const float radial = std::clamp((p.bodyDistance - 12.0f) * 0.15f, -1.0f, 1.0f);
+            action.move = Normalized(tangent + towardBody * radial);
+            return action;
+        }
 
         //---- 回避 ----
         float tti = 0.0f;

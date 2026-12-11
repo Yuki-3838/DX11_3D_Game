@@ -349,6 +349,13 @@ inline constexpr float ENEMY_PICK_RECENT_PENALTY = 0.8f;
 //! 攻撃を1回選ぶごとに、最近の回数を何倍に減らすか。小さいほど早く忘れる
 inline constexpr float ENEMY_PICK_RECENT_DECAY = 0.5f;
 
+//! しばらく出していない攻撃の重みを上げる強さ。最後に出してから攻撃を何回出したかを数え、
+//! ENEMY_PICK_WAIT_GRACE 回を超えた分 (最大 ENEMY_PICK_WAIT_MAX 回分) だけ重みを (1 + 強さ × 回数) 倍にする
+//! 重みの低い尾回転や近くでの火球が、1回の戦闘で一度も出ないことを防ぐ。初めて遊ぶ人にも竜の技をひと通り見せるため
+inline constexpr float ENEMY_PICK_WAIT_GAIN = 0.6f;
+inline constexpr int ENEMY_PICK_WAIT_GRACE = 2;
+inline constexpr int ENEMY_PICK_WAIT_MAX = 8;
+
 //!@}
 //============================================================================
 //! @name 離れた相手への攻撃の選び方

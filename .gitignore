@@ -406,3 +406,6 @@ shader_cache/
 
 # Doxygen で生成したリファレンス
 docs/generated/
+
+# 人が遊んだ戦闘の記録 (dev_settings.ini の combat_log_dir)
+play_logs/
