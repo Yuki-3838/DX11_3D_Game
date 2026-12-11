@@ -33,3 +33,9 @@ awk -v E=1500 -v M=0.7 -f tools/difficulty/model.awk
 `player_invincible=1` と合わせると体力が減らないまま戦い続け、結果の CSV の最後の列に攻撃の種類ごとの当たった数が入る (15列目が出した数)。
 `force_enemy_attack=bite` などで攻撃を1種類に固定できる。`auto_play_time_limit` で1試合の長さ (秒) を区切る。
 `combat_log` を指定すると、試合ごとに `<名前>.<試合の番号>.csv` へ戦闘記録を書く。
+`auto_play=6` は回避も攻撃もせず、敵の近くを横へ歩いて回り続ける (動いている相手に当たるかを見る)。
+
+## 人が遊んだ戦闘を記録する
+
+`dev_settings.ini` に `combat_log_dir=play_logs` を書くと、戦闘ごとに `play_logs/combat_月日_時分秒.csv` へ戦闘記録を残す (上書きしない)。
+どの攻撃が何回出て、当たったか・外れたかを後から数えられる。

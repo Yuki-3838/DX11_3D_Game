@@ -798,6 +798,10 @@ private:
 
     //! 攻撃の種類ごとの「最近出した回数」。攻撃を出すたびに減らし、出した攻撃に 1 を足す。よく出した攻撃ほど重みを下げる
     float m_recentAttackUse[ATTACK_KIND_COUNT] = {};
+
+    //! この戦闘で出した攻撃の数と、攻撃の種類ごとに最後に出したのが何回目だったか。しばらく出していない攻撃を出しやすくするために使う
+    int m_startedAttackCount = 0;
+    int m_lastStartedAttackNumber[ATTACK_KIND_COUNT] = {};
     float m_rageDamage = 0.0f;           //!< 次に怒るまでに溜まったダメージ。しきい値を超えると一定時間だけ怒る
     float m_rageSeconds = 0.0f;          //!< 怒りの残り時間（秒）。0 より大きい間は怒っている
     float m_introRoarTime = -1.0f;       //!< 登場の咆哮が始まってからの時間（秒）。負の値は咆哮していない

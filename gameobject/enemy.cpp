@@ -633,9 +633,16 @@ Combat::EnemyAttackKind enemy::pickMeleeAttack(float distance)
         // m_attackKind とは比べない。選んだのに咆哮や怯みで取りやめた攻撃が入っていることがあり、その1つ前に出した攻撃が続いてしまう
         if (m_hasStartedAttack && candidates[i].kind == m_lastStartedAttackKind)
             w = 0.0;
-        // 最近よく出した攻撃ほど出にくくする
+        // 最近よく出した攻撃ほど出にくくし、しばらく出していない攻撃ほど出しやすくする
+        // 重みの低い尾回転や近くでの火球は、出しやすくしないと1回の戦闘で一度も出ないことがある
+        // 初めて遊ぶ人が1回の戦闘で竜の技をひと通り見られるようにするため
         else if (kindIndex < ATTACK_KIND_COUNT)
+        {
             w /= 1.0 + T::ENEMY_PICK_RECENT_PENALTY * m_recentAttackUse[kindIndex];
+            const int sinceUse = m_startedAttackCount - m_lastStartedAttackNumber[kindIndex];
+            const int waited = std::clamp(sinceUse - T::ENEMY_PICK_WAIT_GRACE, 0, T::ENEMY_PICK_WAIT_MAX);
+            w *= 1.0 + T::ENEMY_PICK_WAIT_GAIN * waited;
+        }
         weights[i] = w;
         total += w;
     }
@@ -1484,8 +1491,12 @@ void enemy::enterWindup(const Vector3& targetPosition)
     for (float& use : m_recentAttackUse)
         use *= Combat::Tuning::ENEMY_PICK_RECENT_DECAY;
     const size_t startedIndex = static_cast<size_t>(m_attackKind);
+    ++m_startedAttackCount;
     if (startedIndex < ATTACK_KIND_COUNT)
+    {
         m_recentAttackUse[startedIndex] += 1.0f;
+        m_lastStartedAttackNumber[startedIndex] = m_startedAttackCount;
+    }
 }
 
 //----------------------------------------------------------------------------

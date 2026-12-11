@@ -127,8 +127,9 @@ inline constexpr EnemyAttackClip ENEMY_SLAM_CLIP{ 0.00f, 0.98f, 1.06f, 1.18f, 1.
 //! 噛みつき。1.5倍速で、構えを飛ばして0.45秒から再生し、判定も短い
 inline constexpr EnemyAttackClip ENEMY_BITE_CLIP{ 0.45f, 0.98f, 1.04f, 1.16f, 1.60f, 1.50f, 0.10f };
 
-//! 薙ぎ払い。0.8倍速で予兆が最も長く、隙も最大。判定は横へ振り抜く分だけ少し長い0.25秒
-inline constexpr EnemyAttackClip ENEMY_SWEEP_CLIP{ 0.00f, 0.95f, 1.08f, 1.15f, 1.71f, 0.80f, 0.90f };
+//! 薙ぎ払い。等速で、隙が最大。判定は横へ振り抜く分だけ少し長い0.13秒
+//! 0.8倍速 (予兆1.19秒) では遊んだ人にほとんど見てから転がって避けられたため、等速 (予兆0.95秒) にした
+inline constexpr EnemyAttackClip ENEMY_SWEEP_CLIP{ 0.00f, 0.95f, 1.08f, 1.15f, 1.71f, 1.00f, 0.90f };
 
 //!@}
 //============================================================================
@@ -204,7 +205,7 @@ inline constexpr float ENEMY_SWEEP_ANTICIPATION = ENEMY_SWEEP_CLIP.WindupSeconds
 //! 薙ぎ払いの攻撃判定の長さ（秒）。クリップの区間から求めた0.25秒
 inline constexpr float ENEMY_SWEEP_ACTIVE = ENEMY_SWEEP_CLIP.ActiveSeconds();
 
-//! 薙ぎ払いの隙（秒）。クリップの区間から求めた1.60秒
+//! 薙ぎ払いの隙（秒）。クリップの区間から求めた1.46秒
 inline constexpr float ENEMY_SWEEP_RECOVERY = ENEMY_SWEEP_CLIP.RecoverySeconds();
 
 //! 薙ぎ払いの後、次の行動までの待ち（秒）
@@ -225,8 +226,8 @@ inline constexpr float ENEMY_SWEEP_FIRST_HIT_TIME = ENEMY_SWEEP_CLIP.FirstHitSec
 //!@{
 
 //! 尾回転の予兆（秒）。見えてから離れるか懐へ入るかを選べる長さ
-//! 回転を速くしたのに合わせ、1.15 から叩き付け (0.98) と同じくらいまで縮めた
-inline constexpr float ENEMY_SPIN_ANTICIPATION = 1.00f;
+//! 1.15、1.00 では遊んだ人にほとんど見てから転がって避けられたため、叩き付け (0.98) より短い 0.80 にした
+inline constexpr float ENEMY_SPIN_ANTICIPATION = 0.80f;
 
 //! 半回転1回の長さ（秒）。半回転を ENEMY_SPIN_TURN_BEATS の拍に分け、対角の2本の足を交互に踏み替えながら回る
 //! 0.80 では回転が遅く感じられたため、0.60 に縮めた (毎秒300°)。専用モーションはこの長さへ縮めて再生する
@@ -349,6 +350,13 @@ inline constexpr float ENEMY_PICK_RECENT_PENALTY = 0.8f;
 //! 攻撃を1回選ぶごとに、最近の回数を何倍に減らすか。小さいほど早く忘れる
 inline constexpr float ENEMY_PICK_RECENT_DECAY = 0.5f;
 
+//! しばらく出していない攻撃の重みを上げる強さ。最後に出してから攻撃を何回出したかを数え、
+//! ENEMY_PICK_WAIT_GRACE 回を超えた分 (最大 ENEMY_PICK_WAIT_MAX 回分) だけ重みを (1 + 強さ × 回数) 倍にする
+//! 重みの低い尾回転や近くでの火球が、1回の戦闘で一度も出ないことを防ぐ。初めて遊ぶ人にも竜の技をひと通り見せるため
+inline constexpr float ENEMY_PICK_WAIT_GAIN = 0.6f;
+inline constexpr int ENEMY_PICK_WAIT_GRACE = 2;
+inline constexpr int ENEMY_PICK_WAIT_MAX = 8;
+
 //!@}
 //============================================================================
 //! @name 離れた相手への攻撃の選び方
@@ -388,8 +396,9 @@ inline constexpr int ENEMY_FIREBALL_DAMAGE = 9;    //!< 火球のダメージ
 //! 予兆のうち、向き直りを止める位置の割合。最後の25%の間に動いた分だけ狙いが逸れる
 inline constexpr float ENEMY_FIREBALL_AIM_LOCK_RATIO = 0.75f;
 
-//! 火球の速さ（単位/秒）。距離80なら約0.5秒で着弾し、見てから横へ1歩ずれれば避けられる
-inline constexpr float ENEMY_FIREBALL_SPEED = 170.0f;
+//! 火球の速さ（単位/秒）。距離80なら約0.8秒で着弾し、見てから横へ1歩ずれれば避けられる
+//! 170 では、竜の口がすでにプレイヤーの近くにあるため0.15秒ほどで着弾し、飛んでくる火球に見えなかった
+inline constexpr float ENEMY_FIREBALL_SPEED = 100.0f;
 
 //! 火球の当たり判定の半径
 inline constexpr float ENEMY_FIREBALL_RADIUS = 4.0f;

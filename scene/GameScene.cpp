@@ -5540,6 +5540,22 @@ void GameScene::OpenCombatLog()
     // 自動のプレイヤーで試合を繰り返すときは、試合ごとに別の名前へ書く。決着のたびにシーンが作り直され、前の試合の記録を上書きするため
     if (!path.empty() && GetDevSetting("auto_play", "-1") != "-1")
         path += "." + std::to_string(g_autoPlayFightIndex) + ".csv";
+    // combat_log_dir を指定すると、戦闘ごとに始めた日時の名前 (combat_月日_時分秒.csv) でそのフォルダへ書く
+    // 人が何回か続けて遊んだ戦闘を、上書きせずにすべて残して後から調べるため
+    if (path.empty())
+    {
+        const std::string dir = GetDevSetting("combat_log_dir", "");
+        if (!dir.empty())
+        {
+            SYSTEMTIME now{};
+            GetLocalTime(&now);
+            char name[64];
+            std::snprintf(name, sizeof(name), "/combat_%02u%02u_%02u%02u%02u.csv",
+                now.wMonth, now.wDay, now.wHour, now.wMinute, now.wSecond);
+            CreateDirectoryA(dir.c_str(), nullptr);
+            path = dir + name;
+        }
+    }
     if (path.empty())
         return;
     const std::wstring widePath(path.begin(), path.end()); // 英数字のパスだけを想定している
