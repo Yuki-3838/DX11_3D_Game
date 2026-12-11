@@ -178,17 +178,22 @@ void gameinit()
 
     SceneManager::Init();
 
+#ifdef _DEBUG
     GameFlow::useGameLoop = ResolveUseGameLoop();
     GameFlow::openAttackTimelineOnStart = HasArg(L"--timeline");
-    GameFlow::autoStart = LoadSetting("auto_start") == "1";
     // 最初のシーンの初期化でデバッグ表示の既定値が参照されるため、シーンを作るより先に決める
     const bool debugVisible = ResolveDebugVisible();
-#ifdef _DEBUG
     GameFlow::developerKeysEnabled = true;
 #else
-    // Release ビルドでは、起動時にデバッグ表示かタイムラインエディターを指定した場合だけ、ImGui の画面を開くキーを使えるようにする
-    GameFlow::developerKeysEnabled = debugVisible || GameFlow::openAttackTimelineOnStart;
+    // Release ビルドは提出する実行ファイルのため、起動引数や dev_settings.ini の指定に関係なく、
+    // デバッグ表示の ImGui のウィンドウ、タイムラインエディター、開発用のキーを使えないようにする
+    // 最初のシーンは必ずタイトル画面にし、タイトル → ゲーム → リザルト → タイトル の順に進める
+    GameFlow::useGameLoop = true;
+    GameFlow::openAttackTimelineOnStart = false;
+    const bool debugVisible = false;
+    GameFlow::developerKeysEnabled = false;
 #endif
+    GameFlow::autoStart = LoadSetting("auto_start") == "1";
     DebugUI::SetGameplayDefaultVisible(debugVisible);
     SceneManager::SetCurrentScene(GameFlow::useGameLoop ? "TitleScene" : "GameScene");
     LogStartup("first scene init done");
@@ -214,12 +219,16 @@ void gameupdate(uint64_t deltatime)
 
     // 開発中の確認用のキー操作。F1 はゲームシーンへ直接移り、F4 はデバッグ表示を切り替え、
     // F5 は進行の形（ゲームループか本編だけか）を切り替える。F5 と F4 は互いに独立している
-    // F4 は GameFlow::developerKeysEnabled が true の場合だけ受け付ける
-    if (input.IsKeyTriggered(DIK_F1))
+    // どのキーも GameFlow::developerKeysEnabled が true の場合だけ受け付ける。Release ビルドでは受け付けない
+    if (!GameFlow::developerKeysEnabled)
+    {
+        // 提出する実行ファイルでは、開発用のキーで場面を飛ばしたり進行の形を変えたりしない
+    }
+    else if (input.IsKeyTriggered(DIK_F1))
     {
         SceneManager::SetCurrentScene("GameScene");
     }
-    else if (GameFlow::developerKeysEnabled && input.IsKeyTriggered(DIK_F4))
+    else if (input.IsKeyTriggered(DIK_F4))
     {
         DebugUI::ToggleVisible();
     }

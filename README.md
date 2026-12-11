@@ -35,7 +35,7 @@
 
 ### 開発用のキー
 
-F4 と F6 は Debug ビルドで使えます。Release ビルドでは、起動引数に `--debug` か `--timeline` を付けたときだけ使えます(提出用の実行ファイルでは ImGui の画面は開きません)。
+開発用のキーとデバッグ表示は Debug ビルドだけで使えます。Release ビルドは提出用の実行ファイルのため、起動引数や `dev_settings.ini` に何を指定しても、必ずタイトル画面から始まり、ImGui のデバッグ用の画面は開きません。
 
 | キー | 内容 |
 |---|---|
@@ -86,10 +86,10 @@ Visual Studio から実行する場合は、プロジェクト設定でこのフ
 
 ### Visual Studio が無いPCで動かす
 
-「Developer Command Prompt for VS」から `MakeDistribution.bat` を実行すると、`dist` フォルダに実行ファイル・Assimp のリリース版 DLL・`shader`・`assets` がまとまります。
-動かすPCには [Microsoft Visual C++ 再頒布可能パッケージ (x64)](https://aka.ms/vs/17/release/vc_redist.x64.exe) と、DirectX11 が動く GPU が必要です。
+「Developer Command Prompt for VS」から `MakeDistribution.bat` を実行すると、`dist` フォルダに実行ファイル・Assimp のリリース版 DLL・Visual C++ のランタイムの DLL・`shader`・`assets` がまとまります。
+Release 構成は C/C++ のランタイムを実行ファイルへ静的にリンクしています(`/MT`)。Assimp の DLL が使うランタイムの DLL(`msvcp140.dll` など)は `dist` に同梱するため、動かすPCに再頒布可能パッケージを入れる必要はありません。DirectX11 が動く GPU は必要です。
 
-Debug 構成のビルドは配布できません。Debug 構成はデバッグ版の CRT(`ucrtbased.dll` / `MSVCP140D.dll`)を必要とし、これは Visual Studio が入っているPCにしかなく、再頒布も許可されていないためです。Release 構成はリリース版の Assimp をリンクしており、再頒布可能パッケージだけで動きます。
+Debug 構成のビルドは配布できません。Debug 構成はデバッグ版の CRT(`ucrtbased.dll` / `MSVCP140D.dll`)を必要とし、これは Visual Studio が入っているPCにしかなく、再頒布も許可されていないためです。Release 構成はリリース版の Assimp をリンクしており、同梱したランタイムの DLL だけで動きます。
 
 ## フォルダ構成
 
@@ -118,6 +118,8 @@ Debug 構成のビルドは配布できません。Debug 構成はデバッグ�
 | ドラゴン(`assets/model/CethielDragon`) | Cethiel's Dragon 3D(Drummyfish, Cethiel)/ CC0 |
 | 予備のプレイヤー(`assets/model/FallenPaladin`) | Fallen Paladin in Corrupted Black Plate Armor(Pigcraft)/ CC BY 4.0。ゲーム用に軽量化・リギングして使用 |
 | タイトル画面の小物(`assets/model/KayKitGuild`) | KayKit Dungeon Remastered(Kay Lousberg)/ CC0 |
+| タイトル画面の家具・壁と床の画像(`assets/model/PolyHaven`・`assets/texture/PolyHaven`) | Poly Haven / CC0 |
+| タイトル画面の曲・紙と判の音 | 自作(プログラムで波形を合成) |
 | エフェクトの画像(`assets/texture/effect`) | Kenney Particle Pack / CC0 |
 | 効果音・BGM(`assets/audio`) | 出典とライセンスは `assets/audio/SOURCES.txt` |
 | フォント(`assets/font`) | Noto Sans JP(SIL Open Font License)、MelodyLine |
