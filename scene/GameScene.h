@@ -867,6 +867,7 @@ private:
     float m_autoPlayPreviousHp = 0.0f;    //!< 被弾を数えるための前のフレームの体力
     int m_autoPlayHitsTaken = 0;          //!< この試合で被弾した回数
     int m_autoPlayHitsByKind[6] = {};     //!< 攻撃の種類ごとの被弾の回数
+    int m_autoPlayLandedByKind[6] = {};   //!< 攻撃の種類ごとの、当たった回数 (調整用の無敵で体力が減らないときも数える)
     bool m_autoPlayResultWritten = false; //!< この試合の結果を書いたか
     float m_autoPlayLowestHp = 0.0f;      //!< この試合で最も減ったときの体力
     int m_autoPlayRageCount = 0;          //!< この試合で敵が怒った回数

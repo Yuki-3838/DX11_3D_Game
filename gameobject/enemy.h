@@ -8,6 +8,7 @@
 #include "gameobject.h"
 #include "../system/CombatAttackTable.h"
 #include "../system/EnemyAttackPose.h"
+#include "../system/RandomEngine.h"
 
 class player;
 
@@ -346,6 +347,11 @@ public:
     //! @detail 構えを見比べるには同じ攻撃を繰り返し出させる必要がありますが、通常の選択は距離と直前の攻撃で変わるため、狙った攻撃が出るまで待つことになります。
     void setForcedAttackKind(const Combat::EnemyAttackKind* kind);
 
+    //  攻撃の選択に使う乱数を固定のシードで初期化し直す。自動のプレイヤーでの調整や撮影で、同じ選び方を再現するために使う
+    //! @param  [in] seed シード
+    //! @detail 呼ばなければ実行のたびに違う乱数列になります。
+    void reseedAttackRandom(uint64_t seed) { m_attackRandom.reseed(seed); }
+
     //  撮影と比較のため、構え (EnemyAttackPose) の加算を切り替える。全ての個体で共通の設定のため static で持つ
     static void setAttackPoseEnabled(bool enabled) { s_attackPoseEnabled = enabled; }
 
@@ -533,6 +539,12 @@ private:
     //! @param  [in] playerBehind true なら、近接の候補から尾回転を選ぶ (背後の相手へ向き直らずに応じる)
     void selectNextAttack(float distance, bool playerBehind = false);
 
+    //  近い相手への攻撃を、距離・相手の動き・怒り・最近出した攻撃で決めた重みに比例した確率で1つ選ぶ
+    //! @detail 近接の4種類に加え、離れた相手への攻撃の待ち時間が明けていれば、火球と突進も低い重みで候補に入れます。
+    //! @param  [in] distance プレイヤーまでの水平の距離
+    //! @return 選んだ攻撃。直前と同じ攻撃は返さない
+    Combat::EnemyAttackKind pickMeleeAttack(float distance);
+
     //  攻撃すると決めたときに呼ぶ。正面がプレイヤーへ向いていれば攻撃を選んで予兆へ入り、向いていなければ、まずその場で向き直る (Turn)
     //! @detail 歩いている最中なら、先に歩きながら止まります。背後の相手には尾回転で応じることもあります。
     void requestAttack(float distance, const Vector3& targetPosition);
@@ -696,6 +708,7 @@ private:
     float m_spacingDistance = 0.0f;
 
     bool m_spacingBraking = false;    //!< 目指す距離に届くため、下がるのをやめて止まっている最中
+    bool m_spacingHop = false;        //!< 間合いの取り直しを、後ろ歩きではなく飛び退く速さで行う (近い相手への火球の前)
 
     //! 間合いを取り直す後ろ歩きの速さ（長さ/秒）。普通の後退 (飛びのく速さ 98) より遅く、数歩で下がる速さにする
     static constexpr float SPACING_SPEED = 60.0f;
@@ -774,7 +787,17 @@ private:
     //! 直前に使った攻撃。同じ攻撃が続けて出ると読み合いにならないため、次の選択で避ける
     Combat::EnemyAttackKind m_previousAttackKind = Combat::EnemyAttackKind::Slam;
 
-    int m_attackSelectCounter = 0;       //!< 攻撃の選択に使う 0〜6 の巡回の数。乱数を使わずに毎回同じ順にならないようにする
+    int m_attackSelectCounter = 0;       //!< 0〜6 の巡回の数。尾回転の回転数の出し分けに使う
+
+    //! 近接攻撃を重みで選ぶための乱数。既定では実行のたびに違う乱数列になる
+    RandomEngine m_attackRandom;
+
+    //! 直前に実際に出した (予兆へ入った) 攻撃。同じ攻撃を続けて出さないために使う
+    Combat::EnemyAttackKind m_lastStartedAttackKind = Combat::EnemyAttackKind::Slam;
+    bool m_hasStartedAttack = false;     //!< 戦闘が始まってから攻撃を1回でも出した
+
+    //! 攻撃の種類ごとの「最近出した回数」。攻撃を出すたびに減らし、出した攻撃に 1 を足す。よく出した攻撃ほど重みを下げる
+    float m_recentAttackUse[ATTACK_KIND_COUNT] = {};
     float m_rageDamage = 0.0f;           //!< 次に怒るまでに溜まったダメージ。しきい値を超えると一定時間だけ怒る
     float m_rageSeconds = 0.0f;          //!< 怒りの残り時間（秒）。0 より大きい間は怒っている
     float m_introRoarTime = -1.0f;       //!< 登場の咆哮が始まってからの時間（秒）。負の値は咆哮していない
