@@ -13,6 +13,34 @@
 namespace
 {
 bool g_cursorHidden = false;    //!< ShowCursor(FALSE) でカーソルを非表示にしている
+
+//----------------------------------------------------------------------------
+//! ゲームのウィンドウがある画面の、現在の更新の回数を返す
+//! @return 1秒あたりの画面の更新の回数 (Hz)。取得できない場合は 0
+//----------------------------------------------------------------------------
+int CurrentRefreshRate()
+{
+    // 画面の設定は変わることが少ないため、1秒に1回だけ問い合わせる
+    static int cachedHz = 0;
+    static ULONGLONG lastQueryMs = 0;
+    const ULONGLONG nowMs = GetTickCount64();
+    if (lastQueryMs != 0 && nowMs - lastQueryMs < 1000)
+        return cachedHz;
+    lastQueryMs = nowMs;
+
+    MONITORINFOEXW monitorInfo{};
+    monitorInfo.cbSize = sizeof(monitorInfo);
+    const HMONITOR monitor = MonitorFromWindow(Application::GetWindow(), MONITOR_DEFAULTTONEAREST);
+    DEVMODEW mode{};
+    mode.dmSize = sizeof(mode);
+    if (GetMonitorInfoW(monitor, &monitorInfo) &&
+        EnumDisplaySettingsW(monitorInfo.szDevice, ENUM_CURRENT_SETTINGS, &mode) &&
+        mode.dmDisplayFrequency > 1)    // 0 と 1 は「既定の値」を表し、実際の回数ではない
+        cachedHz = static_cast<int>(mode.dmDisplayFrequency);
+    else
+        cachedHz = 0;
+    return cachedHz;
+}
 }    // namespace
 
 std::vector<std::function<void(void)>> DebugUI::m_debugfunction;
@@ -254,15 +282,22 @@ void DebugUI::Render() {
         // ゲーム画面の左上には体力とスタミナのゲージがあるため、右上へ置く
         const ImGuiViewport* mainViewport = ImGui::GetMainViewport();
         ImGui::SetNextWindowPos(
-            ImVec2(mainViewport->WorkPos.x + mainViewport->WorkSize.x - 290.0f,
+            ImVec2(mainViewport->WorkPos.x + mainViewport->WorkSize.x - 410.0f,
                    mainViewport->WorkPos.y + 10.0f),
             ImGuiCond_FirstUseEver);
-        ImGui::SetNextWindowSize(ImVec2(280.0f, 96.0f), ImGuiCond_FirstUseEver);
+        ImGui::SetNextWindowSize(ImVec2(400.0f, 112.0f), ImGuiCond_FirstUseEver);
         // 位置を保存すると画面全体の座標で保存されるため、ゲームのウィンドウの位置が変わるとウィンドウの外に残ってしまう
         ImGui::Begin("動作状況", nullptr, ImGuiWindowFlags_NoSavedSettings);
         ImGuiIO& io = ImGui::GetIO();
         ImGui::Text("フレームレート: %.1f fps", io.Framerate);
         ImGui::Text("1フレームの時間: %.3f ミリ秒", 1000.0f / io.Framerate);
+        // 画面に出るのは、ゲームが何フレーム描いても画面の更新の回数 (60 Hz なら毎秒60回) まで
+        // Windows の設定で画面が 60 Hz になっていると、上のフレームレートが 120 でも見た目は 60 になる
+        {
+            const int refreshHz = CurrentRefreshRate();
+            if (refreshHz > 0)
+                ImGui::Text("画面の更新: %d Hz (画面に出るのは毎秒 %d 枚まで)", refreshHz, refreshHz);
+        }
         ImGui::End();
         // 処理ごとに CPU と GPU でかかった時間（ミリ秒）を表示する
         FrameProfiler::Get().DrawImGui();

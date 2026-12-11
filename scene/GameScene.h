@@ -82,6 +82,14 @@ public:
     void StartEnemyIntro();
     void UpdateEnemyIntro(float deltaSeconds);
     void DrawEnemyIntroOverlay();
+    //  カットシーンが終わった後も続く登場の咆哮を進める。戦闘の敵の更新の前に毎フレーム呼ぶ
+    //! @return 竜がまだ吠えていて、敵の AI を止めておく場合は true
+    bool UpdateEnemyIntroRoarTail(float deltaSeconds);
+    //  登場の咆哮を終え、竜を戦闘の動きへ移す
+    //! @param  [in] interrupted 吠え終わる前に怯んだ・倒れたなどで打ち切った場合は true。声と衝撃波を止める
+    void FinishEnemyIntroRoarTail(bool interrupted);
+    //  竜の動きを、登場の立ち姿から戦闘の歩きへつなぎ始める
+    void BeginEnemyBattleAnimation();
 
     //  一時停止中の表示(画面を少し暗くして「一時停止」と再開のボタン名を出す)
     void DrawPauseOverlay();
@@ -548,6 +556,17 @@ private:
 
     //! 登場の演出(着地と咆哮)を決定ボタンで飛ばせるようになるまでの秒数
     static constexpr float ENEMY_INTRO_SKIP_ALLOWED_AFTER = 0.30f;
+
+    //! 登場の咆哮の声が鳴り始めてから終わるまでの秒数
+    static constexpr float ENEMY_INTRO_ROAR_SOUND_SECONDS = 3.08f;
+
+    //! 登場の咆哮の声が鳴り始めてから、カットシーンを終えてプレイヤーへ操作を返すまでの秒数
+    //! 吠え終わってから操作を返すと、動けるようになった瞬間に竜が向かってきて唐突だと言われたため、
+    //! 首を持ち上げて吠え始めたところで操作を返し、残りの咆哮の間に構えや位置取りをできるようにする
+    static constexpr float ENEMY_INTRO_CONTROL_AFTER_ROAR = 1.00f;
+
+    //! カットシーンは終わり、プレイヤーは動けるが、竜はまだ登場の咆哮を続けている間 true
+    bool m_enemyIntroRoarTail = false;
     bool m_enemyIntroBattleBlendActive = false;
     float m_enemyIntroBattleBlendTime = 0.0f;
     int m_enemyIntroBlendFromFrame = 0;
