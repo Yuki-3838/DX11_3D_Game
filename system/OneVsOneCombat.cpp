@@ -401,6 +401,7 @@ void OneVsOneCombat::Update(
     const float distance = DistanceXZ(playerPosition, enemyPosition) / Combat::EnemyReachScale();
     m_playerHitLanded = false;
     m_enemyHitLanded = false;
+    m_enemyAttackDodged = false;
     m_enemyHitCheck.checked = false;
 
     m_collisionDebug = EvaluateSwordCollision(
@@ -539,6 +540,11 @@ void OneVsOneCombat::Update(
                             if (!m_playerDebugInvincible)
                                 DamagePlayer(static_cast<float>(enemyAttack.damage));
                         }
+                        else
+                        {
+                            // 当たるはずだった一撃を無敵でくぐり抜けた。ジャスト回避かの判定には回避を始めてからのフレーム数が要るため、ここでは判定しない
+                            m_enemyAttackDodged = true;
+                        }
                         // 当たったとき、または前転の無敵でくぐり抜けたときに判定の権利を使う
                         // 外れている間は使わず、振っている部位が届いたときだけ当てる
                         ++m_enemyAttack.hitCount;
@@ -594,6 +600,11 @@ void OneVsOneCombat::Update(
                     m_enemyHitLanded = true;
                     if (!m_playerDebugInvincible)
                         DamagePlayer(static_cast<float>(enemyAttack.damage));
+                }
+                else if (wouldHit)
+                {
+                    // 当たるはずだった一撃を無敵でくぐり抜けた
+                    m_enemyAttackDodged = true;
                 }
                 // 判定の権利を使い切る時刻の決まり
                 // ほかの攻撃は当たる瞬間に1回だけ見るので、外れてもそこで使い切る
@@ -694,6 +705,7 @@ void OneVsOneCombat::UpdateWithoutEnemy(
     m_playerHitContactValid = false;
     m_playerHitLanded = false;
     m_enemyHitLanded = false;
+    m_enemyAttackDodged = false;
     if (IsPlayerDefeated())
         return;
     AdvancePlayerAttack(deltaSeconds, playerAttackTriggered, playerHeavyAttackTriggered, false);

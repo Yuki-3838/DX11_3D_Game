@@ -554,18 +554,21 @@ public:
     //! @param  [in] maxExtensionRatio      脚を伸ばしきる割合の上限。1.0 で完全に伸ばす
     //! @param  [in] softening              上限へ近づいたときに滑らかに抑え始める距離 (モデルの単位)
     //! @param  [in] footModelOrientation   足首の向き (モデル空間。位置は使わない)。nullptr なら元の姿勢の向きのまま
+    //! @param  [in] bendModelDirection     膝を向ける向き (モデル空間)。nullptr なら元の姿勢で膝が曲がっていた側のまま
     //! @retval true  解けた
     //! @retval false 解けなかった
     //! @detail 今の姿勢をできるだけ残し、股と膝の回転だけを加えて目標へ寄せます。足首の向きは元の姿勢のまま保つため、足の裏が地面と平行なまま残ります。
     //!         脚が伸びきる手前から滑らかに制限し、棒のような脚にならないようにします。
     //!         footModelOrientation は、地面に着いた足をワールドで同じ向きに留めるときに渡します。体が回っても足が一緒に回りません。
+    //!         bendModelDirection は、腕の IK で肘を下へ向けるときなどに渡します。股と足首を結ぶ線を軸に脚全体を回し、膝をその向きへ寄せます。
     //!         呼んだ後は RefreshBoneMatrices で親子関係と定数バッファーへ反映してください。
     bool SolveLegIK(
         const LegIKChain& chain,
         const Vector3& targetToeModelPosition,
         float maxExtensionRatio = 0.985f,
         float softening = 1.5f,
-        const Matrix4x4* footModelOrientation = nullptr);
+        const Matrix4x4* footModelOrientation = nullptr,
+        const Vector3* bendModelDirection = nullptr);
 
     //!@}
     //--------------------------------------------------------------

@@ -362,6 +362,11 @@ public:
     //! @detail 命中の演出は体力の増減ではなくこの値で出します。調整用の無敵でも演出を出すためです。
     bool DidEnemyHitLand() const { return m_enemyHitLanded; }
 
+    //  この更新で、当たるはずだった敵の攻撃をプレイヤーが無敵でくぐり抜けたか
+    //! @detail 前転の無敵と吹き飛ばしの無敵を区別しません。区別は呼び出し側で行います。
+    //!         射程の外へ出て外れた場合と、火球の爆発は含みません。
+    bool DidEnemyAttackGetDodged() const { return m_enemyAttackDodged; }
+
     //  この更新で剣が当たった位置を取得する
     //! @param  [out] out 部位の形で判定したときの接触点
     //! @retval true  接触点を out へ書き込んだ
@@ -601,6 +606,7 @@ private:
     bool m_playerDebugInvincible = false;
     bool m_playerHitLanded = false;
     bool m_enemyHitLanded = false;
+    bool m_enemyAttackDodged = false;
     bool m_playerHitContactValid = false;
     DirectX::SimpleMath::Vector3 m_playerHitContact{};
 
