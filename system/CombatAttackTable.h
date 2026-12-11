@@ -224,13 +224,14 @@ inline constexpr float ENEMY_SWEEP_FIRST_HIT_TIME = ENEMY_SWEEP_CLIP.FirstHitSec
 //============================================================================
 //!@{
 
-//! 尾回転の予兆（秒）。4種類の近接攻撃の中で最も長く、見えてから離れるか懐へ入るかを選べる長さ
-inline constexpr float ENEMY_SPIN_ANTICIPATION = 1.15f;
+//! 尾回転の予兆（秒）。見えてから離れるか懐へ入るかを選べる長さ
+//! 回転を速くしたのに合わせ、1.15 から叩き付け (0.98) と同じくらいまで縮めた
+inline constexpr float ENEMY_SPIN_ANTICIPATION = 1.00f;
 
 //! 半回転1回の長さ（秒）。半回転を ENEMY_SPIN_TURN_BEATS の拍に分け、対角の2本の足を交互に踏み替えながら回る
-//! 前足を地面に置いたまま体を回せるのは1歩で約40°までのため、180°を4歩で回れる長さにする
+//! 0.80 では回転が遅く感じられたため、0.60 に縮めた (毎秒300°)。専用モーションはこの長さへ縮めて再生する
 //! 半回転2回のときは、攻撃判定の時間もその分だけ長くなる
-inline constexpr float ENEMY_SPIN_HALF_TURN_SECONDS = 0.80f;
+inline constexpr float ENEMY_SPIN_HALF_TURN_SECONDS = 0.60f;
 
 //! 半回転を分ける拍の数 (歩数)。1拍で対角の2本を踏み替え、体は 180/拍数 度回る
 inline constexpr int ENEMY_SPIN_TURN_BEATS = 4;
@@ -280,6 +281,14 @@ inline constexpr float ENEMY_SPIN_HOP_START = 0.16f;
 
 //! 半回転のうち、跳んでいる区間の終わり (半回転の進み 0〜1)
 inline constexpr float ENEMY_SPIN_HOP_END = 0.84f;
+
+//! 尾回転の専用モーションのクリップ (tools/blender_make_wyvern_tail_spin.py) を作ったときの、区切りごとの長さ（クリップの秒）
+//! クリップはこの長さで作ってあり、再生するときに上の溜め・半回転・隙・一拍の実際の長さへ伸び縮みさせる (Combat::EnemySpinClipSeconds)
+//! 上の長さを変えてもクリップを作り直さずに済むよう、クリップの区切りは別に持つ
+inline constexpr float ENEMY_SPIN_CLIP_WINDUP_SECONDS = 1.15f;      //!< 溜め
+inline constexpr float ENEMY_SPIN_CLIP_HALF_TURN_SECONDS = 0.80f;   //!< 半回転1回
+inline constexpr float ENEMY_SPIN_CLIP_RECOVERY_SECONDS = 1.05f;    //!< 半回転1回の隙
+inline constexpr float ENEMY_SPIN_CLIP_PAUSE_SECONDS = 0.60f;       //!< 半回転と半回転の間の一拍
 
 //! 尾で薙がれたプレイヤーの吹き飛ばしの初速（単位/秒）。横へ大きく飛ばす
 inline constexpr float ENEMY_SPIN_KNOCKBACK_SPEED = 360.0f;
@@ -1201,36 +1210,40 @@ inline float EnemySpinHopProgress(float segmentT)
 //! @param  [in] phaseSeconds その段階の実際の長さ（秒）。溜めと隙だけで使う
 //! @param  [in] halfTurns    半回転の回数
 //! @return クリップの再生位置（秒）
-//! @detail クリップは tools/blender_make_wyvern_tail_spin.py で、Tuning の長さを使って次の順に区切って作られています。
-//!         Tuning の長さを変えたときはクリップも作り直します。
+//! @detail クリップは tools/blender_make_wyvern_tail_spin.py で、ENEMY_SPIN_CLIP_* の長さを使って次の順に区切って作られています。
 //!           溜め → 1回目の半回転 → 半回転1回の隙 | 一拍 → 2回目の半回転 → 半回転2回の隙
 //!         一拍は1回目の半回転の終わり (着地) の続きとして作られているため、半回転2回のときは半回転1回の隙を飛ばして一拍へ移ります。
-//!         溜めと隙は、弱り具合などで実際の長さが変わっても、クリップの区切りの中で伸び縮みさせます。
+//!         どの区切りも、実際の長さ (溜め・隙は弱り具合などで変わる長さ、半回転と一拍は Tuning の長さ) に合わせてクリップの区切りの中で伸び縮みさせます。
+//!         体の向きの回転 (物理) も半回転の進み (0〜1) で決まるため、伸び縮みさせてもクリップの回転と物理の向きはそろったままです。
 inline float EnemySpinClipSeconds(int phase, float phaseTime, float phaseSeconds, int halfTurns)
 {
-    const float windup = Tuning::ENEMY_SPIN_ANTICIPATION;
+    // クリップ上の区切りの長さ（クリップの秒）
+    const float clipWindup = Tuning::ENEMY_SPIN_CLIP_WINDUP_SECONDS;
+    const float clipTurn = Tuning::ENEMY_SPIN_CLIP_HALF_TURN_SECONDS;
+    const float clipRecover = Tuning::ENEMY_SPIN_CLIP_RECOVERY_SECONDS;
+    const float clipPause = Tuning::ENEMY_SPIN_CLIP_PAUSE_SECONDS;
+    const float secondStart = clipWindup + clipTurn + clipRecover; // クリップ上の一拍の始まり（秒）
+    // 実際の半回転と一拍の長さ（秒）
     const float turn = Tuning::ENEMY_SPIN_HALF_TURN_SECONDS;
-    const float recover = Tuning::ENEMY_SPIN_RECOVERY;
     const float pause = Tuning::ENEMY_SPIN_PAUSE_SECONDS;
-    const float secondStart = windup + turn + recover; // クリップ上の一拍の始まり（秒）
     const int turns = std::clamp(halfTurns, 1, Tuning::ENEMY_SPIN_MAX_HALF_TURNS);
     const auto stretch = [](float time, float actual, float authored)
     {
         return actual > 0.0f ? std::clamp(time / actual, 0.0f, 1.0f) * authored : std::min(time, authored);
     };
     if (phase <= 0)
-        return stretch(phaseTime, phaseSeconds, windup);
+        return stretch(phaseTime, phaseSeconds, clipWindup);
     if (phase == 1)
     {
         const float t = std::max(0.0f, phaseTime);
         if (t < turn || turns == 1)
-            return windup + std::min(t, turn);
+            return clipWindup + stretch(t, turn, clipTurn);
         if (t < turn + pause)
-            return secondStart + (t - turn);
-        return secondStart + pause + std::min(t - turn - pause, turn);
+            return secondStart + stretch(t - turn, pause, clipPause);
+        return secondStart + clipPause + stretch(t - turn - pause, turn, clipTurn);
     }
-    const float recoverStart = turns == 1 ? windup + turn : secondStart + pause + turn;
-    const float recoverTime = recoverStart + stretch(phaseTime, phaseSeconds, recover);
+    const float recoverStart = turns == 1 ? clipWindup + clipTurn : secondStart + clipPause + clipTurn;
+    const float recoverTime = recoverStart + stretch(phaseTime, phaseSeconds, clipRecover);
     // 半回転1回の隙の終わりは、すぐ後ろの一拍の最初のキー (着地したばかりの姿勢) と同じ時刻になる
     // そこまで進めるとキーの間を補間して最後の一瞬だけ姿勢が飛ぶため、1つ手前のキーで止める
     constexpr float CLIP_KEY_SECONDS = 0.01f; // クリップのキーの間隔（秒）。クリップは100コマ/秒

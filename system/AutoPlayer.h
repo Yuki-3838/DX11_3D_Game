@@ -57,10 +57,13 @@ struct Skill
 
     //! 剣が届かない距離から振ってしまう幅。0 なら必ず届く距離まで寄ってから振る
     float reachSlop = 0.0f;
+
+    //! その場に立ったまま何もしない (敵の攻撃がその場の相手に当たるかを確かめるため)
+    bool standStill = false;
 };
 
 //  腕前の番号から腕前の値を返す
-//! @param  [in] level 0 が初めて遊ぶ人、1 が2回目、2 が3回目、3 が慣れた人。範囲外は端の値
+//! @param  [in] level 0 が初めて遊ぶ人、1 が2回目、2 が3回目、3 が慣れた人。4、5 は空振りを確かめる相手。範囲外は端の値
 //! @return 腕前の値
 inline const Skill& SkillOf(int level)
 {
@@ -73,8 +76,13 @@ inline const Skill& SkillOf(int level)
         { "third",   0.80f, 0.32f, 0.07f, 0.14f, 0.10f, 0.18f, 0.25f, 0.68f, 0.70f, 0.28f, 3.0f },
         // 慣れた人。ほとんど読み違えない
         { "skilled", 0.93f, 0.26f, 0.05f, 0.10f, 0.06f, 0.05f, 0.30f, 0.90f, 0.85f, 0.20f, 1.0f },
+        // 以下の2つは腕前ではなく、敵の攻撃の空振りを確かめるためのもの (auto_play=4、5)
+        // 回避せず、体に張り付いて斬り続ける。敵の攻撃が懐の相手に当たるかを見る
+        { "brawler", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f },
+        // その場に立ったまま何もしない。敵が選んだ攻撃が、動かない相手に当たるかを見る
+        { "statue",  0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, true },
     };
-    return skills[std::clamp(level, 0, 3)];
+    return skills[std::clamp(level, 0, 5)];
 }
 
 //--------------------------------------------------------------
@@ -176,6 +184,8 @@ public:
         m_attackPressCooldown = std::max(0.0f, m_attackPressCooldown - p.deltaSeconds);
 
         TrackEnemyAttack(p);
+        if (m_skill->standStill)
+            return action;
 
         const Vector3 toBody = Flat(p.nearestBodyPoint - p.playerPosition);
         const Vector3 toEnemy = Flat(p.enemyPosition - p.playerPosition);

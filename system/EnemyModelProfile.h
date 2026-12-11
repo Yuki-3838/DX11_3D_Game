@@ -705,12 +705,16 @@ inline const EnemyModelProfile& GetWyvernProfile()
         // 部位が当たる距離は、判定の時間の間に正面に立つプレイヤーの体へ部位の形が触れる距離を実機で測った値（表の長さ）
         //   叩き付け (爪): 40〜60。正面から右へ約15度までの細い範囲
         //   薙ぎ払い (尾): 正面で約33〜80、右前で約27〜80
+        //   噛みつき (頭): 38〜50 (立ったままの相手に毎回当たった範囲)
         // 敵は距離32以内で攻撃を決め、プレイヤーは体に押されて正面では約21まで寄れる
         // その距離のまま振ると爪も尾も頭の上や体の外を通るため、届く距離の内側の端より少し外まで下がってから振る
         p.slamClip.minStandDistance = 42.0f;
         p.slamClip.standDistance = 47.0f;
         p.sweepClip.minStandDistance = 35.0f;
         p.sweepClip.standDistance = 40.0f;
+        // 噛みつきは距離34以内で選ぶが、その距離では突き出した頭がプレイヤーの頭上を越えて後ろへ抜け、一度も当たらなかった
+        p.biteClip.minStandDistance = 40.0f;
+        p.biteClip.standDistance = 45.0f;
         // 叩き付けの2連の2発目は、右前脚が振り上げの途中まで上がった 0.30 秒から再生する
         // 振り上げきる 0.5 秒より前から再生し、左前脚が上がっていく動きを見せる
         p.slamClip.comboClipStart = 0.30f;

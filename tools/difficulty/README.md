@@ -26,3 +26,10 @@ bash tools/difficulty/summarize.sh <出力フォルダ>/all.csv
 ```bash
 awk -v E=1500 -v M=0.7 -f tools/difficulty/model.awk
 ```
+
+## 敵の攻撃の空振りを確かめる
+
+`auto_play=4` (回避せず体に張り付いて斬り続ける) と `auto_play=5` (その場に立ったまま何もしない) は腕前ではなく、敵の攻撃が当たるかを見るための相手。
+`player_invincible=1` と合わせると体力が減らないまま戦い続け、結果の CSV の最後の列に攻撃の種類ごとの当たった数が入る (15列目が出した数)。
+`force_enemy_attack=bite` などで攻撃を1種類に固定できる。`auto_play_time_limit` で1試合の長さ (秒) を区切る。
+`combat_log` を指定すると、試合ごとに `<名前>.<試合の番号>.csv` へ戦闘記録を書く。

@@ -1307,6 +1307,8 @@ void GameScene::UpdateEnemyIntro(float deltaSeconds)
             m_autoPlayPreviousHp = m_combat.GetPlayerHp();
             m_autoPlayLowestHp = m_autoPlayPreviousHp;
             m_autoPlayHitsTaken = 0;
+            for (int& count : m_autoPlayLandedByKind)
+                count = 0;
             for (int& count : m_autoPlayHitsByKind)
                 count = 0;
             m_autoPlayResultWritten = false;
@@ -2472,6 +2474,8 @@ void GameScene::update(uint64_t deltatime)
             // 被弾したら反撃の受付も、始めていた反撃も取り消す。読み合いに負けた後まで見返りを残さないため
             m_justDodgeCounterTimer = 0.0f;
             m_counterAttackActive = false;
+            if (m_autoPlayLevel >= 0)
+                ++m_autoPlayLandedByKind[std::clamp(static_cast<int>(m_enemies.front()->getAttackKind()), 0, 5)];
             // 部位の形の判定では enemy_hit_check が書かれないため、当たったこと自体を記録する
             LogCombatEvent("enemy_hit_landed", m_player->isDodging() ? "during_dodge" : "",
                 m_player->isDodging() ? static_cast<float>(m_player->getDodgeFrame()) : -1.0f);
@@ -5515,7 +5519,10 @@ void GameScene::OpenCombatLog()
 {
     if (m_combatLog)
         return;
-    const std::string path = GetDevSetting("combat_log", "");
+    std::string path = GetDevSetting("combat_log", "");
+    // 自動のプレイヤーで試合を繰り返すときは、試合ごとに別の名前へ書く。決着のたびにシーンが作り直され、前の試合の記録を上書きするため
+    if (!path.empty() && GetDevSetting("auto_play", "-1") != "-1")
+        path += "." + std::to_string(g_autoPlayFightIndex) + ".csv";
     if (path.empty())
         return;
     const std::wstring widePath(path.begin(), path.end()); // 英数字のパスだけを想定している
@@ -5556,8 +5563,9 @@ AutoPlay::Action GameScene::UpdateAutoPlay(float deltaSeconds)
         ++m_autoPlayRageCount;
     m_autoPlayWasEnraged = foe.isEnraged();
 
-    // 自動のプレイヤーが詰まって決着しない試合は、15分で打ち切る
-    if (m_battleSeconds > 900.0f)
+    // 自動のプレイヤーが詰まって決着しない試合は、15分 (auto_play_time_limit 秒) で打ち切る
+    static const float autoPlayTimeLimit = std::stof(GetDevSetting("auto_play_time_limit", "900"));
+    if (m_battleSeconds > autoPlayTimeLimit)
     {
         WriteAutoPlayResult("timeout");
         m_combat.ForceDefeatForDebug(false);
@@ -5639,9 +5647,10 @@ void GameScene::WriteAutoPlayResult(const char* result)
     if (fopen_s(&file, path.c_str(), "a") == 0 && file)
     {
         // 列: 腕前,試合の番号,結果,戦闘の秒数,プレイヤーの体力,最も減った体力,敵の体力,被弾,敵の攻撃の数,気付いた数,回避,攻撃,怒った回数,
-        //     攻撃の種類ごとの被弾 (叩き付け;噛みつき;薙ぎ払い;尾回転;火球;突進),攻撃の種類ごとの敵が出した数 (同じ並び)
+        //     攻撃の種類ごとの被弾 (叩き付け;噛みつき;薙ぎ払い;尾回転;火球;突進),攻撃の種類ごとの敵が出した数 (同じ並び),
+        //     攻撃の種類ごとの当たった数 (同じ並び。調整用の無敵でも数える)
         const AutoPlay::Stats& stats = m_autoPlayer.GetStats();
-        fprintf(file, "%s,%d,%s,%.1f,%.1f,%.1f,%.0f,%d,%d,%d,%d,%d,%d,%d;%d;%d;%d;%d;%d,%d;%d;%d;%d;%d;%d\n",
+        fprintf(file, "%s,%d,%s,%.1f,%.1f,%.1f,%.0f,%d,%d,%d,%d,%d,%d,%d;%d;%d;%d;%d;%d,%d;%d;%d;%d;%d;%d,%d;%d;%d;%d;%d;%d\n",
             m_autoPlayer.GetSkill().name,
             g_autoPlayFightIndex,
             result,
@@ -5658,7 +5667,9 @@ void GameScene::WriteAutoPlayResult(const char* result)
             m_autoPlayHitsByKind[0], m_autoPlayHitsByKind[1], m_autoPlayHitsByKind[2],
             m_autoPlayHitsByKind[3], m_autoPlayHitsByKind[4], m_autoPlayHitsByKind[5],
             stats.seenByKind[0], stats.seenByKind[1], stats.seenByKind[2],
-            stats.seenByKind[3], stats.seenByKind[4], stats.seenByKind[5]);
+            stats.seenByKind[3], stats.seenByKind[4], stats.seenByKind[5],
+            m_autoPlayLandedByKind[0], m_autoPlayLandedByKind[1], m_autoPlayLandedByKind[2],
+            m_autoPlayLandedByKind[3], m_autoPlayLandedByKind[4], m_autoPlayLandedByKind[5]);
         fclose(file);
     }
     ++g_autoPlayFightIndex;
