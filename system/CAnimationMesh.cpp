@@ -2034,6 +2034,163 @@ bool CAnimationMesh::MirrorCurrentPose(BoneCombMatrix& bonecombarray)
 }
 
 //----------------------------------------------------------------------------
+//! 布として揺らす部分の頂点を、付け根の骨から下へ並べた関節の行列へ付け替える
+//----------------------------------------------------------------------------
+bool CAnimationMesh::SetupCloth(const ClothSetup& setup)
+{
+    m_clothJoints.clear();
+    const auto anchorIt = m_BoneDictionary.find(setup.anchorBone);
+    const auto restIt = m_RestGlobalMatrices.find(setup.anchorBone);
+    if (anchorIt == m_BoneDictionary.end() || restIt == m_RestGlobalMatrices.end() || setup.jointCount < 1)
+        return false;
+
+    // 頂点の座標はメッシュの空間のため、付け根の骨のオフセット行列と休止姿勢の行列で、休止姿勢のモデル空間へ移して高さを比べる
+    m_clothAnchorBone = setup.anchorBone;
+    m_clothRestMatrix = anchorIt->second.OffsetMatrix * restIt->second;
+    m_clothRestInverse = m_clothRestMatrix.Invert();
+
+    std::vector<int> keepIndices;
+    int nextIndex = 0;
+    for (const auto& [name, bone] : m_BoneDictionary)
+    {
+        nextIndex = std::max(nextIndex, bone.idx + 1);
+        if (std::find(setup.keepBones.begin(), setup.keepBones.end(), name) != setup.keepBones.end())
+            keepIndices.push_back(bone.idx);
+    }
+    const int jointCount = setup.jointCount;
+    if (nextIndex + jointCount > MAX_BONE)
+        return false;
+
+    // 揺らす頂点と、その休止姿勢での位置を集める
+    std::vector<uint32_t> targets;
+    std::vector<Vector3> restPositions;
+    float bottomHeight = setup.topHeight;
+    for (const SUBSET& subset : GetSubsets())
+    {
+        if (subset.MeshName != setup.meshName)
+            continue;
+        for (uint32_t index = subset.VertexBase; index < subset.VertexBase + subset.VertexNum && index < m_vertices.size(); ++index)
+        {
+            const VERTEX_3D& vertex = m_vertices[index];
+            bool kept = false;
+            for (int slot = 0; slot < 4; ++slot)
+            {
+                if (vertex.BoneWeight[slot] > 0.0f &&
+                    std::find(keepIndices.begin(), keepIndices.end(), vertex.BoneIndex[slot]) != keepIndices.end())
+                    kept = true;
+            }
+            const Vector3 rest = Vector3::Transform(vertex.Position, m_clothRestMatrix);
+            if (kept || rest.y >= setup.topHeight)
+                continue;
+            targets.push_back(index);
+            restPositions.push_back(rest);
+            bottomHeight = std::min(bottomHeight, rest.y);
+        }
+    }
+    const float length = setup.topHeight - bottomHeight;
+    if (targets.empty() || length <= 0.0f)
+        return false;
+
+    // 関節は揺れ始める高さから下の端までを等しく分けた高さに置く。前後と左右の位置は、その高さの頂点の平均で、布の面の中に置く
+    Vector3 average(0.0f, 0.0f, 0.0f);
+    for (const Vector3& rest : restPositions)
+        average += rest / static_cast<float>(restPositions.size());
+    m_clothJoints.resize(static_cast<size_t>(jointCount));
+    for (int joint = 0; joint < jointCount; ++joint)
+    {
+        const float height = setup.topHeight - length * static_cast<float>(joint) / static_cast<float>(jointCount);
+        Vector3 sum(0.0f, 0.0f, 0.0f);
+        int count = 0;
+        for (const Vector3& rest : restPositions)
+        {
+            if (std::fabs(rest.y - height) <= length * 0.5f / static_cast<float>(jointCount))
+            {
+                sum += rest;
+                ++count;
+            }
+        }
+        const Vector3 center = count > 0 ? sum / static_cast<float>(count) : average;
+        m_clothJoints[joint].pivot = Vector3(center.x, height, center.z);
+        m_clothJoints[joint].boneIndex = nextIndex + joint;
+    }
+
+    // 頂点の重みを付け替える。関節 j の行列は、付け根から関節 j までの曲げをすべて含む
+    // 揺れ始める高さから1つ目の関節の区間までは、元の骨の重みから関節の重みへ少しずつ移す
+    for (size_t target = 0; target < targets.size(); ++target)
+    {
+        VERTEX_3D& vertex = m_vertices[targets[target]];
+        const float along = std::clamp((setup.topHeight - restPositions[target].y) / length, 0.0f, 1.0f) * static_cast<float>(jointCount);
+        if (along < 1.0f)
+        {
+            // 重みの最も小さい枠を空け、残りの3本の重みを (1 - along) に縮めて、空けた枠へ1つ目の関節を入れる
+            int smallest = 0;
+            for (int slot = 1; slot < 4; ++slot)
+            {
+                if (vertex.BoneWeight[slot] < vertex.BoneWeight[smallest])
+                    smallest = slot;
+            }
+            vertex.BoneWeight[smallest] = 0.0f;
+            float kept = 0.0f;
+            for (int slot = 0; slot < 4; ++slot)
+                kept += vertex.BoneWeight[slot];
+            for (int slot = 0; slot < 4; ++slot)
+                vertex.BoneWeight[slot] = kept > 0.0f ? vertex.BoneWeight[slot] / kept * (1.0f - along) : 0.0f;
+            vertex.BoneIndex[smallest] = m_clothJoints[0].boneIndex;
+            vertex.BoneWeight[smallest] = kept > 0.0f ? along : 1.0f;
+            continue;
+        }
+        const int upper = std::min(static_cast<int>(along), jointCount) - 1;
+        const int lower = std::min(upper + 1, jointCount - 1);
+        const float blend = along - std::floor(along);
+        vertex.BoneIndex[0] = m_clothJoints[upper].boneIndex;
+        vertex.BoneWeight[0] = 1.0f - blend;
+        vertex.BoneIndex[1] = m_clothJoints[lower].boneIndex;
+        vertex.BoneWeight[1] = blend;
+        for (int slot = 2; slot < 4; ++slot)
+        {
+            vertex.BoneIndex[slot] = 0;
+            vertex.BoneWeight[slot] = 0.0f;
+        }
+    }
+    return true;
+}
+
+//----------------------------------------------------------------------------
+//! 布の関節の角度を決める
+//----------------------------------------------------------------------------
+void CAnimationMesh::SetClothJointAngles(int joint, float lift, float sway)
+{
+    if (joint < 0 || joint >= GetClothJointCount())
+        return;
+    m_clothJoints[joint].lift = lift;
+    m_clothJoints[joint].sway = sway;
+}
+
+//----------------------------------------------------------------------------
+//! 布の関節の行列を、定数バッファーへ書き込む行列の配列へ書き込む
+//----------------------------------------------------------------------------
+void CAnimationMesh::WriteClothMatrices(BoneCombMatrix& bonecombarray) const
+{
+    const auto anchorIt = m_BoneDictionary.find(m_clothAnchorBone);
+    if (m_clothJoints.empty() || anchorIt == m_BoneDictionary.end())
+        return;
+    // 頂点を休止姿勢のモデル空間へ移し、関節で折り曲げてから、付け根の骨の休止姿勢からの動きを加える
+    const Matrix4x4 followAnchor = m_clothRestInverse * anchorIt->second.Matrix;
+    Matrix4x4 bend = Matrix4x4::Identity;
+    for (const ClothJoint& joint : m_clothJoints)
+    {
+        // モデルは -Z を向いているため、後ろへ持ち上げるのは X 軸まわりの負の回転
+        // 行ベクトルの規約のため、下の関節の曲げを先に掛け、上の関節で動いた後の位置で曲げる
+        const Matrix4x4 hinge = Matrix4x4::CreateTranslation(-joint.pivot) *
+            Matrix4x4::CreateRotationX(-joint.lift) * Matrix4x4::CreateRotationZ(joint.sway) *
+            Matrix4x4::CreateTranslation(joint.pivot);
+        bend = hinge * bend;
+        if (joint.boneIndex >= 0 && joint.boneIndex < MAX_BONE)
+            bonecombarray.ConstantBufferMemory.BoneCombMtx[joint.boneIndex] = (m_clothRestMatrix * bend * followAnchor).Transpose();
+    }
+}
+
+//----------------------------------------------------------------------------
 //! つま先を目標の位置へ動かす、脚の2ボーンの IK
 //----------------------------------------------------------------------------
 bool CAnimationMesh::SolveLegIK(

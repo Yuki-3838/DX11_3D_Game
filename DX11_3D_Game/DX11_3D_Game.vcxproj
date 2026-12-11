@@ -327,6 +327,8 @@
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
     <ClCompile>
       <WarningLevel>Level3</WarningLevel>
+      <!-- 提出の規定に合わせ、C/C++ のランタイムを exe へ静的にリンクする(/MT)。Visual C++ の再頒布パッケージが無い PC でも起動できるようにする。 -->
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
       <FunctionLevelLinking>true</FunctionLevelLinking>
       <IntrinsicFunctions>true</IntrinsicFunctions>
       <SDLCheck>true</SDLCheck>

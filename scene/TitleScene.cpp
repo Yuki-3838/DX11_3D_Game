@@ -82,7 +82,6 @@ namespace
     constexpr float HOLD_HEIGHT = 8.6f;       //!< 依頼書を提げて歩くときの左手の、床からの高さ
     constexpr float HOLD_FORWARD = 1.2f;      //!< 依頼書を提げて歩くときの左手の、足元からの前への距離
     constexpr float HOLD_SIDE = 4.3f;         //!< 依頼書を提げて歩くときの左手の、体の中心から左への距離。拳に通した筒の後ろの端が、腿と腰の布に埋まらない所
-    constexpr float CARRY_TILT = 0.35f;       //!< 提げて歩くときの依頼書の筒の上の端を、拳の穴の前後のどちらへ向けるかを決める向きの、前へ1進むごとに下がる量
     constexpr float ROLL_HAND_FRONT = 0.75f;  //!< 依頼書を巻く右手の、筒の軸から紙の表の側への距離。手の厚みで紙の面に埋まらない距離
 
     //! 扉を出た先の、騎士が歩いて向かう位置
@@ -227,14 +226,13 @@ GuildQuestBoard::SheetPose TitleScene::CurrentSheetPose(Color& brightness) const
         const float read = SmoothStep((m_startSeconds - READ_START) / (READ_END - READ_START));
         const float lower = SmoothStep((m_startSeconds - LOWER_START) / (LOWER_END - LOWER_START));
         // 巻いた後に手を下ろすと、筒を握った拳の穴に通して提げる。筒の向きは拳の穴の向きに合わせ、筒が手の甲や指を突き抜けないようにする
-        // 穴の向きの前後のどちらへ筒の上の端を向けるかは、前へ少し下げた向きに近い方を選び、手を下ろす間に裏返らないようにする
+        // 筒の上の端は、いつも拳の人差し指の側から出す。読む間は紙の上の端が人差し指の側にあり、手を下ろすと手首の向きに付いて前へ回る
+        // 前や下などの向きに近い方をその都度選ぶと、手首を返す途中で選ぶ側が入れ替わり、筒が1フレームで半回転する
         const Vector3 forward = m_knight.GetForward();
         const Vector3 right(forward.z, 0.0f, -forward.x);
-        Vector3 gripCenter, gripAxis;
-        m_knight.GetLeftGrip(gripCenter, gripAxis);
-        if (gripAxis.Dot(forward - Vector3(0.0f, CARRY_TILT, 0.0f)) < 0.0f)
-            gripAxis = -gripAxis;
-        const Quaternion carried = SheetAxes(gripAxis, right);
+        Vector3 gripCenter, pinkyToIndex;
+        m_knight.GetLeftGrip(gripCenter, pinkyToIndex);
+        const Quaternion carried = SheetAxes(pinkyToIndex, right);
         GuildQuestBoard::SheetPose pose;
         pose.rotation = Quaternion::Slerp(Quaternion::Slerp(pinned.rotation, reading.rotation, read), carried, lower);
         const Vector3 anchor = Vector3::Lerp(m_knight.GetLeftHandPosition(), gripCenter, lower);

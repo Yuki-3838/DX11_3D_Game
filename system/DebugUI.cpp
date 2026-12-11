@@ -59,6 +59,10 @@ void DebugUI::Init(ID3D11Device* device, ID3D11DeviceContext* context)
     // デバッグウィンドウのタイトルバーを別のウィンドウへ重ねると1つにまとまり、タブで切り替えられるようにする
     // 画面全体を覆うドックスペースは作らない。作るとゲーム画面の上に透明なウィンドウが重なり、左クリックの攻撃などの入力がそのウィンドウで受け取られてしまう
     io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
+#ifndef _DEBUG
+    // Release ビルドではデバッグウィンドウを出さないため、ウィンドウの配置を保存する imgui.ini を作らない
+    io.IniFilename = nullptr;
+#endif
 
     ImGui::StyleColorsDark();
 
@@ -138,14 +142,20 @@ void DebugUI::ClearDebugFunctions() {
 //! デバッグ表示を表示するかを設定する
 //----------------------------------------------------------------------------
 void DebugUI::SetVisible(bool visible) {
+#ifdef _DEBUG
     g_debugVisible = visible;
+#else
+    // Release ビルドは提出する実行ファイルのため、デバッグ表示はどこから頼まれても出さない
+    (void)visible;
+    g_debugVisible = false;
+#endif
 }
 
 //----------------------------------------------------------------------------
 //! デバッグ表示の表示と非表示を切り替える
 //----------------------------------------------------------------------------
 void DebugUI::ToggleVisible() {
-    g_debugVisible = !g_debugVisible;
+    SetVisible(!g_debugVisible);
 }
 
 //----------------------------------------------------------------------------
