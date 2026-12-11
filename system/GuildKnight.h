@@ -163,4 +163,30 @@ private:
     float m_modelScale = 0.082f;        //!< モデルの拡大率。戦闘の騎士と同じ
 
     //!@}
+    //--------------------------------------------------------------
+    //! @name マントの揺れ
+    //--------------------------------------------------------------
+    //!@{
+
+    //! マントの関節1つの角度と、角度の変わる速さ
+    struct CloakJoint
+    {
+        float lift = 0.0f;         //!< 下の部分を後ろへ持ち上げる角度（ラジアン）
+        float liftSpeed = 0.0f;    //!< lift の変わる速さ（ラジアン/秒）
+        float sway = 0.0f;         //!< 下の部分を横へ振る角度（ラジアン）
+        float swaySpeed = 0.0f;    //!< sway の変わる速さ（ラジアン/秒）
+    };
+
+    //  歩く速さと向きの変わり方から、マントの関節の角度を進める
+    //! @param [in] deltaSeconds 前の更新からの時間（秒）
+    void UpdateCloak(float deltaSeconds);
+
+    std::vector<CloakJoint> m_cloak;        //!< マントの関節。付け根から下へ並べる。空ならマントを揺らさない
+    Vector3 m_previousFeet{};               //!< 前の更新の足元の位置。歩く速さを求めるのに使う
+    float m_previousYaw = 0.0f;             //!< 前の更新の向き。向きの変わる速さを求めるのに使う
+    float m_previousSpeed = 0.0f;           //!< 前の更新の、前へ進む速さ（ワールドの単位/秒）
+    bool m_hasPreviousPlacement = false;    //!< 前の更新の位置と向きを持っているか
+    float m_cloakSeconds = 0.0f;            //!< マントのはためきの位相に使う経過時間（秒）
+
+    //!@}
 };

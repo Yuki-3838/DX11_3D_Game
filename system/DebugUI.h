@@ -59,6 +59,7 @@ public:
     //!@{
 
     //  デバッグ表示を表示するかを設定する
+    //! @detail Release ビルドは提出する実行ファイルのため、何を渡しても非表示にします。
     static void SetVisible(bool visible);
 
     //  デバッグ表示の表示と非表示を切り替える

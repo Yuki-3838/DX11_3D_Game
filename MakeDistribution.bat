@@ -6,7 +6,9 @@ rem
 rem  Release構成を使う理由:
 rem    Debug構成はデバッグ版CRT(ucrtbased.dll / MSVCP140D.dll)を必要とし、
 rem    それらはVisual Studioが入っているPCにしか存在しない(再頒布も不可)。
-rem    Release構成なら再頒布可能CRT(VC++ 再頒布可能パッケージ)だけで動く。
+rem    Release構成はCRTを実行ファイルへ静的にリンクする(/MT)。
+rem    AssimpのDLLが使う再頒布可能なCRTのDLLは dist に同梱するため、
+rem    配布先にVC++ 再頒布可能パッケージを入れる必要はない。
 rem ============================================================
 setlocal
 
@@ -39,14 +41,20 @@ rem シェーダーは実行時にコンパイルするのでソースごと必要。
 xcopy /e /i /q /y "%ROOT%shader" "%DIST%\shader" >nul
 rem モデル・モーション・テクスチャ・音は実行時に作業フォルダから読む。
 xcopy /e /i /q /y "%ROOT%assets" "%DIST%\assets" >nul
+rem AssimpのDLLが使う再頒布可能なCRT。Developer Command Prompt が設定する VCToolsRedistDir から取る。
+set CRT=
+for /d %%D in ("%VCToolsRedistDir%x64\Microsoft.VC*.CRT") do set CRT=%%D
+if not defined CRT (
+    echo [error] 再頒布可能なCRTのフォルダが見つかりません。
+    exit /b 1
+)
+for %%F in (msvcp140.dll vcruntime140.dll vcruntime140_1.dll) do copy /y "%CRT%\%%F" "%DIST%\" >nul
 
 echo.
 echo 完了: %DIST%
 echo.
 echo 配布先のPCで必要なもの:
 echo   - Windows 10/11 (64bit)
-echo   - Microsoft Visual C++ 再頒布可能パッケージ (x64)
-echo     https://aka.ms/vs/17/release/vc_redist.x64.exe
 echo   - DirectX 11 が動くGPU
 echo.
 echo dist フォルダごと渡し、中の DX11_3D_Game.exe を実行してもらってください。

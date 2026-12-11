@@ -26,6 +26,28 @@ namespace
     constexpr const char* HEAD_BONE = "head";           //!< 頭の骨
     constexpr const char* SWORD_BONE = "handr.002";     //!< 剣の部品をスキンした骨
 
+    //--------------------------------------------------------------
+    //! @name マントの揺れ
+    //--------------------------------------------------------------
+    //!@{
+
+    constexpr const char* CLOAK_MESH = "Cloak";             //!< マントのサブセットのメッシュの名前
+    constexpr const char* CLOAK_ANCHOR_BONE = "CHEST";      //!< マントの付け根が付いて動く胸の骨
+    constexpr float CLOAK_TOP_HEIGHT = 155.0f;              //!< マントを揺らし始める高さ（休止姿勢のモデル空間、cm）。肩甲骨の下
+    constexpr int CLOAK_JOINT_COUNT = 4;                    //!< 揺らし始める高さから裾までに置く関節の数
+
+    //! 腕に重みを持つマントの頂点は揺らさない。腕に掛かった部分が腕から離れないようにする
+    const std::vector<std::string> CLOAK_KEEP_BONES = { "armupperl", "armlowerl", "armupperr", "armlowerr" };
+
+    constexpr float CLOAK_REST_LIFT = 0.05f;        //!< 立ち止まっているときに、裾を後ろへ持ち上げる角度の合計（ラジアン）
+    constexpr float CLOAK_WALK_LIFT = 0.5f;         //!< 歩く速さで進むときに、裾を後ろへ持ち上げる角度の合計（ラジアン）
+    constexpr float CLOAK_SPEED_UP_LIFT = 0.03f;    //!< 前へ速くなる勢い 1（ワールドの単位/秒²）あたりに足す持ち上げの角度
+    constexpr float CLOAK_TURN_SWAY = 0.22f;        //!< 向きが 1 ラジアン/秒で変わるときに、裾を外側へ振る角度の合計（ラジアン）
+    constexpr float CLOAK_STIFFNESS = 55.0f;        //!< 付け根の関節の、目標の角度へ戻る強さ。下の関節ほど弱くし、裾が遅れて付いてくる
+    constexpr float CLOAK_DAMPING_RATIO = 0.4f;     //!< 揺れの収まりやすさ。1 で揺れ返さない
+
+    //!@}
+
     //! 左腕の IK の骨。指の付け根を目標へ伸ばす
     //! 先の骨は手首の骨。指の付け根の骨は手の骨ではなく手首の骨の子のため、手の骨で解くと手の形が裂ける
     const CAnimationMesh::LegIKChain LEFT_ARM{ "armupperl", "armlowerl", "wristl", "indexl1", {} };
@@ -134,6 +156,16 @@ bool GuildKnight::IsReady()
     }
     m_idleClip = m_clips.GetAnimation("idle", 0);
     m_walkClip = m_clips.GetAnimation("walk", 0);
+    // マントの下の部分を、胸の骨から下へ並べた関節へ付け替える。頂点バッファーを作る前に付け替える
+    CAnimationMesh::ClothSetup cloak;
+    cloak.meshName = CLOAK_MESH;
+    cloak.anchorBone = CLOAK_ANCHOR_BONE;
+    cloak.topHeight = CLOAK_TOP_HEIGHT;
+    cloak.jointCount = CLOAK_JOINT_COUNT;
+    cloak.keepBones = CLOAK_KEEP_BONES;
+    m_cloak.clear();
+    if (m_mesh->SetupCloth(cloak))
+        m_cloak.resize(static_cast<size_t>(m_mesh->GetClothJointCount()));
     m_mesh->InitRenderResources();
     m_boneComb.Create();
     // 腰とその先の骨だけをクリップで動かす。腰より根元のアーマチュアの骨は、クリップに入っている倍率で体が縮むため休止姿勢のままにする
@@ -225,6 +257,71 @@ void GuildKnight::UpdatePose(float deltaSeconds, float walkBlend)
     // 剣の骨を縮めて剣を隠す
     const float hidden = 0.0001f;
     m_mesh->ApplyLocalPose(m_boneComb, pose, { { SWORD_BONE, Matrix4x4::CreateScale(hidden, hidden, hidden) } });
+    UpdateCloak(deltaSeconds);
+}
+
+//----------------------------------------------------------------------------
+//! 歩く速さと向きの変わり方から、マントの関節の角度を進める
+//----------------------------------------------------------------------------
+void GuildKnight::UpdateCloak(float deltaSeconds)
+{
+    if (m_cloak.empty())
+        return;
+    if (!m_hasPreviousPlacement || deltaSeconds <= 0.0f)
+    {
+        m_previousFeet = m_feet;
+        m_previousYaw = m_yaw;
+        m_previousSpeed = 0.0f;
+        m_hasPreviousPlacement = true;
+        return;
+    }
+
+    // 前へ進む速さと、速くなる勢いと、向きの変わる速さ
+    const float speed = (m_feet - m_previousFeet).Dot(GetForward()) / deltaSeconds;
+    const float speedUp = (speed - m_previousSpeed) / deltaSeconds;
+    const float turn = std::remainder(m_yaw - m_previousYaw, 2.0f * PI) / deltaSeconds;
+    m_previousFeet = m_feet;
+    m_previousYaw = m_yaw;
+    m_previousSpeed = speed;
+    m_cloakSeconds += deltaSeconds;
+
+    // 目標の曲げの合計。歩くほど裾が後ろへなびき、歩き出しの勢いでさらに後ろへ残る。向きを変えると外側へ振れる
+    const float pace = std::clamp(speed / WALK_SPEED, 0.0f, 1.5f);
+    const float totalLift = CLOAK_REST_LIFT + CLOAK_WALK_LIFT * pace + std::clamp(speedUp * CLOAK_SPEED_UP_LIFT, -0.15f, 0.3f);
+    const float totalSway = std::clamp(-turn * CLOAK_TURN_SWAY, -0.35f, 0.35f);
+
+    // 下の関節ほど曲げを大きく分け、裾の側が大きく曲がる形にする。関節の番号の和で割り、合計を目標の曲げに合わせる
+    const int count = static_cast<int>(m_cloak.size());
+    const float shareTotal = static_cast<float>(count * (count + 1)) * 0.5f;
+
+    // 1回の時間が長いとばねが発散するため、細かく分けて進める
+    const int steps = std::max(1, static_cast<int>(std::ceil(deltaSeconds * 240.0f)));
+    const float step = deltaSeconds / static_cast<float>(steps);
+    for (int joint = 0; joint < count; ++joint)
+    {
+        CloakJoint& state = m_cloak[joint];
+        const float share = static_cast<float>(joint + 1) / shareTotal;
+        // はためき。下の関節ほど位相を遅らせ、波が裾へ伝わって見えるようにする。歩いている間は大きく、止まっている間はかすかに揺らす
+        const float phase = static_cast<float>(joint) * 0.9f;
+        const float flutter = (0.012f + 0.09f * pace) * std::sin(m_cloakSeconds * 2.0f * PI * (0.45f + 1.3f * pace) - phase) +
+            0.008f * std::sin(m_cloakSeconds * 2.0f * PI * 0.83f + 1.3f - phase);
+        const float swayFlutter = (0.006f + 0.07f * pace) * std::sin(m_cloakSeconds * 2.0f * PI * (0.4f + 0.5f * pace) + 0.7f - phase);
+        const float targetLift = totalLift * share + flutter;
+        const float targetSway = totalSway * share + swayFlutter;
+
+        const float stiffness = CLOAK_STIFFNESS * (1.0f - 0.15f * static_cast<float>(joint));
+        const float damping = 2.0f * CLOAK_DAMPING_RATIO * std::sqrt(stiffness);
+        for (int i = 0; i < steps; ++i)
+        {
+            state.liftSpeed += (stiffness * (targetLift - state.lift) - damping * state.liftSpeed) * step;
+            state.lift += state.liftSpeed * step;
+            state.swaySpeed += (stiffness * (targetSway - state.sway) - damping * state.swaySpeed) * step;
+            state.sway += state.swaySpeed * step;
+        }
+        // 前へ大きく振れると裾が脚に埋まるため、前へはほとんど振らない
+        state.lift = std::clamp(state.lift, -0.03f, 0.6f);
+        m_mesh->SetClothJointAngles(joint, state.lift, state.sway);
+    }
 }
 
 //----------------------------------------------------------------------------
@@ -373,6 +470,8 @@ void GuildKnight::Draw(const Color& light)
     Renderer::SetWorldMatrix(&world);
     if (auto* shader = ShaderManager::Get<CShader>("Shader3DSkin"))
         shader->SetGPU();
+    // マントの関節の行列は胸の骨の今の行列から作るため、手の IK や指の曲げまで済んだ後に書き込む
+    m_mesh->WriteClothMatrices(m_boneComb);
     m_boneComb.Update();
     m_boneComb.SetGPU();
     m_mesh->Draw();
