@@ -46,6 +46,21 @@ public:
         m_initialized = true;
     }
 
+    //  まだ飛んでいる火球のうち最初の1つの位置と速度を返す。自動のプレイヤーが、飛んでくる火球を見て避けるために使う
+    //! @retval false 飛んでいる火球が無い
+    bool GetFlyingBall(Vector3& position, Vector3& velocity) const
+    {
+        for (const Ball& ball : m_balls)
+        {
+            if (ball.exploded)
+                continue;
+            position = ball.position;
+            velocity = ball.velocity;
+            return true;
+        }
+        return false;
+    }
+
     //  火球・炎・煙・爆発・火の粉・焦げ跡と口の火を全て消す
     void Clear()
     {

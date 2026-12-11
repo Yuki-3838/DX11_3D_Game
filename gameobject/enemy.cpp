@@ -76,6 +76,7 @@ void enemy::resetEncounter()
     m_brakingForAttack = false;
     m_spacingDistance = 0.0f;
     m_spacingBraking = false;
+    m_spacingHop = false;
     m_circleDirection = 1.0f;
     m_posture = 0.0f;
     m_rageDamage = 0.0f;
@@ -400,6 +401,16 @@ void enemy::requestAttack(float distance, const Vector3& targetPosition)
 void enemy::beginChosenAttack(float distance, const Vector3& targetPosition)
 {
     // 下がってから振るため、懐へ入るだけでは安全にならない。予兆を見てもう一度踏み込めば外せる
+    // 火球は、顎の下の相手へ吐くと前へ外れるため、後ろへ飛び退いて口の先に相手が来る距離を取ってから吐く
+    // 歩いて下がると近い相手に付いて来られるため、普通の後退と同じ飛び退く速さで一気に離れる
+    if (m_attackKind == Combat::EnemyAttackKind::Fireball &&
+        distance < Combat::Tuning::ENEMY_CLOSE_FIREBALL_MIN_DISTANCE)
+    {
+        changeState(MotionState::Retreat);
+        m_spacingDistance = Combat::Tuning::ENEMY_CLOSE_FIREBALL_STAND_DISTANCE;
+        m_spacingHop = true;
+        return;
+    }
     const size_t index = static_cast<size_t>(m_attackKind);
     const float minStand = index < ATTACK_KIND_COUNT ? s_attackMinStandDistance[index] : 0.0f;
     if (minStand > 0.0f && distance < minStand)
@@ -478,7 +489,7 @@ void enemy::setForcedAttackKind(const Combat::EnemyAttackKind* kind)
 //----------------------------------------------------------------------------
 void enemy::selectNextAttack(float distance, bool playerBehind)
 {
-    // 単純な巡回に位置のずらしを加え、外部の乱数生成器を使わずに、毎回同じ順番にもならないようにする
+    // 尾回転の回転数の出し分けに使う巡回の数。近接攻撃の種類は pickMeleeAttack で重みから選ぶ
     m_attackSelectCounter = (m_attackSelectCounter + 1) % 7;
 
     // 攻撃の種類を固定しているときは、固定した攻撃だけを出す。射程の条件も見ない
@@ -512,29 +523,11 @@ void enemy::selectNextAttack(float distance, bool playerBehind)
     }
     else
     {
-        // 距離で候補を絞り、そのうえで直前と同じ攻撃が続かないようにする
-        // 完全なランダムでは同じ攻撃が連続して予兆を読む意味が薄れ、完全に順番を固定すると暗記で避けられるため、その中間にする
-        const bool inBiteRange = distance <= Combat::Tuning::ENEMY_BITE_HIT_RANGE;
-
-        Combat::EnemyAttackKind candidates[4];
-        int candidateCount = 0;
-        candidates[candidateCount++] = Combat::EnemyAttackKind::Slam;
-        candidates[candidateCount++] = Combat::EnemyAttackKind::Sweep;
-        // 尾回転は距離を問わず候補に入れる。危ないのは正面ではなく側面と背後のため、正面の攻撃を避けた後に横へ回り込んで待つ立ち回りへの対策になる
-        // 懐 (16 以内) のプレイヤーには当たらないが、それは避け方として残す
-        // 近いから出さないと判断すると、踏み込めば必ず安全になってしまう
-        candidates[candidateCount++] = Combat::EnemyAttackKind::TailSpin;
-        // 噛みつきは射程が短いため、近いときだけ候補に入れる
-        // 遠くから出しても当たらず、プレイヤーが予兆を読む意味がなくなる
-        if (inBiteRange)
-            candidates[candidateCount++] = Combat::EnemyAttackKind::Bite;
-
-        int index = (m_attackSelectCounter + (m_attackSelectCounter / 3)) % candidateCount;
-        if (candidates[index] == m_previousAttackKind && candidateCount > 1)
-            index = (index + 1) % candidateCount;
-
         m_previousAttackKind = m_attackKind;
-        m_attackKind = candidates[index];
+        m_attackKind = pickMeleeAttack(distance);
+        // 近くで火球か突進を出したときも、離れた相手への攻撃の交互の並びに数える
+        if (m_attackKind == Combat::EnemyAttackKind::Fireball || m_attackKind == Combat::EnemyAttackKind::Charge)
+            m_previousRangedKind = m_attackKind;
     }
 
     // 尾回転の回転数。半々で「半回転1回」と「半回転 → 一拍 → 半回転」を出し分ける
@@ -561,6 +554,98 @@ void enemy::selectNextAttack(float distance, bool playerBehind)
         m_rangedCooldown = RANGED_ATTACK_INTERVAL_SECONDS *
             (isEnraged() ? Combat::Tuning::ENEMY_RAGE_CIRCLE_SCALE : 1.0f);
     }
+}
+
+//----------------------------------------------------------------------------
+//! 近接の候補から、状況で決めた重みに比例した確率で1つ選ぶ
+//----------------------------------------------------------------------------
+Combat::EnemyAttackKind enemy::pickMeleeAttack(float distance)
+{
+    // 完全なランダムでは同じ攻撃が続いて予兆を読む意味が薄れ、順番を固定すると暗記で避けられる
+    // そのため、直前と同じ攻撃は選ばず、最近よく出した攻撃は出にくくしたうえで、状況に合う攻撃を出しやすくする
+    using Combat::EnemyAttackKind;
+    namespace T = Combat::Tuning;
+
+    const player::MotionState playerMotion =
+        m_target != nullptr ? m_target->getMotionState() : player::MotionState::Idle;
+    const bool slamReaches = distance <= T::ENEMY_HIT_RANGE;
+
+    struct Candidate
+    {
+        EnemyAttackKind kind;
+        double weight;
+    };
+    constexpr int MAX_CANDIDATES = 6;
+    Candidate candidates[MAX_CANDIDATES];
+    int candidateCount = 0;
+
+    // 叩き付け。届かない距離では出しにくくする。怒っている間は2連になるため出しやすくする
+    {
+        double w = T::ENEMY_PICK_WEIGHT_SLAM;
+        if (!slamReaches)
+            w *= T::ENEMY_PICK_SLAM_OUT_OF_RANGE_SCALE;
+        if (isEnraged())
+            w *= T::ENEMY_PICK_SLAM_RAGE_SCALE;
+        candidates[candidateCount++] = { EnemyAttackKind::Slam, w };
+    }
+    // 薙ぎ払い。射程が広いため、叩き付けが届かない距離や、走り回る相手に出しやすくする
+    {
+        double w = T::ENEMY_PICK_WEIGHT_SWEEP;
+        if (!slamReaches)
+            w *= T::ENEMY_PICK_SWEEP_FAR_SCALE;
+        if (playerMotion == player::MotionState::Run)
+            w *= T::ENEMY_PICK_SWEEP_RUNNING_SCALE;
+        candidates[candidateCount++] = { EnemyAttackKind::Sweep, w };
+    }
+    // 尾回転は距離を問わず候補に入れる。危ないのは正面ではなく側面と背後のため、正面の攻撃を避けた後に横へ回り込んで待つ立ち回りへの対策になる
+    // 懐のプレイヤーには当たらないが、それは避け方として残す。重みを下げるだけにし、近ければ必ず安全とはしない
+    {
+        double w = T::ENEMY_PICK_WEIGHT_TAIL_SPIN;
+        if (distance < T::ENEMY_SPIN_MIN_HIT_RANGE)
+            w *= T::ENEMY_PICK_SPIN_TOO_CLOSE_SCALE;
+        candidates[candidateCount++] = { EnemyAttackKind::TailSpin, w };
+    }
+    // 噛みつきは射程が短いため、近いときだけ候補に入れる。遠くから出しても当たらず、予兆を読む意味がなくなる
+    // 足を止めて様子を見る相手には、予兆の短い噛みつきを出しやすくする
+    if (distance <= T::ENEMY_BITE_HIT_RANGE)
+    {
+        double w = T::ENEMY_PICK_WEIGHT_BITE;
+        if (playerMotion == player::MotionState::Idle)
+            w *= T::ENEMY_PICK_BITE_IDLE_SCALE;
+        candidates[candidateCount++] = { EnemyAttackKind::Bite, w };
+    }
+    // 近い相手にも、ときどき火球と突進を出す。離れたときだけに限ると、近くにいれば来ないと覚えられる
+    // 離れた相手への攻撃と同じ待ち時間を使い、近くで出した直後に遠くからまた出す連発を防ぐ (待ち時間は selectNextAttack で入れる)
+    if (canUseRangedAttack())
+    {
+        // 火球は、顎の下の相手には飛び退いて間合いを取ってから吐く (beginChosenAttack)
+        candidates[candidateCount++] = { EnemyAttackKind::Fireball, T::ENEMY_PICK_WEIGHT_CLOSE_FIREBALL };
+        candidates[candidateCount++] = { EnemyAttackKind::Charge, T::ENEMY_PICK_WEIGHT_CLOSE_CHARGE };
+    }
+
+    double weights[MAX_CANDIDATES] = {};
+    double total = 0.0;
+    for (int i = 0; i < candidateCount; ++i)
+    {
+        const size_t kindIndex = static_cast<size_t>(candidates[i].kind);
+        double w = candidates[i].weight;
+        // 直前に実際に出した攻撃は選ばない
+        // m_attackKind とは比べない。選んだのに咆哮や怯みで取りやめた攻撃が入っていることがあり、その1つ前に出した攻撃が続いてしまう
+        if (m_hasStartedAttack && candidates[i].kind == m_lastStartedAttackKind)
+            w = 0.0;
+        // 最近よく出した攻撃ほど出にくくする
+        else if (kindIndex < ATTACK_KIND_COUNT)
+            w /= 1.0 + T::ENEMY_PICK_RECENT_PENALTY * m_recentAttackUse[kindIndex];
+        weights[i] = w;
+        total += w;
+    }
+    // 候補がすべて重み 0 になることは無いが (候補は3つ以上で、0 にするのは直前の1つだけ)、念のため叩き付けにする
+    if (total <= 0.0)
+        return EnemyAttackKind::Slam;
+
+    const size_t picked = m_attackRandom.weightedIndex(
+        std::span<const double>(weights, static_cast<size_t>(candidateCount)));
+    return candidates[picked].kind;
 }
 
 //----------------------------------------------------------------------------
@@ -675,7 +760,14 @@ void enemy::update(uint64_t dt)
     }
     // 怒っている時間を減らす。切れたら普通の動きへ戻る
     m_rageSeconds = std::max(0.0f, m_rageSeconds - deltaSec);
-    m_rangedCooldown = std::max(0.0f, m_rangedCooldown - deltaSec);
+    // 離れた相手への攻撃の待ち時間は、その攻撃を出し終わってから数える
+    // 出している最中から数えると、近くから突進して遠くで止まった時点で待ち時間が明けていて、すぐ火球が続いてしまう
+    const bool rangedAttackInProgress =
+        (m_attackKind == Combat::EnemyAttackKind::Fireball || m_attackKind == Combat::EnemyAttackKind::Charge) &&
+        (m_motionState == MotionState::Windup || m_motionState == MotionState::Active ||
+         m_motionState == MotionState::Recovery || (m_motionState == MotionState::Retreat && m_spacingHop));
+    if (!rangedAttackInProgress)
+        m_rangedCooldown = std::max(0.0f, m_rangedCooldown - deltaSec);
     // 攻撃を当てない時間が続くと怯み値は減っていく
     m_posture = std::max(
         0.0f, m_posture - Combat::Tuning::ENEMY_POSTURE_RECOVERY_PER_SECOND * deltaSec);
@@ -949,7 +1041,9 @@ void enemy::update(uint64_t dt)
             {
                 m_spacingBraking = true;
             }
-            driveLocomotion(m_spacingBraking ? 0.0f : -SPACING_SPEED * moveSpeedScale(),
+            // 火球の前の飛び退きは、普通の後退と同じ速さで一気に下がる。ほかは数歩で下がる後ろ歩き
+            const float spacingSpeed = m_spacingHop ? RETREAT_SPEED : SPACING_SPEED;
+            driveLocomotion(m_spacingBraking ? 0.0f : -spacingSpeed * moveSpeedScale(),
                 deltaSec, RETREAT_ACCEL, BRAKE_DECEL);
             if (m_spacingBraking && std::abs(m_locomotionSpeed) <= BRAKE_DONE_SPEED)
             {
@@ -1353,6 +1447,7 @@ void enemy::changeState(MotionState nextState)
     // 間合いの取り直しの最中に怯み・咆哮などで状態が変わったら、選んであった攻撃は取り消す
     m_spacingDistance = 0.0f;
     m_spacingBraking = false;
+    m_spacingHop = false;
     // 止まった状態から周回の歩きへ入るかを決め、入るときは歩き出しをゆっくりにする
     // 後ずさりの勢いが残っているときは、そのまま歩きへつなぐ
     m_circleFromStill = nextState == MotionState::Circle && std::abs(m_locomotionSpeed) < 1.0f;
@@ -1381,6 +1476,16 @@ void enemy::enterWindup(const Vector3& targetPosition)
     changeState(MotionState::Windup);
     if (m_attackKind == Combat::EnemyAttackKind::TailSpin)
         chooseTailSpinSign(targetPosition);
+
+    // 実際に出した攻撃として覚える。選んでも、下がって間合いを取り直す間に咆哮や怯みで取りやめることがあるため、選んだ時点ではなくここで覚える
+    m_lastStartedAttackKind = m_attackKind;
+    m_hasStartedAttack = true;
+    // 最近出した回数を減らしてから、今回の攻撃に 1 を足す
+    for (float& use : m_recentAttackUse)
+        use *= Combat::Tuning::ENEMY_PICK_RECENT_DECAY;
+    const size_t startedIndex = static_cast<size_t>(m_attackKind);
+    if (startedIndex < ATTACK_KIND_COUNT)
+        m_recentAttackUse[startedIndex] += 1.0f;
 }
 
 //----------------------------------------------------------------------------

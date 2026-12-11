@@ -298,6 +298,59 @@ inline constexpr float ENEMY_SPIN_KNOCKBACK_SECONDS = 0.48f;
 
 //!@}
 //============================================================================
+//! @name 近接攻撃の選び方 (重み)
+//! @detail 候補ごとに重みを決め、重みに比例した確率で選ぶ。重みは基本値に状況の倍率を掛けて求める
+//!         直前と同じ攻撃は選ばない。最近よく出した攻撃ほど重みを下げ、同じ攻撃ばかりにならないようにする
+//============================================================================
+//!@{
+
+//! 基本の重み。尾回転は危ない向きが他と逆の攻撃のため、出過ぎないよう少し低くする
+inline constexpr float ENEMY_PICK_WEIGHT_SLAM = 1.0f;
+inline constexpr float ENEMY_PICK_WEIGHT_SWEEP = 1.0f;
+inline constexpr float ENEMY_PICK_WEIGHT_TAIL_SPIN = 0.8f;
+inline constexpr float ENEMY_PICK_WEIGHT_BITE = 1.0f;
+
+//! 叩き付けが届かない距離 (ENEMY_HIT_RANGE より遠い) での叩き付けの倍率。届かない攻撃は出しにくくする
+inline constexpr float ENEMY_PICK_SLAM_OUT_OF_RANGE_SCALE = 0.4f;
+
+//! 叩き付けが届かない距離での薙ぎ払いの倍率。この距離で届く正面の攻撃は薙ぎ払いだけのため
+inline constexpr float ENEMY_PICK_SWEEP_FAR_SCALE = 1.8f;
+
+//! 走っている相手への薙ぎ払いの倍率。射程が広く、動き回る相手を捉えやすい
+inline constexpr float ENEMY_PICK_SWEEP_RUNNING_SCALE = 1.5f;
+
+//! 止まっている相手への噛みつきの倍率。予兆が短い攻撃で、足を止めて様子を見る相手を咎める
+inline constexpr float ENEMY_PICK_BITE_IDLE_SCALE = 1.6f;
+
+//! 尾回転の当たらない懐 (ENEMY_SPIN_MIN_HIT_RANGE より近い) での尾回転の倍率
+//! 0 にはしない。近ければ必ず安全になると、踏み込むだけで済んでしまうため
+inline constexpr float ENEMY_PICK_SPIN_TOO_CLOSE_SCALE = 0.5f;
+
+//! 怒っている間の叩き付けの倍率。怒っている間は2連になり、最も見せたい攻撃になる
+inline constexpr float ENEMY_PICK_SLAM_RAGE_SCALE = 1.4f;
+
+//! 近い相手へ火球と突進を出す重み。離れた相手への攻撃の待ち時間が明けているときだけ候補に入れる
+//! 離れたときにしか出さないと「近くにいれば火球と突進は来ない」と覚えられるため、低い重みで混ぜる
+inline constexpr float ENEMY_PICK_WEIGHT_CLOSE_FIREBALL = 0.3f;
+inline constexpr float ENEMY_PICK_WEIGHT_CLOSE_CHARGE = 0.3f;
+
+//! 火球をその場で吐いてよい最も近い距離。これより近い相手には、後ろへ飛び退いて間合いを取ってから吐く
+//! 火球は口から相手の足元へ吐くため、相手が口より手前 (顎の下) にいると狙いが後ろ向きになり、首を曲げられる角度で止められて前へ外れる
+//! ワイバーンの口は中心から約 38.5 (この表の距離の単位) にあり、口より少し先にいて爆発が届く距離にする
+inline constexpr float ENEMY_CLOSE_FIREBALL_MIN_DISTANCE = 45.0f;
+
+//! 飛び退いてから火球を吐くときに、下がって取る距離
+//! 飛び退いた後の予兆の間にもう一度懐へ踏み込めば、顎の下になって外せる。予兆を見て踏み込む避け方として残す
+inline constexpr float ENEMY_CLOSE_FIREBALL_STAND_DISTANCE = 52.0f;
+
+//! 最近出した攻撃の重みを下げる強さ。重みを 1 / (1 + 強さ × 最近の回数) 倍にする
+inline constexpr float ENEMY_PICK_RECENT_PENALTY = 0.8f;
+
+//! 攻撃を1回選ぶごとに、最近の回数を何倍に減らすか。小さいほど早く忘れる
+inline constexpr float ENEMY_PICK_RECENT_DECAY = 0.5f;
+
+//!@}
+//============================================================================
 //! @name 離れた相手への攻撃の選び方
 //============================================================================
 //!@{

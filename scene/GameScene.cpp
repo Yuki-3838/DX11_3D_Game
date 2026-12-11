@@ -1341,6 +1341,23 @@ void GameScene::UpdateEnemyIntro(float deltaSeconds)
         }
         // 調整用: enemy_passive=1 で敵を攻撃させない(プレイヤーの攻撃モーションを落ち着いて見るため)
         m_enemies.front()->setPassive(GetDevSetting("enemy_passive", "0") == "1");
+        // 敵の攻撃の選び方の乱数。既定では実行のたびに変わる
+        // 調整・撮影用: enemy_ai_seed で固定する。自動のプレイヤーの試合は、比べられるよう auto_play_seed と試合の番号から決める
+        {
+            const std::string aiSeed = GetDevSetting("enemy_ai_seed", "");
+            if (!aiSeed.empty())
+            {
+                try { m_enemies.front()->reseedAttackRandom(std::stoull(aiSeed)); }
+                catch (...) {}
+            }
+            else if (m_autoPlayLevel >= 0)
+            {
+                uint64_t seedBase = 1;
+                try { seedBase = std::stoull(GetDevSetting("auto_play_seed", "1")); }
+                catch (...) {}
+                m_enemies.front()->reseedAttackRandom(seedBase * 7919u + static_cast<uint64_t>(g_autoPlayFightIndex));
+            }
+        }
         // 調整・撮影用: rage_at_start=1 で戦闘開始と同時に怒らせる
         // 実際に怒らせるには260ダメージ分殴る必要があり、咆哮や怒り中の動きを見るのに時間がかかるため
         if (GetDevSetting("rage_at_start", "0") == "1")
@@ -5581,6 +5598,10 @@ AutoPlay::Action GameScene::UpdateAutoPlay(float deltaSeconds)
     p.attacking = m_combat.IsPlayerAttacking();
     p.comboStep = m_combat.GetPlayerComboStep();
     p.enemyPosition = foe.getSRT().pos;
+    // 口の位置と飛んでいる火球。人も口に溜まる火と飛んでくる火球を見て、届く時を読む
+    p.mouthPosition = m_enemyMouthPosition;
+    p.mouthValid = m_enemyMouthValid;
+    p.fireballFlying = m_enemyFireball.GetFlyingBall(p.fireballPosition, p.fireballVelocity);
     p.enemyYaw = foe.getSRT().rot.y;
     p.stateTime = foe.getStateTime();
     p.recoverySeconds = foe.getRecoveryDuration();

@@ -124,6 +124,15 @@ struct Perception
     //! 敵の体 (受ける形) のうち、プレイヤーに最も近い点と、その点までの水平の距離
     DirectX::SimpleMath::Vector3 nearestBodyPoint{};
     float bodyDistance = 0.0f;
+
+    //! 敵の口の位置。火球はここから吐かれる。人も口に溜まる火を見て、吐かれる位置と時を読む
+    DirectX::SimpleMath::Vector3 mouthPosition{};
+    bool mouthValid = false;
+
+    //! 飛んでいる火球。人も飛んでくる火球を見て、届く時を読む
+    bool fireballFlying = false;
+    DirectX::SimpleMath::Vector3 fireballPosition{};
+    DirectX::SimpleMath::Vector3 fireballVelocity{};
 };
 
 //--------------------------------------------------------------
@@ -199,7 +208,8 @@ public:
         //---- 回避 ----
         float tti = 0.0f;
         int strike = -1;
-        const bool fireballFlying = m_instance.fireballInFlight && p.phase == EnemyPhase::Recovery &&
+        // 火球は吐いた後も飛び続け、敵が隙に入ってから届くことがある。飛んでいる間は避ける対象として残す
+        const bool fireballFlying = p.fireballFlying && p.phase == EnemyPhase::Recovery &&
             p.attackKind == Combat::EnemyAttackKind::Fireball;
         const bool threatened = (p.phase == EnemyPhase::Windup || p.phase == EnemyPhase::Active || fireballFlying) &&
             NextStrike(p, centerDistance, tti, strike);
@@ -316,9 +326,7 @@ private:
         float windupStartTime = 0.0f;
         float activeStartYaw = 0.0f;
         float activeStartTime = 0.0f;    //!< 判定が出始めた時刻 (m_time)
-        float fireballEta = 0.0f;        //!< 火球を吐いてから届くまでの時間 (吐いた瞬間の距離から求める)
         bool sawActive = false;
-        bool fireballInFlight = false;   //!< 吐いた火球がまだ飛んでいる (敵はもう隙に入っている)
         int dodgeSide = 1;
         int dodgeStyle = 0;    //!< 0 は横、1 は敵から離れる、2 は敵の方
     };
@@ -382,12 +390,7 @@ private:
             m_instance.activeStartYaw = p.enemyYaw;
             m_instance.activeStartTime = m_time;
             m_instance.sawActive = true;
-            const float distance = Flat(p.playerPosition - p.enemyPosition).Length();
-            m_instance.fireballEta = std::max(0.05f, (distance - 15.0f) / Combat::Tuning::ENEMY_FIREBALL_SPEED);
         }
-        // 火球は吐いた後も飛び続け、敵が隙に入ってから届くことがある。届くまでは避ける対象として残す
-        if (p.phase == EnemyPhase::Recovery && m_prevPhase == EnemyPhase::Active)
-            m_instance.fireballInFlight = p.attackKind == Combat::EnemyAttackKind::Fireball;
         m_prevPhase = p.phase;
     }
 
@@ -417,12 +420,53 @@ private:
             strikes.push_back(Combat::Tuning::ENEMY_SWEEP_FIRST_HIT_TIME);
             break;
         case Combat::EnemyAttackKind::Fireball:
-            strikes.push_back(m_instance.sawActive ? m_instance.fireballEta
-                : std::max(0.05f, (centerDistance - 15.0f) / Combat::Tuning::ENEMY_FIREBALL_SPEED));
+        {
+            // 届くまでの時間を、口の位置と飛んでいる火球から求める
+            // 敵の中心からの距離で見積もると、大きい敵では口が前へ出ている分だけ実際より遅く見積もり、避けるのが間に合わない
+            float flight = 0.0f;
+            if (p.fireballFlying)
+            {
+                // 飛んでいる火球が足元へ最も近づくまでの時間
+                const float speedSq = p.fireballVelocity.LengthSquared();
+                if (speedSq < 1.0e-4f)
+                    return false;
+                flight = std::max(0.0f,
+                    (p.playerPosition - p.fireballPosition).Dot(p.fireballVelocity) / speedSq);
+                strikes.push_back(activeTime + flight);
+                break;
+            }
+            // 吐いた後で火球がもう無ければ、着弾し終わっている
+            if (m_instance.sawActive)
+                return false;
+            // 吐く前: 予兆の残りに、口から足元まで飛ぶ時間を足す
+            const DirectX::SimpleMath::Vector3 from = p.mouthValid ? p.mouthPosition : p.enemyPosition;
+            flight = (p.playerPosition - from).Length() / Combat::Tuning::ENEMY_FIREBALL_SPEED;
+            strikes.push_back(flight);
             break;
+        }
         case Combat::EnemyAttackKind::Charge:
-            strikes.push_back(0.09f + std::max(0.0f, centerDistance - 30.0f) / Combat::Tuning::ENEMY_CHARGE_SPEED);
+        {
+            // 突進は走る体がプレイヤーに触れたときに当たる。体の表面までの距離を、走る速さで割って届く時を求める
+            // 敵の中心からの距離で見積もると、大きい敵では体が前へ出ている分だけ実際より遅く見積もる
+            // 近い相手には走り出した瞬間に体が触れて当たるため、届く時は判定の出始め (0) になる
+            // 走る速さは敵の大きさの倍率で伸びる (enemy::moveInFacingDirection)
+            constexpr float TOUCH_DISTANCE = 4.0f;
+            const float runSpeed = Combat::Tuning::ENEMY_CHARGE_SPEED * Combat::EnemyReachScale();
+            const float gap = std::max(0.0f, p.bodyDistance - TOUCH_DISTANCE);
+            // 走り出しは ENEMY_CHARGE_ACCEL_SECONDS かけて最高速に上がるため、離れていれば少し遅れて届く
+            const float travel = gap / std::max(1.0f, runSpeed);
+            if (p.phase == EnemyPhase::Windup)
+            {
+                const float accelDelay = gap > 0.0f ? Combat::Tuning::ENEMY_CHARGE_ACCEL_SECONDS / 3.0f : 0.0f;
+                strikes.push_back(accelDelay + travel);
+            }
+            else
+            {
+                // 走っている最中は今の体の位置から測るため、今の時刻に残りの時間を足す
+                strikes.push_back(activeTime + travel);
+            }
             break;
+        }
         case Combat::EnemyAttackKind::TailSpin:
             if (centerDistance < Combat::Tuning::ENEMY_SPIN_MIN_HIT_RANGE)
                 return false;
