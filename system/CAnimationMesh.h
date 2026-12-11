@@ -169,6 +169,28 @@ protected:
 
     //!@}
     //--------------------------------------------------------------
+    //! @name 布として揺らす部分
+    //--------------------------------------------------------------
+    //!@{
+
+    //! 布を折り曲げる関節1つ。付け根から下へ並べる
+    struct ClothJoint
+    {
+        Vector3 pivot{};       //!< 折り曲げる中心（休止姿勢のモデル空間）
+        float lift = 0.0f;     //!< 下の部分を後ろへ持ち上げる角度（ラジアン）
+        float sway = 0.0f;     //!< 下の部分を横へ振る角度（ラジアン）
+        int boneIndex = -1;    //!< この関節より下の部分を動かす、定数バッファーの行列の添字
+    };
+
+    std::vector<ClothJoint> m_clothJoints{};    //!< 布の関節。空なら布を揺らさない
+    std::string m_clothAnchorBone{};            //!< 布の付け根が付いて動く骨
+
+    //! 頂点を休止姿勢のモデル空間へ移す行列。付け根の骨のオフセット行列と休止姿勢の行列の積
+    Matrix4x4 m_clothRestMatrix = Matrix4x4::Identity;
+    Matrix4x4 m_clothRestInverse = Matrix4x4::Identity;    //!< m_clothRestMatrix の逆行列
+
+    //!@}
+    //--------------------------------------------------------------
     //! @name 剣の設定の読み込み
     //--------------------------------------------------------------
     //!@{
@@ -622,6 +644,44 @@ public:
     //!         行ベクトルの規約のため、加える回転 × クリップのローカル行列 の順で掛け、骨の根元を中心に回ります。
     //!         毎フレーム呼んでください。加えるのをやめるときは、前回加えた分を取り消すために空の表で呼んでください。Update はクリップにキーがある骨しか書き換えないため、キーがない骨には前のフレームの姿勢が残り、加え続けると回転が積み重なります。
     bool AddBoneLocalRotations(const std::unordered_map<std::string, Matrix4x4>& localRotations);
+
+    //!@}
+    //--------------------------------------------------------------
+    //! @name 布として揺らす部分
+    //--------------------------------------------------------------
+    //!@{
+
+    //! 布として揺らす部分の決め方
+    struct ClothSetup
+    {
+        std::string meshName;                  //!< 揺らすサブセットのメッシュの名前
+        std::string anchorBone;                //!< 布の付け根が付いて動く骨
+        float topHeight = 0.0f;                //!< 揺れ始める高さ（休止姿勢のモデル空間）。これより上の頂点は元の骨のまま
+        int jointCount = 4;                    //!< 揺れ始める高さから布の下の端までに置く関節の数
+        std::vector<std::string> keepBones;    //!< この骨に重みを持つ頂点は揺らさない。腕に掛かった布が腕と離れないようにする
+    };
+
+    //  布として揺らす部分の頂点を、付け根の骨から下へ並べた関節の行列へ付け替える
+    //! @param  [in] setup 揺らす部分の決め方
+    //! @retval true  付け替えた
+    //! @retval false 骨かサブセットが無い、または揺らす頂点が無い
+    //! @detail 頂点バッファーを作る前に変えるため、InitRenderResources の前に呼びます。
+    //!         揺れ始める高さの近くでは元の骨の重みから関節の重みへ少しずつ移し、布の継ぎ目が折れて見えないようにします。
+    bool SetupCloth(const ClothSetup& setup);
+
+    //  布の関節の数を返す
+    int GetClothJointCount() const { return static_cast<int>(m_clothJoints.size()); }
+
+    //  布の関節の角度を決める
+    //! @param [in] joint 関節の番号。0 が付け根
+    //! @param [in] lift  下の部分を後ろへ持ち上げる角度（ラジアン）。付け根からの角度ではなく、1つ上の関節からの角度
+    //! @param [in] sway  下の部分を横へ振る角度（ラジアン）。正でモデルの +X の側
+    void SetClothJointAngles(int joint, float lift, float sway);
+
+    //  布の関節の行列を、定数バッファーへ書き込む行列の配列へ書き込む
+    //! @param [out] bonecombarray 書き込み先の行列の配列
+    //! @detail 付け根の骨の今の行列を使うため、姿勢を決め終えた後、定数バッファーを更新する前に呼びます。
+    void WriteClothMatrices(BoneCombMatrix& bonecombarray) const;
 
     //!@}
     //--------------------------------------------------------------
