@@ -148,6 +148,10 @@ public:
     //!         別々に持つと、見た目は止まっているのに当たるといったずれが生じます。
     void SetEnemySpinHalfTurns(int halfTurns) { m_enemySpinHalfTurns = halfTurns; }
 
+    //  敵の叩き付けを、右と左の2連として判定するかを設定する。敵AIで攻撃を選んだときの値を毎フレーム渡す
+    //! @param  [in] slamCombo true なら判定時間を Combat::EnemySlamComboActiveSeconds にし、振り下ろしごとに1回ずつ当てる
+    void SetEnemySlamCombo(bool slamCombo) { m_enemySlamCombo = slamCombo; }
+
     //  プレイヤーが走っているかを設定する。Update() の前に設定する
     //! @param [in] sprinting 走りながら弱攻撃を押すとダッシュ攻撃になる
     void SetPlayerSprinting(bool sprinting) { m_playerSprinting = sprinting; }
@@ -582,6 +586,7 @@ private:
 
     float m_enemyFacingYaw = 0.0f;    //!< 敵のヨー角(ラジアン)
     int m_enemySpinHalfTurns = 1;     //!< 尾回転の半回転の回数
+    bool m_enemySlamCombo = false;    //!< 叩き付けの2連。叩き付け以外の攻撃では参照しない
     bool m_playerSprinting = false;
 
     //!@}

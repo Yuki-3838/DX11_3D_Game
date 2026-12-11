@@ -2225,6 +2225,8 @@ void GameScene::update(uint64_t deltatime)
         // 尾回転は半回転の回数で判定の長さと「一拍で止まっている時間」が変わる
         // 敵AIが決めた回数をそのまま渡し、判定側も同じ計算をする
         m_combat.SetEnemySpinHalfTurns(m_enemies.front()->getSpinHalfTurns());
+        // 叩き付けの2連も、判定の長さと当たる回数を敵AIで攻撃を選んだときの値にそろえる
+        m_combat.SetEnemySlamCombo(m_enemies.front()->isSlamCombo());
         m_combat.SetPlayerSprinting(playerWasRunning);
         // 吹き飛ばされている間は無敵にする。飛ばされた先で次の攻撃に拾われ続けると、
         // 1回の読み違えで何もできないまま体力を削り切られてしまう
@@ -3718,6 +3720,16 @@ void GameScene::UpdateEnemyAnimation(float deltaSeconds)
         (state == enemy::MotionState::Windup ||
          state == enemy::MotionState::Active ||
          state == enemy::MotionState::Recovery);
+    // 怒っている間の叩き付けの2連。2発目は右前脚のクリップの姿勢を左右反転して、左前脚で振り下ろす
+    // 左前脚の判定が出る時刻より、振り上げて見せる長さだけ前から反転し、攻撃の終わりまで反転したまま続ける
+    const bool slamCombo = clipDrivenAttack && attackBinding != nullptr &&
+        attackBinding->comboClipStart > 0.0f && m_enemies.front()->isSlamCombo();
+    // 予兆の開始から、左前脚の判定が出るまでの時間（秒）
+    const float comboSecondHitStart =
+        Combat::Tuning::ENEMY_ANTICIPATION + Combat::EnemySlamComboSecondStartSeconds();
+    const float comboMirrorStart = comboSecondHitStart - Combat::Tuning::ENEMY_SLAM_COMBO_SECOND_WINDUP;
+    const bool slamComboMirrored = slamCombo &&
+        m_enemies.front()->getAttackElapsedSeconds() >= comboMirrorStart;
     constexpr float recoveryPoseHoldSeconds = 0.4f;
     // 尾回転はここに入れない。攻撃クリップ(頭の振り下ろし)の最後の姿勢で止まってしまい、
     // 回り終わった直後だけ別の攻撃の形になる
@@ -3870,7 +3882,25 @@ void GameScene::UpdateEnemyAnimation(float deltaSeconds)
                 // 「当たる瞬間」に専用クリップの impact が来るよう、溜めと戻りを別々の速さで伸び縮みさせる
                 const float gameImpact = (clip.impact - clip.clipStart) / clip.playbackRate;
                 const float gameEnd = clip.ClipPlaySeconds();
-                if (elapsed <= gameImpact)
+                // 2連の2発目が当たる瞬間（予兆の開始からの秒）。1発目と同じく、判定が出てから FirstHitSeconds 後
+                const float comboImpact = comboSecondHitStart + clip.FirstHitSeconds();
+                if (slamComboMirrored && elapsed <= comboImpact)
+                {
+                    // 2発目は振り上げの途中 (comboClipStart) から再生し、当たる瞬間に impact が来るよう伸び縮みさせる
+                    const float t = comboImpact > comboMirrorStart
+                        ? (elapsed - comboMirrorStart) / (comboImpact - comboMirrorStart)
+                        : 1.0f;
+                    clipTime = attackBinding->comboClipStart + (attackBinding->impact - attackBinding->comboClipStart) * t;
+                }
+                else if (slamComboMirrored)
+                {
+                    // 2発目を振り下ろした後は、1発目と同じ速さで clipEnd まで戻す
+                    const float t = gameEnd > gameImpact
+                        ? std::min((elapsed - comboImpact) / (gameEnd - gameImpact), 1.0f)
+                        : 1.0f;
+                    clipTime = attackBinding->impact + (attackBinding->clipEnd - attackBinding->impact) * t;
+                }
+                else if (elapsed <= gameImpact)
                 {
                     const float t = gameImpact > 0.0f ? elapsed / gameImpact : 1.0f;
                     clipTime = attackBinding->clipStart + (attackBinding->impact - attackBinding->clipStart) * t;
@@ -4253,6 +4283,15 @@ void GameScene::UpdateEnemyAnimation(float deltaSeconds)
     // このフレームの姿勢に混ぜた、つなぎ元の割合(尾回転を途中で抜けたつなぎの間だけ使う)
     float spinExitYawWeight = 0.0f;
 
+    // 左右反転へ切り替える最初のフレームでは、クリップを当てる前の骨の行列 (直前のフレームの右前脚の姿勢) を残し、反転後の姿勢へ短くつなぐ
+    // 残さずに切り替えると、右前脚を下ろした姿勢から左前脚を上げた姿勢へ1フレームで移る
+    if (slamComboMirrored && !m_enemyComboMirrored)
+    {
+        m_enemyComboBlendFromPose = m_enemyAnimationMesh->CaptureCurrentLocalPose();
+        m_enemyComboBlendTime = 0.0f;
+    }
+    m_enemyComboMirrored = slamComboMirrored;
+
     bool blendedIntroThisUpdate = false;
     if (animation != nullptr)
     {
@@ -4354,6 +4393,27 @@ void GameScene::UpdateEnemyAnimation(float deltaSeconds)
         m_enemyAnimationMesh->UpdateManualPose(m_enemyBoneComb, {});
         m_enemyLastPoseUsableAsBlendFrom = false;
     }
+    // 叩き付けの2連の2発目は、右前脚のクリップを当てた姿勢を左右反転して、左前脚で振り下ろす姿勢にする
+    // 首の構えや前足を地面に残す IK より前に反転し、後から足す動きは反転後の姿勢に重ねる
+    if (m_enemyComboMirrored && animation == attackAnimation &&
+        m_enemyAnimationMesh->MirrorCurrentPose(m_enemyBoneComb) &&
+        m_enemyComboBlendTime < ENEMY_COMBO_MIRROR_BLEND_SECONDS)
+    {
+        m_enemyComboBlendTime += std::max(deltaSeconds, 0.0f);
+        const float blendRate = std::clamp(m_enemyComboBlendTime / ENEMY_COMBO_MIRROR_BLEND_SECONDS, 0.0f, 1.0f);
+        const std::unordered_map<std::string, Matrix4x4> mirroredPose =
+            m_enemyAnimationMesh->CaptureCurrentLocalPose();
+        std::unordered_map<std::string, Matrix4x4> blendedPose;
+        blendedPose.reserve(mirroredPose.size());
+        for (const auto& [boneName, mirroredLocal] : mirroredPose)
+        {
+            const auto from = m_enemyComboBlendFromPose.find(boneName);
+            blendedPose.emplace(boneName, from != m_enemyComboBlendFromPose.end()
+                ? CAnimationMesh::BlendLocalMatrix(from->second, mirroredLocal, blendRate)
+                : mirroredLocal);
+        }
+        m_enemyAnimationMesh->ApplyLocalPose(m_enemyBoneComb, blendedPose, {});
+    }
     m_enemies.front()->setSpinExitYawWeight(spinExitYawWeight);
     m_enemySpinExitYawWeightLast = spinExitYawWeight;
     if (spinExitYawWeight <= 0.0f)
@@ -4426,14 +4486,19 @@ void GameScene::UpdateEnemyAnimation(float deltaSeconds)
         m_enemyHopOffsetY = hopProgress >= 0.0f
             ? ENEMY_SPIN_HOP_HEIGHT * 4.0f * hopProgress * (1.0f - hopProgress)
             : 0.0f;
+        // 叩き付けの2連では、2発目の前に体が向き直って間合いを詰め直すため、振り上げる前左の足のほかの3本を地面に留める
+        // 判定が終わるまで留め、隙に入ってから元の位置へ踏み戻す。振り下ろしの最中に足を踏み戻すと、爪の動きより足の動きが目立つ
+        const bool slamComboFootPlant = m_enemyFootPlantEnabled && m_enemyComboMirrored && !enemyDead &&
+            state == enemy::MotionState::Active;
         ApplyEnemyFootPlant(
             (m_enemyFootPlantEnabled && tailSpinAttack && !enemyDead && !spinFromClip &&
                 (state == enemy::MotionState::Windup || state == enemy::MotionState::Active)) ||
-                enemyTurnFootPlant,
+                enemyTurnFootPlant || slamComboFootPlant,
             spinning,
             hopProgress,
             enemyTurnFootPlant,
-            deltaSeconds);
+            deltaSeconds,
+            slamComboFootPlant ? ENEMY_SLAM_COMBO_PLANT_MASK : ENEMY_ALL_FEET_MASK);
     }
     // 敵の静的AABBだけでは、スキニングで脚や胴が沈んだ姿勢のときに
     // 実頂点の最下点を拾えない。描画専用の接地オフセットだけを現在姿勢に
@@ -6475,6 +6540,26 @@ void GameScene::init()
         m_enemyRoarAnimation != nullptr,
         std::any_of(m_enemyAttackClipAnimations.begin(), m_enemyAttackClipAnimations.end(),
             [](const aiAnimation* clip) { return clip != nullptr; }));
+    // 懐の相手には、攻撃ごとのクリップで振る部位が届く距離まで下がってから振る
+    // クリップを読み込めなかった攻撃は共通のクリップで頭を振るため、間合いを取り直さない
+    for (const Combat::EnemyAttackKind kind :
+        { Combat::EnemyAttackKind::Slam, Combat::EnemyAttackKind::Bite, Combat::EnemyAttackKind::Sweep })
+    {
+        const EnemyAttackClipBinding* binding = EnemyAttackBindingFor(kind);
+        enemy::setAttackStandDistance(kind,
+            binding != nullptr ? binding->minStandDistance : 0.0f,
+            binding != nullptr ? binding->standDistance : 0.0f);
+    }
+    // 怒っている間の叩き付けの2連は、2発目の左前脚の振り下ろしを右前脚のクリップの左右反転で見せる
+    // 叩き付けの専用クリップ、左右の骨の組、左前脚の爪の骨が揃うモデルでだけ出す
+    {
+        const EnemyAttackClipBinding* slamBinding = EnemyAttackBindingFor(Combat::EnemyAttackKind::Slam);
+        enemy::setSlamComboEnabled(slamBinding != nullptr && slamBinding->comboClipStart > 0.0f &&
+            slamBinding->strikePart == EnemyStrikePart::RightClaw &&
+            m_enemyProfile->HasBone(EnemyBone::LeftClaw) && m_enemyProfile->HasBone(EnemyBone::FrontLowerL) &&
+            m_enemyAnimationMesh != nullptr && m_enemyAnimationMesh->CanMirrorPose());
+    }
+    m_enemyComboMirrored = false;
     m_enemyGenericBlend = false;
     LogStartup("game: enemy clips loaded");
     m_enemyPreviousTimeDrivenClip = nullptr;
@@ -7467,7 +7552,7 @@ void GameScene::PushEnemyBodyOutOfWalls()
 //! 体が回る間、地面に着いた足を留め、離れすぎた足を持ち上げて踏み替えさせる
 //----------------------------------------------------------------------------
 void GameScene::ApplyEnemyFootPlant(
-    bool active, bool frontAirborne, float hopProgress, bool turnInPlace, float deltaSeconds)
+    bool active, bool frontAirborne, float hopProgress, bool turnInPlace, float deltaSeconds, unsigned plantMask)
 {
     if (!m_enemyAnimationMesh || !m_enemyProfile || m_enemies.empty() || !m_enemies.front())
         return;
@@ -7516,6 +7601,11 @@ void GameScene::ApplyEnemyFootPlant(
         }
     };
 
+    // 留めるのをやめた後も、足を元の位置へ戻しきるまでは、留めていた間と同じ足の組を扱う
+    if (active)
+        m_enemyFootPlantMask = plantMask;
+    else
+        plantMask = m_enemyFootPlantMask;
     // 入りはすぐ効かせる(留める場所が前の更新の足の位置なので、効かせても足は飛ばない)
     const bool starting = active && m_enemyFootPlantWeight <= 0.0f;
     if (active)
@@ -7550,7 +7640,7 @@ void GameScene::ApplyEnemyFootPlant(
         }
         for (int i = 0; i < 4; ++i)
         {
-            if (!m_enemyFootLastWorldValid[i])
+            if (!m_enemyFootLastWorldValid[i] || (plantMask & (1u << i)) == 0)
                 continue;
             EnemyPlantedFoot& foot = m_enemyPlantedFeet[i];
             foot = EnemyPlantedFoot{};
@@ -7682,6 +7772,12 @@ void GameScene::ApplyEnemyFootPlant(
             continue;
         m_enemyFootClipModel[i] = toeModel;
         m_enemyFootClipModelValid[i] = true;
+        // 留めない足はクリップの動きのまま描き、体の高さを決める足にも数えない
+        if ((plantMask & (1u << i)) == 0)
+        {
+            foot = EnemyPlantedFoot{};
+            continue;
+        }
         // クリップのままの足の位置(ワールド)と、体の回転・移動だけでその位置が動く速さ(クリップの足運びは含めない)
         const Vector3 natural = Vector3::Transform(toeModel, modelToWorld);
         Vector3 carried = (natural - Vector3::Transform(toeModel, prevModelToWorld)) / dt;
@@ -8044,6 +8140,8 @@ bool GameScene::GetEnemyStrikeSegment(EnemyStrikePart part, Vector3& root, Vecto
     case EnemyStrikePart::RightClaw:
         // 前脚の脛から爪の先まで
         return GetEnemyBoneWorld(EnemyBone::FrontLowerR, root) && GetEnemyBoneWorld(EnemyBone::RightClaw, tip);
+    case EnemyStrikePart::LeftClaw:
+        return GetEnemyBoneWorld(EnemyBone::FrontLowerL, root) && GetEnemyBoneWorld(EnemyBone::LeftClaw, tip);
     case EnemyStrikePart::Tail:
     {
         Vector3 tail2{};
@@ -8062,6 +8160,19 @@ bool GameScene::GetEnemyStrikeSegment(EnemyStrikePart part, Vector3& root, Vecto
         tip = m_enemyMouthPosition + (m_enemyMouthPosition - root) * m_enemyProfile->headTrailExtend;
         return true;
     }
+}
+
+//----------------------------------------------------------------------------
+//! 叩き付け・噛みつき・薙ぎ払いで、いま振っている部位を返す
+//----------------------------------------------------------------------------
+EnemyStrikePart GameScene::GetEnemyAttackStrikePart(const EnemyAttackClipBinding* binding) const
+{
+    if (binding == nullptr)
+        return EnemyStrikePart::Head;
+    // 左右反転しているのは叩き付けの2連の2発目だけで、右前脚の爪の通り道が左前脚へ移る
+    if (m_enemyComboMirrored && binding->strikePart == EnemyStrikePart::RightClaw)
+        return EnemyStrikePart::LeftClaw;
+    return binding->strikePart;
 }
 
 namespace
@@ -8334,19 +8445,22 @@ Combat::HitShapeList GameScene::BuildEnemyAttackShapes()
     const EnemyHitRadii& radii = m_enemyProfile->hitRadii;
     const float scale = Combat::EnemyReachScale();
 
-    // 攻撃に使う3つの部位(頭・右前脚の爪・尾)の根元と先端。並びは EnemyStrikePart と同じ
+    // 攻撃に使う部位(頭・左右の前脚の爪・尾)の根元と先端。並びは EnemyStrikePart と同じ
     // 先端は前のフレームの位置を覚えておき、その間の通り道もカプセルにする
     // (速く振ったとき、1フレームの間にプレイヤーの体を飛び越して当たらないことがないように)
-    std::array<Vector3, 3> roots{};
-    std::array<Vector3, 3> tips{};
-    std::array<bool, 3> valid{};
+    constexpr size_t PART_COUNT = static_cast<size_t>(EnemyStrikePart::Count);
+    std::array<Vector3, PART_COUNT> roots{};
+    std::array<Vector3, PART_COUNT> tips{};
+    std::array<bool, PART_COUNT> valid{};
     constexpr size_t HEAD = static_cast<size_t>(EnemyStrikePart::Head);
     constexpr size_t CLAW = static_cast<size_t>(EnemyStrikePart::RightClaw);
+    constexpr size_t LEFT_CLAW = static_cast<size_t>(EnemyStrikePart::LeftClaw);
     constexpr size_t TAIL = static_cast<size_t>(EnemyStrikePart::Tail);
     // 頭は首の先から口先まで(軌跡用の延長 headTrailExtend は見た目のためのものなので使わない)
     valid[HEAD] = m_enemyMouthValid && GetEnemyBoneWorld(EnemyBone::Neck3, roots[HEAD]);
     tips[HEAD] = m_enemyMouthPosition;
     valid[CLAW] = GetEnemyStrikeSegment(EnemyStrikePart::RightClaw, roots[CLAW], tips[CLAW]);
+    valid[LEFT_CLAW] = GetEnemyStrikeSegment(EnemyStrikePart::LeftClaw, roots[LEFT_CLAW], tips[LEFT_CLAW]);
     valid[TAIL] = GetEnemyStrikeSegment(EnemyStrikePart::Tail, roots[TAIL], tips[TAIL]);
 
     const auto addSweep = [&](size_t index, float radius, HitPart part)
@@ -8363,6 +8477,7 @@ Combat::HitShapeList GameScene::BuildEnemyAttackShapes()
         switch (part)
         {
         case EnemyStrikePart::RightClaw:
+        case EnemyStrikePart::LeftClaw:
         {
             // 前脚の脛から爪の先まで。上腕は含めない(振り下ろす爪の内側=懐は安全にする)
             const float radius = radii.strikeClaw * scale;
@@ -8414,7 +8529,7 @@ Combat::HitShapeList GameScene::BuildEnemyAttackShapes()
         // 専用のクリップがあるモデル(Wyvern)は、そのクリップで振る部位(爪・頭・尾)
         // Cethiel のドラゴンは1本の攻撃クリップで頭を振り下ろすので頭(軌跡と同じ決め方)
         const EnemyAttackClipBinding* binding = EnemyAttackBindingFor(m_enemies.front()->getAttackKind());
-        addPart(binding != nullptr ? binding->strikePart : EnemyStrikePart::Head);
+        addPart(GetEnemyAttackStrikePart(binding));
         break;
     }
     case Combat::EnemyAttackKind::TailSpin:
@@ -8813,10 +8928,13 @@ void GameScene::UpdateEnemyAttackEffects()
     // 速さと構えを変えて使っていて、当てているのは頭なので、首の先から口先までを通り道として描く
     // (前脚は振り下ろしの間むしろ上がっている。ログで確認)
     // 攻撃ごとに専用のクリップがあるモデル(Wyvern)は、そのクリップで当てる部位(爪・頭・尾)を描く
-    if (active && Combat::EnemyAttackUsesAttackClip(kind))
+    // 叩き付けの2連で、右の判定が消えてから左の判定が出るまでの間は当たらないため描かない
+    const bool comboPausing = kind == Combat::EnemyAttackKind::Slam && e.isSlamCombo() &&
+        Combat::EnemySlamComboPhaseAt(stateTime).pausing;
+    if (active && Combat::EnemyAttackUsesAttackClip(kind) && !comboPausing)
     {
         const EnemyAttackClipBinding* binding = EnemyAttackBindingFor(kind);
-        const EnemyStrikePart part = binding != nullptr ? binding->strikePart : EnemyStrikePart::Head;
+        const EnemyStrikePart part = GetEnemyAttackStrikePart(binding);
         Vector3 root{}, tip{};
         if (GetEnemyStrikeSegment(part, root, tip))
         {
@@ -8831,16 +8949,21 @@ void GameScene::UpdateEnemyAttackEffects()
     const float slamHitTime = Combat::EnemyFirstHitTimeOf(Combat::EnemyAttackKind::Slam);
     const bool sameActive = m_enemyFxPreviousState == enemy::MotionState::Active;
     const float previousTime = sameActive ? m_enemyFxPreviousStateTime : -1.0f;
+    const auto crossesTime = [&](float time) { return previousTime < time && stateTime >= time; };
+    // 叩き付けの2連では、左前脚が地面を打つ瞬間にも出す
+    const bool slamComboSecondHit = e.isSlamCombo() &&
+        crossesTime(Combat::EnemySlamComboSecondStartSeconds() + slamHitTime);
     if (active && kind == Combat::EnemyAttackKind::Slam &&
-        previousTime < slamHitTime && stateTime >= slamHitTime)
+        (crossesTime(slamHitTime) || slamComboSecondHit))
     {
         Vector3 center = m_enemyMouthValid ? m_enemyMouthPosition : e.getSRT().pos;
-        // 頭以外(Wyvern は右前脚の爪)で打つクリップなら、その先端の真下から出す
+        // 頭以外(Wyvern は左右の前脚の爪)で打つクリップなら、その先端の真下から出す
         const EnemyAttackClipBinding* binding = EnemyAttackBindingFor(kind);
-        if (binding != nullptr && binding->strikePart != EnemyStrikePart::Head)
+        const EnemyStrikePart part = GetEnemyAttackStrikePart(binding);
+        if (part != EnemyStrikePart::Head)
         {
             Vector3 root{}, tip{};
-            if (GetEnemyStrikeSegment(binding->strikePart, root, tip))
+            if (GetEnemyStrikeSegment(part, root, tip))
                 center = tip;
         }
         center.y = ARENA_FLOOR_TOP_Y;

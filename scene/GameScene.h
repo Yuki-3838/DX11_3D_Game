@@ -420,7 +420,17 @@ private:
 
     //  hopProgress: 尾回転で跳んでいる区間の中の進み(0〜1)。跳んでいなければ負
     //  turnInPlace: その場で向き直っている(尾回転より遅く回るので、大きくゆっくり踏み替える)
-    void ApplyEnemyFootPlant(bool active, bool frontAirborne, float hopProgress, bool turnInPlace, float deltaSeconds);
+    //  plantMask: 地面に留める足。ビット 0〜3 が前左・前右・後左・後右。外した足はクリップの動きのまま描く
+    void ApplyEnemyFootPlant(bool active, bool frontAirborne, float hopProgress, bool turnInPlace, float deltaSeconds,
+        unsigned plantMask = ENEMY_ALL_FEET_MASK);
+
+    static constexpr unsigned ENEMY_ALL_FEET_MASK = 0x0Fu;    //!< ApplyEnemyFootPlant で4本とも地面に留める
+
+    //! 叩き付けの2連の2発目で地面に留める足。左右反転した姿勢で振り上げる前左の足 (ビット 0) だけを外す
+    static constexpr unsigned ENEMY_SLAM_COMBO_PLANT_MASK = 0x0Eu;
+
+    //! 足を留めている間に使っている plantMask。留めるのをやめて足を元の位置へ戻していく間も、同じ足の組を扱う
+    unsigned m_enemyFootPlantMask = ENEMY_ALL_FEET_MASK;
 
     //! 向き直りの踏み替えにかける時間(秒)と、踏み出すまでに足が離れる距離(脚の長さに対する割合)
     //! dev_settings.ini の enemy_turn_step_seconds / enemy_turn_step_distance で調整できる
@@ -473,6 +483,11 @@ private:
     bool GetEnemyBoneWorld(EnemyBone role, Vector3& out) const;
     bool GetEnemyStrikeSegment(EnemyStrikePart part, Vector3& root, Vector3& tip) const;
 
+    //  叩き付け・噛みつき・薙ぎ払いで、いま振っている部位を返す
+    //! @param  [in] binding 攻撃の種類の専用クリップ。nullptr なら共通の攻撃クリップで頭を振り下ろす
+    //! @return 専用クリップで振る部位。叩き付けの2連で左右反転している間は左前脚の爪
+    EnemyStrikePart GetEnemyAttackStrikePart(const EnemyAttackClipBinding* binding) const;
+
     //--------------------------------------------------------------
     //! @name 部位ごとの当たり判定
     //! @detail 骨の位置から毎フレーム作ります。形の定義は CombatHitShapes にあります。
@@ -498,8 +513,27 @@ private:
     void ResolvePlayerJointBones();
 
     //! 攻撃する部位の先端の前のフレームの位置(EnemyStrikePart の並び)。速く振ったときのすり抜けを防ぐ
-    std::array<Vector3, 3> m_enemyStrikePreviousTip{};
-    std::array<bool, 3> m_enemyStrikePreviousTipValid{};
+    std::array<Vector3, static_cast<size_t>(EnemyStrikePart::Count)> m_enemyStrikePreviousTip{};
+    std::array<bool, static_cast<size_t>(EnemyStrikePart::Count)> m_enemyStrikePreviousTipValid{};
+
+    //!@}
+    //--------------------------------------------------------------
+    //! @name 叩き付けの2連の左右反転
+    //--------------------------------------------------------------
+    //!@{
+
+    //! 叩き付けの2連の2発目で、右前脚のクリップの姿勢を左右反転して左前脚で振っている間 true
+    //! true の間は、当たり判定と軌跡を左前脚の爪から作る
+    bool m_enemyComboMirrored = false;
+
+    //! 左右反転へ切り替えた瞬間の、反転前の骨のローカル行列。右前脚を振り下ろした後の姿勢から短くつなぐために残す
+    std::unordered_map<std::string, Matrix4x4> m_enemyComboBlendFromPose;
+
+    float m_enemyComboBlendTime = 0.0f;    //!< 左右反転へ切り替えてからの時間（秒）
+
+    //! 左右反転へ切り替えるときのつなぎの長さ（秒）
+    //! 左前脚を振り上げて見せる長さ Combat::Tuning::ENEMY_SLAM_COMBO_SECOND_WINDUP より短くし、振り上げの途中で反転後の姿勢にする
+    static constexpr float ENEMY_COMBO_MIRROR_BLEND_SECONDS = 0.15f;
 
     //!@}
 
