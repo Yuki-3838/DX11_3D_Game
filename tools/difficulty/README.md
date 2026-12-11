@@ -1,0 +1,28 @@
+# 難易度の計測
+
+腕前を決めた自動のプレイヤー (`system/AutoPlayer.h`) に何十試合も戦わせて、勝率を測る道具。
+腕前は4段階 (0=初見 / 1=2回目 / 2=3回目 / 3=慣れた人)。目安は「初見は負けてよいが、2〜3回目で勝てる」。
+
+## 測り方 (Git Bash)
+
+先に Debug x64 でビルドしておく。
+
+```bash
+bash tools/difficulty/run_batch.sh <出力フォルダ> <1本あたりの試合数> <腕前ごとの本数> [腕前の並び]
+bash tools/difficulty/summarize.sh <出力フォルダ>/all.csv
+```
+
+例: `bash tools/difficulty/run_batch.sh runs/a 6 3` で、腕前ごとに3本ずつ (計12本) 起動し、1本につき6試合する。
+
+- 設定は環境変数 `DX11_SETTING_<キー>` で渡すので、`dev_settings.ini` は書き換えない
+- `fixed_step=1` と `fps_limit=0` で、60fps と同じ刻みのまま早回しにする。`mute=1` で音を出さない
+- 同じシードなら同じ結果になる。調整の前後を同じシードで比べる
+
+## 見積もり
+
+`model.awk` は、実測の「被弾の頻度」と「与ダメージの速さ」から、敵の体力 E と攻撃力の倍率 M ごとの勝率を見積もる。
+中の実測値は調整前 (敵の体力2000、攻撃力1.0倍) のもの。
+
+```bash
+awk -v E=1500 -v M=0.7 -f tools/difficulty/model.awk
+```

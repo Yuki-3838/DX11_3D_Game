@@ -77,6 +77,19 @@ namespace {
     //----------------------------------------------------------------------------
     std::string GetDevSetting(const std::string& key, const std::string& fallback)
     {
+        // 環境変数 DX11_SETTING_<キー> があれば、ファイルより優先する
+        // 腕前の違う自動のプレイヤーを、同じフォルダから同時に何本も動かして難易度を測るため
+        {
+            char* env = nullptr;
+            size_t length = 0;
+            if (_dupenv_s(&env, &length, ("DX11_SETTING_" + key).c_str()) == 0 && env)
+            {
+                std::string value(env);
+                free(env);
+                if (!value.empty())
+                    return value;
+            }
+        }
         std::ifstream input("dev_settings.ini");
         std::string line;
         const std::string prefix = key + "=";
@@ -97,6 +110,9 @@ namespace {
         }
         return fallback;
     }
+
+    //! 難易度の調整用の自動のプレイヤーが終えた試合の数。決着のたびにシーンが作り直されても数え続けるため、シーンの外に置く
+    int g_autoPlayFightIndex = 0;
 
     //--------------------------------------------------------------
     //! 読み込むモデル1体分のメッシュの登録名とファイルの場所
@@ -1280,6 +1296,23 @@ void GameScene::UpdateEnemyIntro(float deltaSeconds)
         // ロックオン中の移動(横歩き・後ろ歩き)やカメラを、毎回Tabを押さずに確かめるため
         if (GetDevSetting("auto_lockon", "0") == "1")
             m_lockOnTarget = true;
+        // 難易度の調整用の自動のプレイヤーは、ロックオンして戦う。試合ごとに乱数を変える
+        if (m_autoPlayLevel >= 0)
+        {
+            m_lockOnTarget = true;
+            uint32_t seedBase = 1;
+            try { seedBase = static_cast<uint32_t>(std::stoul(GetDevSetting("auto_play_seed", "1"))); }
+            catch (...) {}
+            m_autoPlayer.Reset(m_autoPlayLevel, seedBase * 1000u + static_cast<uint32_t>(g_autoPlayFightIndex));
+            m_autoPlayPreviousHp = m_combat.GetPlayerHp();
+            m_autoPlayLowestHp = m_autoPlayPreviousHp;
+            m_autoPlayHitsTaken = 0;
+            for (int& count : m_autoPlayHitsByKind)
+                count = 0;
+            m_autoPlayResultWritten = false;
+            m_autoPlayRageCount = 0;
+            m_autoPlayWasEnraged = false;
+        }
         // 調整・撮影用: player_start_z で戦闘開始時のプレイヤーの位置を奥(+Z、壁の方)へずらす
         // 突進が壁にぶつかる様子を撮るには、プレイヤーの後ろに壁が来ている必要があるため
         // player_start_x は横の壁の方へずらす(壁際でロックオンしたときのカメラを確かめるため)
@@ -1545,6 +1578,18 @@ void GameScene::update(uint64_t deltatime)
     }
     if (m_enemies.empty() || m_combat.IsEnemyDefeated())
         m_lockOnTarget = false;
+    // 難易度の調整用: auto_play で、腕前を決めた自動のプレイヤーが操作する
+    // 押した操作は、人が押した操作と同じ道 (先行入力・回避の可否・スタミナ) を通す
+    AutoPlay::Action autoAction{};
+    if (m_autoPlayLevel >= 0 && !battleFinishing && m_player && !m_enemies.empty())
+    {
+        autoAction = UpdateAutoPlay(deltaSeconds);
+        // 進みたい向き (ワールド) を、カメラから見た前・右の入力へ直す。移動の入力はカメラの向きを基準にするため
+        const float cameraYaw = m_camera.GetYaw();
+        const float forward = -std::sinf(cameraYaw) * autoAction.move.x + std::cosf(cameraYaw) * autoAction.move.z;
+        const float right = std::cosf(cameraYaw) * autoAction.move.x + std::sinf(cameraYaw) * autoAction.move.z;
+        m_player->setDebugForcedMove(forward, right);
+    }
     // 調整・撮影用: auto_attack=1 で弱攻撃を押し続ける(最後の一撃の演出を、実際に当てて撮るため)
     // auto_attack_delay は押し始めるまでの戦闘の秒数(走り出してから押してダッシュ攻撃を撮るため)
     static const bool autoAttackSetting = GetDevSetting("auto_attack", "0") == "1";
@@ -1640,9 +1685,11 @@ void GameScene::update(uint64_t deltatime)
             ++autoDodgeIndex;
         }
     }
-    const bool rawAttackTriggered = !battleFinishing && (attackPressed || autoAttack || autoCounterNow);
-    const bool rawHeavyAttackTriggered = !battleFinishing && (gameInput.IsTriggered(GameAction::HeavyAttack) || autoHeavy);
-    const bool rawDodgeTriggered = !battleFinishing && (gameInput.IsTriggered(GameAction::Dodge) || probeDodge || autoDodgeNow);
+    const bool rawAttackTriggered = !battleFinishing && (attackPressed || autoAttack || autoCounterNow || autoAction.attack);
+    const bool rawHeavyAttackTriggered = !battleFinishing &&
+        (gameInput.IsTriggered(GameAction::HeavyAttack) || autoHeavy || autoAction.heavy);
+    const bool rawDodgeTriggered = !battleFinishing &&
+        (gameInput.IsTriggered(GameAction::Dodge) || probeDodge || autoDodgeNow || autoAction.dodge);
     const bool playerDodgeActive = m_player->isDodging();
 
     // 戦闘記録: 押した瞬間に、そのときプレイヤーが何をしていたかを書く
@@ -1783,7 +1830,7 @@ void GameScene::update(uint64_t deltatime)
         (m_bufferedAction == BufferedAction::Dodge && !attackStarted);
     // 調整・撮影用: auto_sprint=1 で走り続ける(auto_walk と組み合わせて「逃げる」動きを撮る)
     static const bool autoSprint = GetDevSetting("auto_sprint", "0") == "1";
-    const bool sprinting = (gameInput.IsPressed(GameAction::Sprint) || autoSprint) &&
+    const bool sprinting = (gameInput.IsPressed(GameAction::Sprint) || autoSprint || autoAction.sprint) &&
         !battleFinishing && !m_combat.IsPlayerAttacking() && !m_player->isDodging();
     if (sprinting)
         m_playerStamina = std::max(0.0f, m_playerStamina - 28.0f * deltaSeconds);
@@ -2529,6 +2576,8 @@ void GameScene::update(uint64_t deltatime)
 //----------------------------------------------------------------------------
 void GameScene::BeginBattleFinish(bool victory)
 {
+    if (m_autoPlayLevel >= 0)
+        WriteAutoPlayResult(victory ? "win" : "lose");
     m_battleFinish = victory ? BattleFinish::Victory : BattleFinish::Defeat;
     m_battleFinishTime = 0.0f;
     m_battleFinishImpactDone = false;
@@ -5488,6 +5537,134 @@ void GameScene::OpenCombatLog()
 }
 
 //----------------------------------------------------------------------------
+//! 難易度の調整用の自動のプレイヤーに、画面から読み取れる情報を渡して操作を受け取る
+//----------------------------------------------------------------------------
+AutoPlay::Action GameScene::UpdateAutoPlay(float deltaSeconds)
+{
+    const enemy& foe = *m_enemies.front();
+
+    // 被弾の回数と、敵が怒った回数を数える (結果の行に書く)
+    const float hp = m_combat.GetPlayerHp();
+    if (hp < m_autoPlayPreviousHp - 0.01f)
+    {
+        ++m_autoPlayHitsTaken;
+        ++m_autoPlayHitsByKind[std::clamp(static_cast<int>(foe.getAttackKind()), 0, 5)];
+    }
+    m_autoPlayPreviousHp = hp;
+    m_autoPlayLowestHp = std::min(m_autoPlayLowestHp, hp);
+    if (foe.isEnraged() && !m_autoPlayWasEnraged)
+        ++m_autoPlayRageCount;
+    m_autoPlayWasEnraged = foe.isEnraged();
+
+    // 自動のプレイヤーが詰まって決着しない試合は、15分で打ち切る
+    if (m_battleSeconds > 900.0f)
+    {
+        WriteAutoPlayResult("timeout");
+        m_combat.ForceDefeatForDebug(false);
+        return {};
+    }
+
+    AutoPlay::Perception p{};
+    p.deltaSeconds = deltaSeconds;
+    p.playerPosition = m_player->getSRT().pos;
+    p.stamina = m_playerStamina;
+    p.dodging = m_player->isDodging();
+    p.knockedBack = m_player->isKnockedBack();
+    p.attacking = m_combat.IsPlayerAttacking();
+    p.comboStep = m_combat.GetPlayerComboStep();
+    p.enemyPosition = foe.getSRT().pos;
+    p.enemyYaw = foe.getSRT().rot.y;
+    p.stateTime = foe.getStateTime();
+    p.recoverySeconds = foe.getRecoveryDuration();
+    p.attackKind = foe.getAttackKind();
+    p.spinHalfTurns = foe.getSpinHalfTurns();
+    p.spinSign = foe.getSpinSign();
+    p.slamCombo = foe.isSlamCombo();
+    switch (foe.getMotionState())
+    {
+    case enemy::MotionState::Windup:   p.phase = AutoPlay::EnemyPhase::Windup; break;
+    case enemy::MotionState::Active:   p.phase = AutoPlay::EnemyPhase::Active; break;
+    case enemy::MotionState::Recovery: p.phase = AutoPlay::EnemyPhase::Recovery; break;
+    case enemy::MotionState::Flinch:
+    case enemy::MotionState::Roar:
+    case enemy::MotionState::Threat:
+    case enemy::MotionState::Dead:     p.phase = AutoPlay::EnemyPhase::Open; break;
+    default:                           p.phase = AutoPlay::EnemyPhase::Idle; break;
+    }
+
+    // 敵の体のうち、プレイヤーに最も近い点を水平の距離で探す。剣が届くかはこの点までの距離で決める
+    // 敵の位置 (体の中心) までの距離では、長い首の先の頭へ斬りかかれる距離が分からない
+    p.nearestBodyPoint = p.enemyPosition;
+    p.bodyDistance = 1.0e9f;
+    for (const Combat::HitCapsule& shape : BuildEnemyHurtShapes())
+    {
+        const Vector3 a(shape.a.x, 0.0f, shape.a.z);
+        const Vector3 b(shape.b.x, 0.0f, shape.b.z);
+        const Vector3 point(p.playerPosition.x, 0.0f, p.playerPosition.z);
+        const Vector3 ab = b - a;
+        const float lengthSq = ab.LengthSquared();
+        const float t = lengthSq > 0.0001f ? std::clamp((point - a).Dot(ab) / lengthSq, 0.0f, 1.0f) : 0.0f;
+        const Vector3 closest = a + ab * t;
+        const float distance = (point - closest).Length() - shape.radius;
+        if (distance < p.bodyDistance)
+        {
+            p.bodyDistance = distance;
+            p.nearestBodyPoint = closest;
+        }
+    }
+    if (p.bodyDistance > 1.0e8f)
+    {
+        p.bodyDistance = (Vector3(p.playerPosition.x, 0.0f, p.playerPosition.z) -
+            Vector3(p.enemyPosition.x, 0.0f, p.enemyPosition.z)).Length() - 20.0f;
+    }
+    return m_autoPlayer.Update(p);
+}
+
+//----------------------------------------------------------------------------
+//! 自動のプレイヤーの試合の結果を1行書く
+//----------------------------------------------------------------------------
+void GameScene::WriteAutoPlayResult(const char* result)
+{
+    if (m_autoPlayResultWritten)
+        return;
+    m_autoPlayResultWritten = true;
+    // 決着の一撃は次のフレームを待たずにここで数える
+    const float hp = m_combat.GetPlayerHp();
+    if (hp < m_autoPlayPreviousHp - 0.01f)
+        ++m_autoPlayHitsTaken;
+    m_autoPlayLowestHp = std::min(m_autoPlayLowestHp, hp);
+
+    const std::string path = GetDevSetting("auto_play_out", "auto_play_results.csv");
+    FILE* file = nullptr;
+    if (fopen_s(&file, path.c_str(), "a") == 0 && file)
+    {
+        // 列: 腕前,試合の番号,結果,戦闘の秒数,プレイヤーの体力,最も減った体力,敵の体力,被弾,敵の攻撃の数,気付いた数,回避,攻撃,怒った回数,
+        //     攻撃の種類ごとの被弾 (叩き付け;噛みつき;薙ぎ払い;尾回転;火球;突進),攻撃の種類ごとの敵が出した数 (同じ並び)
+        const AutoPlay::Stats& stats = m_autoPlayer.GetStats();
+        fprintf(file, "%s,%d,%s,%.1f,%.1f,%.1f,%.0f,%d,%d,%d,%d,%d,%d,%d;%d;%d;%d;%d;%d,%d;%d;%d;%d;%d;%d\n",
+            m_autoPlayer.GetSkill().name,
+            g_autoPlayFightIndex,
+            result,
+            m_battleSeconds,
+            hp,
+            m_autoPlayLowestHp,
+            m_combat.GetEnemyHp(),
+            m_autoPlayHitsTaken,
+            stats.attacksSeen,
+            stats.attacksNoticed,
+            stats.dodgesPressed,
+            stats.attacksPressed,
+            m_autoPlayRageCount,
+            m_autoPlayHitsByKind[0], m_autoPlayHitsByKind[1], m_autoPlayHitsByKind[2],
+            m_autoPlayHitsByKind[3], m_autoPlayHitsByKind[4], m_autoPlayHitsByKind[5],
+            stats.seenByKind[0], stats.seenByKind[1], stats.seenByKind[2],
+            stats.seenByKind[3], stats.seenByKind[4], stats.seenByKind[5]);
+        fclose(file);
+    }
+    ++g_autoPlayFightIndex;
+}
+
+//----------------------------------------------------------------------------
 //! 戦闘記録へ出来事を1行書く
 //----------------------------------------------------------------------------
 void GameScene::LogCombatEvent(const char* event, const char* detail, float value, const char* note)
@@ -6301,6 +6478,18 @@ void GameScene::init()
     // 当たって演出は出るが、体力だけ減らない。デバッグ表示の「戦闘」タブでも切り替えられる
     m_combat.SetEnemyDebugInvincible(GetDevSetting("enemy_invincible", "0") == "1");
     m_combat.SetPlayerDebugInvincible(GetDevSetting("player_invincible", "0") == "1");
+    // 難易度の調整用: auto_play=0〜3 で、腕前を決めた自動のプレイヤーに戦わせる (AutoPlayer.h)
+    // gameloop=0 なら決着のたびにこのシーンが作り直されるので、auto_play_fights 試合を終えたらここで閉じる
+    try { m_autoPlayLevel = std::stoi(GetDevSetting("auto_play", "-1")); }
+    catch (...) { m_autoPlayLevel = -1; }
+    if (m_autoPlayLevel >= 0)
+    {
+        int fights = 20;
+        try { fights = std::stoi(GetDevSetting("auto_play_fights", "20")); }
+        catch (...) {}
+        if (g_autoPlayFightIndex >= fights)
+            PostQuitMessage(0);
+    }
     // 確認・撮影用: hit_shapes=1 で、部位ごとの当たり判定の形を最初から描く(当たり判定タブの「当たり判定の形を描く」と同じ)
     // hit_shapes=2 なら「物陰でも透けて見せる」も入れる(敵の体の下に入ったプレイヤーの形を見るため)
     {

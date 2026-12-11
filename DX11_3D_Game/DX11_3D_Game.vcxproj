@@ -103,6 +103,7 @@
     <ClInclude Include="..\system\CombatHitShapes.h" />
     <ClInclude Include="..\system\AttackTimelineEditor.h" />
     <ClInclude Include="..\system\AttackTimelineFile.h" />
+    <ClInclude Include="..\system\AutoPlayer.h" />
     <ClInclude Include="..\system\ArenaFloor.h" />
     <ClInclude Include="..\system\ArenaOutskirts.h" />
     <ClInclude Include="..\system\ArenaWallVisual.h" />

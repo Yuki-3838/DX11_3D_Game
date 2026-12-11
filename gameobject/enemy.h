@@ -94,6 +94,9 @@ public:
     //  今の状態に入ってからの時間（秒）を返す
     float getStateTime() const;
 
+    //  今の攻撃の隙 (Recovery) の全体の長さ（秒）を返す。弱り具合と壁へのぶつかりで伸びた分を含む
+    float getRecoveryDuration() const { return recoverySeconds(); }
+
     //  攻撃の予兆を始めてからの時間（秒）を返す。攻撃のモーションの再生位置をこの時間から決める
     //! @detail getStateTime は判定や隙へ移るたびに 0 へ戻るため、クリップの再生位置には使えません。
     float getAttackElapsedSeconds() const;

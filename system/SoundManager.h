@@ -92,6 +92,9 @@ namespace SoundManager
     //  BGM と効果音の音量を既定値へ戻して保存する
     void ResetVolumes();
 
+    //  BGM と効果音を鳴らさないようにする。音量の設定は変えない (自動で試合を繰り返す調整用)
+    void SetMuted(bool muted);
+
     //!@}
 
 }    // namespace SoundManager
