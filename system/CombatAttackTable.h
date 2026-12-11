@@ -22,11 +22,14 @@ namespace Tuning
 //!@{
 
 //! プレイヤーの最大体力
+//! 敵の攻撃のダメージ (叩き付け 10、薙ぎ払い 14 など) は、平均して約10回の被弾で倒れる大きさにしてある
+//! 初めて遊ぶ人は負けることが多く、2〜3回目で勝てる強さを狙い、腕前を変えた自動のプレイヤー (AutoPlayer.h) の勝率で決めた
 inline constexpr float PLAYER_MAX_HP = 100.0f;
 
 //! 敵の最大体力。読み合いを何度も繰り返す長さの戦闘にするため、プレイヤーの体力と切り離して大きくする
-//! 敵の攻撃1周期 (予兆→攻撃→隙→様子見) は約4秒。平均の与ダメージを毎秒12程度と見積もると、予兆を読めるプレイヤーで約2分半〜3分の戦闘になる
-inline constexpr float ENEMY_MAX_HP = 2000.0f;
+//! 自動のプレイヤー (AutoPlayer.h) に戦わせると、腕前によらず与ダメージは毎秒約13になり、1500 なら勝つ試合が約2分になる
+//! 審査会や展示で1人が2〜3回続けて遊べる長さにするため、2000 (勝つ試合で約2分半) から減らした
+inline constexpr float ENEMY_MAX_HP = 1500.0f;
 
 //!@}
 //============================================================================
@@ -146,7 +149,7 @@ inline constexpr float ENEMY_RECOVERY = ENEMY_SLAM_CLIP.RecoverySeconds();
 //! 叩き付けの後、次の行動までの待ち（秒）
 inline constexpr float ENEMY_COOLDOWN = 1.15f;
 
-inline constexpr int ENEMY_DAMAGE = 15;    //!< 叩き付けのダメージ
+inline constexpr int ENEMY_DAMAGE = 10;    //!< 叩き付けのダメージ
 
 //! 叩き付けの攻撃判定が届く距離。敵AIが攻撃を決める距離 (enemy.h の ATTACK_DISTANCE、32) とは別の値
 //! 前転の移動距離 (34) を使えば1回で間合いの外へ出られる距離にして、予兆を見て距離を取る選択を成り立たせる
@@ -154,6 +157,14 @@ inline constexpr float ENEMY_HIT_RANGE = 42.0f;
 
 //! 攻撃判定が出始めてから、叩き付けが地面に当たってダメージが出るまでの時間（秒）
 inline constexpr float ENEMY_FIRST_HIT_TIME = ENEMY_SLAM_CLIP.FirstHitSeconds();
+
+//! 怒っている間の叩き付けの2連で、右の前脚の判定が消えてから左の前脚の判定が出るまでの時間（秒）
+//! 1発目を前転でくぐった後、前転の無敵が切れてから2発目へ反応できる長さにする
+inline constexpr float ENEMY_SLAM_COMBO_GAP = 0.50f;
+
+//! 2連の2発目の判定が出る前に、左の前脚を振り上げて見せる時間（秒）
+//! ENEMY_SLAM_COMBO_GAP との差の 0.05 秒は、1発目を振り下ろした後の姿勢を見せる長さ
+inline constexpr float ENEMY_SLAM_COMBO_SECOND_WINDUP = 0.45f;
 
 //!@}
 //============================================================================
@@ -173,7 +184,7 @@ inline constexpr float ENEMY_BITE_RECOVERY = ENEMY_BITE_CLIP.RecoverySeconds();
 //! 噛みつきの後、次の行動までの待ち（秒）
 inline constexpr float ENEMY_BITE_COOLDOWN = 0.95f;
 
-inline constexpr int ENEMY_BITE_DAMAGE = 10;    //!< 噛みつきのダメージ
+inline constexpr int ENEMY_BITE_DAMAGE = 7;    //!< 噛みつきのダメージ
 
 //! 噛みつきの攻撃判定が届く距離。射程が短く、距離を取っていれば当たらない
 inline constexpr float ENEMY_BITE_HIT_RANGE = 34.0f;
@@ -199,7 +210,7 @@ inline constexpr float ENEMY_SWEEP_RECOVERY = ENEMY_SWEEP_CLIP.RecoverySeconds()
 //! 薙ぎ払いの後、次の行動までの待ち（秒）
 inline constexpr float ENEMY_SWEEP_COOLDOWN = 1.30f;
 
-inline constexpr int ENEMY_SWEEP_DAMAGE = 22;    //!< 薙ぎ払いのダメージ
+inline constexpr int ENEMY_SWEEP_DAMAGE = 14;    //!< 薙ぎ払いのダメージ
 
 //! 薙ぎ払いの攻撃判定が届く距離。射程が広く、回避せずに距離を取るだけでは避けきれない
 inline constexpr float ENEMY_SWEEP_HIT_RANGE = 55.0f;
@@ -244,7 +255,7 @@ inline constexpr float ENEMY_SPIN_RECOVERY = 1.05f;
 //! 尾回転の後、次の行動までの待ち（秒）
 inline constexpr float ENEMY_SPIN_COOLDOWN = 1.40f;
 
-inline constexpr int ENEMY_SPIN_DAMAGE = 18;    //!< 尾回転のダメージ
+inline constexpr int ENEMY_SPIN_DAMAGE = 12;    //!< 尾回転のダメージ
 
 //! 尾の届く距離。薙ぎ払い (55) とほぼ同じ長さ
 inline constexpr float ENEMY_SPIN_HIT_RANGE = 52.0f;
@@ -310,7 +321,7 @@ inline constexpr float ENEMY_FIREBALL_RECOVERY = 0.85f;
 //! 火球の後、次の行動までの待ち（秒）
 inline constexpr float ENEMY_FIREBALL_COOLDOWN = 1.20f;
 
-inline constexpr int ENEMY_FIREBALL_DAMAGE = 14;    //!< 火球のダメージ
+inline constexpr int ENEMY_FIREBALL_DAMAGE = 9;    //!< 火球のダメージ
 
 //! 予兆のうち、向き直りを止める位置の割合。最後の25%の間に動いた分だけ狙いが逸れる
 inline constexpr float ENEMY_FIREBALL_AIM_LOCK_RATIO = 0.75f;
@@ -354,7 +365,7 @@ inline constexpr float ENEMY_CHARGE_RECOVERY = 1.10f;
 //! 突進の後、次の行動までの待ち（秒）
 inline constexpr float ENEMY_CHARGE_COOLDOWN = 1.40f;
 
-inline constexpr int ENEMY_CHARGE_DAMAGE = 20;    //!< 突進のダメージ
+inline constexpr int ENEMY_CHARGE_DAMAGE = 13;    //!< 突進のダメージ
 
 //! 予兆のうち、向き直りを止める位置の割合。最後の20%に入った時点で走り出す向きが決まる
 inline constexpr float ENEMY_CHARGE_AIM_LOCK_RATIO = 0.80f;
@@ -438,7 +449,7 @@ inline constexpr float PUNISH_POSTURE_MULTIPLIER = 2.0f;
 //! 最初の怯みのしきい値。怯むたびに ENEMY_FLINCH_THRESHOLD_GROWTH 倍し、150 → 188 → 234 → 293 → 366 → 375 (上限) と上げる
 inline constexpr float ENEMY_FLINCH_BASE_THRESHOLD = 150.0f;
 
-//! 怯むたびにしきい値へ掛ける倍率。序盤は怯みやすく、終盤ほど狙って溜めないと怯まないようにし、1戦 (体力2000) の怯みを8回前後に収める
+//! 怯むたびにしきい値へ掛ける倍率。序盤は怯みやすく、終盤ほど狙って溜めないと怯まないようにし、1戦の怯みを数回に収める (体力2000 で8回前後だったため、1500 では6回前後の見込み)
 inline constexpr float ENEMY_FLINCH_THRESHOLD_GROWTH = 1.25f;
 
 //! 怯みのしきい値の上限
@@ -459,7 +470,7 @@ inline constexpr float ENEMY_FLINCH_SECONDS = 0.90f;
 //! 最初の怒りに必要な累計ダメージ。体力で決まる弱り具合が少しずつの変化なのに対し、怒りは殴り続けるとある瞬間に切り替わる変化にして、戦いの途中で立ち回りを変えさせる
 inline constexpr float ENEMY_RAGE_DAMAGE_THRESHOLD = 260.0f;
 
-//! 怒るたびに必要なダメージへ掛ける倍率。260 → 351 → 474 → 640 と増え、体力2000の1戦で3〜4回怒る
+//! 怒るたびに必要なダメージへ掛ける倍率。260 → 351 → 474 → 640 と増え、体力1500の1戦では3回怒る (累計 260、611、1085)
 inline constexpr float ENEMY_RAGE_THRESHOLD_GROWTH = 1.35f;
 
 //! 怒っている時間（秒）
@@ -1229,17 +1240,72 @@ inline float EnemySpinClipSeconds(int phase, float phaseTime, float phaseSeconds
 //  1回の攻撃で当てられる回数を求める
 //! @param  [in] kind          攻撃の種類
 //! @param  [in] spinHalfTurns 尾回転の半回転の回数。尾回転以外では使わない
-//! @return 当てられる回数。火球は 0、尾回転は半回転の回数、それ以外は 1
+//! @param  [in] slamCombo     叩き付けが右と左の2連なら true。叩き付け以外では使わない
+//! @return 当てられる回数。火球は 0、尾回転は半回転の回数、叩き付けの2連は 2、それ以外は 1
 //! @detail 尾回転は半回転ごとに1回まで当たります。半回転の間に一拍あるため、1回目を受けても、吹き飛ばしの無敵が切れてから尾が来る2回目は避けられます。
 //!         2回目が当たらない作りにすると、1回避けたら残りを無視してよくなり、回り切るまで踏み込まない読み合いが無くなります。
-inline int EnemyMaxHitsOf(EnemyAttackKind kind, int spinHalfTurns)
+//!         叩き付けの2連も同じ理由で、右と左の振り下ろしで1回ずつ当たります。
+inline int EnemyMaxHitsOf(EnemyAttackKind kind, int spinHalfTurns, bool slamCombo = false)
 {
     // 火球の当たり判定は飛んでいく火球にあるため、敵の体では当てない
     if (kind == EnemyAttackKind::Fireball)
         return 0;
+    if (kind == EnemyAttackKind::Slam && slamCombo)
+        return 2;
     if (kind != EnemyAttackKind::TailSpin)
         return 1;
     return std::clamp(spinHalfTurns, 1, Tuning::ENEMY_SPIN_MAX_HALF_TURNS);
+}
+
+//  叩き付けの2連の判定時間を求める
+//! @return 右の判定、間、左の判定を足した長さ（秒）
+inline constexpr float EnemySlamComboActiveSeconds()
+{
+    return Tuning::ENEMY_ACTIVE * 2.0f + Tuning::ENEMY_SLAM_COMBO_GAP;
+}
+
+//  叩き付けの2連で、判定の開始から左の前脚の判定が出るまでの時間を求める
+//! @return 判定の開始からの時間（秒）
+inline constexpr float EnemySlamComboSecondStartSeconds()
+{
+    return Tuning::ENEMY_ACTIVE + Tuning::ENEMY_SLAM_COMBO_GAP;
+}
+
+//  叩き付けの2連で、判定の開始から左の前脚を振り上げ始めるまでの時間を求める
+//! @return 判定の開始からの時間（秒）
+//! @detail 振り上げている間に、敵はプレイヤーへ向き直って間合いを詰め直します。
+//!         1発目は懐の相手から下がって間合いを取ってから振るため、1発目を避けて動いたプレイヤーには2発目が届かなくなるからです。
+inline constexpr float EnemySlamComboSecondWindupStartSeconds()
+{
+    return EnemySlamComboSecondStartSeconds() - Tuning::ENEMY_SLAM_COMBO_SECOND_WINDUP;
+}
+
+//--------------------------------------------------------------
+//! 叩き付けの2連で、判定の開始からの経過時間がどちらの振り下ろしにあたるか
+//! @detail 戦闘判定とアニメーションで同じ区切りを使い、見えている振り下ろしと当たる時間をそろえます。
+//--------------------------------------------------------------
+struct EnemySlamComboPhase
+{
+    int segmentIndex = 0;             //!< 0 が右の前脚、1 が左の前脚
+    bool pausing = false;             //!< 右の判定が消えてから左の判定が出るまでの間。この間は当てない
+    float segmentStartSeconds = 0.0f; //!< いまの振り下ろしの判定が出た時刻（判定の開始からの秒）
+};
+
+//  判定の開始からの経過時間から、2連のどちらの振り下ろしにあたるかを求める
+//! @param  [in] activeTime 攻撃判定が出てからの経過時間（秒）
+//! @return 叩き付けの2連の進み具合
+inline EnemySlamComboPhase EnemySlamComboPhaseAt(float activeTime)
+{
+    EnemySlamComboPhase out{};
+    const float secondStart = EnemySlamComboSecondStartSeconds();
+    if (activeTime >= secondStart)
+    {
+        out.segmentIndex = 1;
+        out.segmentStartSeconds = secondStart;
+        return out;
+    }
+    out.pausing = activeTime > Tuning::ENEMY_ACTIVE;
+    return out;
 }
 
 //  攻撃が当たらない懐の距離を求める

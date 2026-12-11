@@ -13,6 +13,7 @@
 #include <cstring>
 #include <limits>
 #include <optional>
+#include <unordered_set>
 #include    "CAnimationMesh.h"
 #include    "utility.h"
 #include    "meshmanager.h"
@@ -1860,6 +1861,176 @@ void CAnimationMesh::RefreshBoneMatrices(BoneCombMatrix& bonecombarray)
         if (bone.idx >= 0 && bone.idx < MAX_BONE)
             bonecombarray.ConstantBufferMemory.BoneCombMtx[bone.idx] = bone.Matrix.Transpose();
     }
+}
+
+namespace
+{
+    //----------------------------------------------------------------------------
+    //! 左右の対になる骨の名前を返す
+    //! @param  [in] name 骨の名前
+    //! @return 末尾の _L を _R へ、_R を _L へ置き換えた名前。末尾がどちらでもなければ空の文字列
+    //----------------------------------------------------------------------------
+    std::string MirrorBoneName(const std::string& name)
+    {
+        if (name.size() < 2 || name[name.size() - 2] != '_')
+            return std::string();
+        const char side = name.back();
+        if (side != 'L' && side != 'R')
+            return std::string();
+        std::string mirrored = name;
+        mirrored.back() = side == 'L' ? 'R' : 'L';
+        return mirrored;
+    }
+}    // namespace
+
+//----------------------------------------------------------------------------
+//! 名前の末尾が _L と _R の骨が1組以上あり、MirrorCurrentPose で姿勢を左右反転できるなら true を返す
+//----------------------------------------------------------------------------
+bool CAnimationMesh::CanMirrorPose() const
+{
+    for (const auto& [name, bone] : m_BoneDictionary)
+    {
+        (void)bone;
+        const std::string counterpart = MirrorBoneName(name);
+        if (!counterpart.empty() && m_BoneDictionary.count(counterpart) > 0)
+            return true;
+    }
+    return false;
+}
+
+//----------------------------------------------------------------------------
+//! 直前に当てたクリップの姿勢を、体の中心を通る面で左右反転する
+//----------------------------------------------------------------------------
+bool CAnimationMesh::MirrorCurrentPose(BoneCombMatrix& bonecombarray)
+{
+    if (m_LastSampledPose.empty())
+        return false;
+
+    //--------------------------------------------------------------
+    // 反転の基準になる休止姿勢と、反転前の姿勢をモデル空間で求める
+    //--------------------------------------------------------------
+    // 骨格の範囲は ResetBonesToRestPose と同じく、クリップにキーのある骨が木を上からたどって最初に出てきた所から下とする
+    // 骨格より上の節点は休止姿勢へ戻さずに今の行列のまま描画に使われるため、基準の休止姿勢でも今の行列を使う
+    // m_RestGlobalMatrices は骨格より上の節点も休止姿勢で掛けているため、描画に使う空間と一致しない
+    std::unordered_map<std::string, Matrix4x4> restGlobals;
+    std::unordered_map<std::string, Matrix4x4> poseGlobals;
+    std::unordered_map<std::string, std::string> parentNames;
+    std::vector<std::string> skeletonOrder;    // 親が子より先に並ぶ順。反転後のローカル行列を求めるときに親の結果を先に使う
+    const auto walk = [&](auto&& self, const CTreeNode<std::string>* node, const Matrix4x4& parentRest,
+        const Matrix4x4& parentPose, const std::string& parentName, bool inSkeleton) -> void
+    {
+        const std::string& name = node->m_nodedata;
+        const bool skeleton = inSkeleton || m_LastSampledPose.count(name) > 0;
+        const auto bone = m_BoneDictionary.find(name);
+        const Matrix4x4 poseLocal = bone != m_BoneDictionary.end() ? bone->second.AnimationMatrix : Matrix4x4::Identity;
+        const Matrix4x4 restLocal = skeleton ? GetRestLocalMatrix(name) : poseLocal;
+        const Matrix4x4 restGlobal = restLocal * parentRest;
+        const Matrix4x4 poseGlobal = poseLocal * parentPose;
+        restGlobals[name] = restGlobal;
+        poseGlobals[name] = poseGlobal;
+        parentNames[name] = parentName;
+        if (skeleton && bone != m_BoneDictionary.end())
+            skeletonOrder.push_back(name);
+        for (const auto& child : node->m_children)
+            self(self, child.get(), restGlobal, poseGlobal, name, skeleton);
+    };
+    walk(walk, &m_AssimpNodeNameTree, Matrix4x4::Identity, Matrix4x4::Identity, std::string(), false);
+
+    //--------------------------------------------------------------
+    // 体の中心を通る面を、左右の骨の組の休止姿勢の位置から求める
+    //--------------------------------------------------------------
+    // モデルごとに左右の軸の向きと中心の位置が違うため、軸を決め打ちにしない
+    // 左右の骨の組ごとに、右から左へ向かう差を足し合わせて面の法線にし、組の中点を法線へ射影した平均を面の位置にする
+    const std::unordered_set<std::string> skeletonNames(skeletonOrder.begin(), skeletonOrder.end());
+    Vector3 normalSum(0.0f, 0.0f, 0.0f);
+    std::vector<std::pair<Vector3, Vector3>> pairPositions;
+    for (const std::string& name : skeletonOrder)
+    {
+        if (name.empty() || name.back() != 'L')
+            continue;
+        const std::string counterpart = MirrorBoneName(name);
+        if (counterpart.empty() || skeletonNames.count(counterpart) == 0)
+            continue;
+        const Vector3 left = MatrixPosition(restGlobals[name]);
+        const Vector3 right = MatrixPosition(restGlobals[counterpart]);
+        normalSum += left - right;
+        pairPositions.emplace_back(left, right);
+    }
+    // 中心線上に並ぶ骨の組では差の長さがほぼ 0 になる。全ての組でそうなら面の向きが決まらないため反転しない
+    if (pairPositions.empty() || normalSum.LengthSquared() < 1.0e-8f)
+        return false;
+    Vector3 normal = normalSum;
+    normal.Normalize();
+    float planeOffset = 0.0f;    // 原点から面までの、法線方向の符号付きの距離（モデルの単位）
+    for (const auto& [left, right] : pairPositions)
+        planeOffset += ((left + right) * 0.5f).Dot(normal);
+    planeOffset /= static_cast<float>(pairPositions.size());
+
+    // 行ベクトル規約の鏡映行列。点 p を p - 2 (p・n - d) n へ移す。2回掛けると単位行列に戻る
+    Matrix4x4 reflect = Matrix4x4::Identity;
+    reflect._11 = 1.0f - 2.0f * normal.x * normal.x;
+    reflect._12 = -2.0f * normal.x * normal.y;
+    reflect._13 = -2.0f * normal.x * normal.z;
+    reflect._21 = reflect._12;
+    reflect._22 = 1.0f - 2.0f * normal.y * normal.y;
+    reflect._23 = -2.0f * normal.y * normal.z;
+    reflect._31 = reflect._13;
+    reflect._32 = reflect._23;
+    reflect._33 = 1.0f - 2.0f * normal.z * normal.z;
+    reflect._41 = 2.0f * planeOffset * normal.x;
+    reflect._42 = 2.0f * planeOffset * normal.y;
+    reflect._43 = 2.0f * planeOffset * normal.z;
+
+    //--------------------------------------------------------------
+    // 対になる骨の休止姿勢からの変化を鏡映して、自分の骨へ移す
+    //--------------------------------------------------------------
+    // 骨 c の休止姿勢からの変化は、モデル空間の変換 Inverse(Rest_c) * Pose_c で表される
+    // これを鏡映行列で挟むと反対側の骨を鏡に映した動きになるため、骨 b の休止姿勢へ掛けて反転後の姿勢にする
+    // 左右の骨で軸の取り方が違っても、休止姿勢を基準にした変化で移すため、軸の違いは打ち消される
+    // 鏡映行列を両側から掛けるため行列式は正のまま残り、ローカル行列は回転と拡大と平行移動へ分解できる
+    std::unordered_map<std::string, Matrix4x4> mirroredGlobals;
+    mirroredGlobals.reserve(skeletonOrder.size());
+    for (const std::string& name : skeletonOrder)
+    {
+        std::string counterpart = MirrorBoneName(name);
+        if (counterpart.empty() || skeletonNames.count(counterpart) == 0)
+            counterpart = name;
+        const Matrix4x4 change = restGlobals[counterpart].Invert() * poseGlobals[counterpart];
+        mirroredGlobals[name] = restGlobals[name] * reflect * change * reflect;
+    }
+
+    // 骨格より上の親は反転しないため、今の行列を親として使う
+    for (const std::string& name : skeletonOrder)
+    {
+        const std::string& parentName = parentNames[name];
+        Matrix4x4 parentGlobal = Matrix4x4::Identity;
+        const auto mirroredParent = mirroredGlobals.find(parentName);
+        if (mirroredParent != mirroredGlobals.end())
+            parentGlobal = mirroredParent->second;
+        else if (!parentName.empty())
+            parentGlobal = poseGlobals[parentName];
+        m_BoneDictionary[name].AnimationMatrix = mirroredGlobals[name] * parentGlobal.Invert();
+    }
+
+    // 次のつなぎの開始の姿勢が反転前のままだと、つなぎの最初の1フレームで右の前脚の姿勢へ戻るため、控えの姿勢も書き換える
+    for (auto& [name, srtq] : m_LastSampledPose)
+    {
+        const auto bone = m_BoneDictionary.find(name);
+        if (bone == m_BoneDictionary.end() || skeletonNames.count(name) == 0)
+            continue;
+        Matrix4x4 local = bone->second.AnimationMatrix;
+        Vector3 scale;
+        Quaternion rotation;
+        Vector3 translation;
+        if (!local.Decompose(scale, rotation, translation))
+            continue;
+        srtq.scale = scale;
+        srtq.quat = rotation;
+        srtq.pos = translation;
+    }
+
+    RefreshBoneMatrices(bonecombarray);
+    return true;
 }
 
 //----------------------------------------------------------------------------

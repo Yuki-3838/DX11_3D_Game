@@ -75,6 +75,10 @@ enum class EnemyBone : unsigned char
     BackAnkleL,
 
     BackAnkleR,
+
+    //! 左前脚の先。叩き付けの2連で左右反転した2発目の爪の通り道に使う。無いモデルは空
+    LeftClaw,
+
     Count           //!< 役割の数
 };
 
@@ -86,6 +90,11 @@ enum class EnemyStrikePart : unsigned char
     Head,         //!< 首の先から口先まで
     RightClaw,    //!< 右前脚の爪
     Tail,         //!< 尾
+
+    //! 左前脚の爪。右前脚のクリップを左右反転して振る、叩き付けの2連の2発目だけで使う
+    LeftClaw,
+
+    Count         //!< 部位の数。部位ごとの配列の要素数に使う
 };
 
 //--------------------------------------------------------------
@@ -106,6 +115,17 @@ struct EnemyAttackClipBinding
 
     float clipEnd = 0.0f;      //!< 再生を終える位置(クリップの秒)
     EnemyStrikePart strikePart = EnemyStrikePart::Head;
+
+    //! 振る部位が届く距離の内側の端（敵の中心からプレイヤーまで。表の長さ）。0 なら間合いを取り直さない
+    //! クリップは後ろ足を地面に着けたまま振るため、届く距離の範囲は変わらない
+    //! これより近い相手 (懐) からは、予兆の前に後ろ歩きで standDistance まで下がり、止まってから振る
+    float minStandDistance = 0.0f;
+
+    float standDistance = 0.0f;    //!< 懐の相手から下がって取り直す距離（表の長さ）
+
+    //! 叩き付けの2連の2発目で、左右反転したクリップを再生し始める位置（クリップの秒）。0 なら2連にしない
+    //! 前脚を振り上げている途中の時刻にし、1発目を振り下ろした後に短い振り上げを見せてから impact へ進める
+    float comboClipStart = 0.0f;
 
     //  専用クリップがあるか
     bool Valid() const { return !clipFile.empty(); }
@@ -571,6 +591,7 @@ inline const EnemyModelProfile& GetWyvernProfile()
         set(EnemyBone::BackFootL, "back_toe_Middle1_L");
         set(EnemyBone::BackFootR, "back_toe_Middle1_R");
         set(EnemyBone::RightClaw, "front_toe_Middle3_R");
+        set(EnemyBone::LeftClaw, "front_toe_Middle3_L");
         // 息づかいでは spine2 から先(胸、肩、首、頭)を持ち上げ、前足は足首からの IK で地面に残す
         set(EnemyBone::BreathSpine, "spine2");
         set(EnemyBone::FrontAnkleL, "front_Foot_L");
@@ -681,6 +702,18 @@ inline const EnemyModelProfile& GetWyvernProfile()
         p.biteClip = { "assets/model/Wyvern/anim/Anim_Wyvern_Bite.fbx", 0.0f, 0.63f, 1.33f, EnemyStrikePart::Head };
         // 薙ぎ払い: 体をひねって尾を右から前へ低く振り抜く(0.58秒で尾の先が正面)
         p.sweepClip = { "assets/model/Wyvern/anim/Anim_Wyvern_Tail_Slam.fbx", 0.0f, 0.58f, 1.50f, EnemyStrikePart::Tail };
+        // 部位が当たる距離は、判定の時間の間に正面に立つプレイヤーの体へ部位の形が触れる距離を実機で測った値（表の長さ）
+        //   叩き付け (爪): 40〜60。正面から右へ約15度までの細い範囲
+        //   薙ぎ払い (尾): 正面で約33〜80、右前で約27〜80
+        // 敵は距離32以内で攻撃を決め、プレイヤーは体に押されて正面では約21まで寄れる
+        // その距離のまま振ると爪も尾も頭の上や体の外を通るため、届く距離の内側の端より少し外まで下がってから振る
+        p.slamClip.minStandDistance = 42.0f;
+        p.slamClip.standDistance = 47.0f;
+        p.sweepClip.minStandDistance = 35.0f;
+        p.sweepClip.standDistance = 40.0f;
+        // 叩き付けの2連の2発目は、右前脚が振り上げの途中まで上がった 0.30 秒から再生する
+        // 振り上げきる 0.5 秒より前から再生し、左前脚が上がっていく動きを見せる
+        p.slamClip.comboClipStart = 0.30f;
         // 地面に着いた前脚の指が後ろへ流れる速さ(クリップを測った値。歩き 約336cm/秒、走り 約1160cm/秒)
         p.walkGroundSpeed = 336.0f;
         p.runGroundSpeed = 1160.0f;

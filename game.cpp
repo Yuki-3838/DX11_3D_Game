@@ -29,6 +29,9 @@
 
 namespace
 {
+//! dev_settings.ini の mute=1 で起動したか。音声の出力先を開かず、終了時の後片付けもしない
+bool g_soundMuted = false;
+
 
 //----------------------------------------------------------------------------
 //! dev_settings.ini から、指定したキーの設定値を1つ読み出す
@@ -38,6 +41,19 @@ namespace
 //----------------------------------------------------------------------------
 std::string LoadSetting(const std::string& key)
 {
+    // 環境変数 DX11_SETTING_<キー> があれば、ファイルより優先する (GameScene の設定の読み出しと同じ決まり)
+    // 自動で試合を繰り返して難易度を測るとき、dev_settings.ini を書き換えずに設定を渡すため
+    {
+        char* env = nullptr;
+        size_t length = 0;
+        if (_dupenv_s(&env, &length, ("DX11_SETTING_" + key).c_str()) == 0 && env)
+        {
+            std::string value(env);
+            free(env);
+            if (!value.empty())
+                return value;
+        }
+    }
     std::ifstream input("dev_settings.ini");
     std::string line;
     const std::string prefix = key + "=";
@@ -173,7 +189,13 @@ void gameinit()
             LoadSetting("perf_log"), hitch.empty() ? 25.0f : std::stof(hitch),
             exitSeconds.empty() ? 0.0f : std::stof(exitSeconds));
     }
-    SoundManager::Init();
+    // 調整用: mute=1 で音を鳴らさず、音声の出力先も開かない。自動で試合を何十回も繰り返して難易度を測るとき、早回しの音が鳴り続けないようにする
+    // 出力先を開かないのは、何本も同時に起動して出力先を開くと Windows Audio のサービスが落ち、以降の起動が音声の初期化で止まるため
+    // 開いていないので終了時の音量の保存もしない (audio_settings.ini を既定の音量で上書きしないため)
+    g_soundMuted = LoadSetting("mute") == "1";
+    SoundManager::SetMuted(g_soundMuted);
+    if (!g_soundMuted)
+        SoundManager::Init();
     LogStartup("DebugUI/Sound init done");
 
     SceneManager::Init();
@@ -301,7 +323,8 @@ void gamedispose()
     SceneManager::Dispose();
     // 敵のモデルの先読みはテクスチャの作成に描画のデバイスを使うため、デバイスを解放する前に終わらせて捨てる
     EnemyPreload::Discard();
-    SoundManager::Shutdown();
+    if (!g_soundMuted)
+        SoundManager::Shutdown();
 
     FrameProfiler::Get().Shutdown();
     Renderer::Dispose();
@@ -324,6 +347,12 @@ void gameloop()
     Renderer::WaitForNextFrame();
 
     delta_time = fpsrate.BeginFrame();
+    // 調整用: fixed_step=1 で、実際にかかった時間によらず毎フレーム 1/60 秒ずつ進める
+    // fps_limit=0 と組み合わせると、60fps で遊んだときと同じ刻みのまま、処理が間に合う分だけ早回しになる
+    // 自動で試合を繰り返して難易度を測るとき、試合の数を稼ぐために使う
+    static const bool fixedStep = LoadSetting("fixed_step") == "1";
+    if (fixedStep)
+        delta_time = 16667;
     FrameProfiler::Get().BeginFrame();
 
     {

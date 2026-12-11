@@ -74,6 +74,8 @@ void enemy::resetEncounter()
     m_move = Vector3(0.0f, 0.0f, 0.0f);
     m_locomotionSpeed = 0.0f;
     m_brakingForAttack = false;
+    m_spacingDistance = 0.0f;
+    m_spacingBraking = false;
     m_circleDirection = 1.0f;
     m_posture = 0.0f;
     m_rageDamage = 0.0f;
@@ -158,6 +160,9 @@ float enemy::activeSeconds() const
     // 戦闘判定 (OneVsOneCombat) も同じ計算をするため、判定とアニメーションの時間はそろう
     if (m_attackKind == Combat::EnemyAttackKind::TailSpin)
         return Combat::EnemySpinActiveSeconds(m_spinHalfTurns);
+    // 叩き付けの2連は、右の判定・間・左の判定を足した長さ。戦闘判定と同じ関数で求めて時刻をそろえる
+    if (isSlamCombo())
+        return Combat::EnemySlamComboActiveSeconds();
     return getAttackData().frames.activeSeconds;
 }
 
@@ -375,7 +380,7 @@ void enemy::requestAttack(float distance, const Vector3& targetPosition)
         if (m_behindDecisionCounter == 0)
         {
             selectNextAttack(distance, true);
-            enterWindup(targetPosition);
+            beginChosenAttack(distance, targetPosition);
             return;
         }
     }
@@ -386,6 +391,23 @@ void enemy::requestAttack(float distance, const Vector3& targetPosition)
         return;
     }
     selectNextAttack(distance);
+    beginChosenAttack(distance, targetPosition);
+}
+
+//----------------------------------------------------------------------------
+//! 選んだ攻撃を始める。部位が届く距離より近い相手 (懐) なら、予兆の前に下がって間合いを取り直す
+//----------------------------------------------------------------------------
+void enemy::beginChosenAttack(float distance, const Vector3& targetPosition)
+{
+    // 下がってから振るため、懐へ入るだけでは安全にならない。予兆を見てもう一度踏み込めば外せる
+    const size_t index = static_cast<size_t>(m_attackKind);
+    const float minStand = index < ATTACK_KIND_COUNT ? s_attackMinStandDistance[index] : 0.0f;
+    if (minStand > 0.0f && distance < minStand)
+    {
+        changeState(MotionState::Retreat);
+        m_spacingDistance = std::max(minStand, s_attackStandDistance[index]);
+        return;
+    }
     enterWindup(targetPosition);
 }
 
@@ -525,6 +547,12 @@ void enemy::selectNextAttack(float distance, bool playerBehind)
             ? Combat::Tuning::ENEMY_SPIN_MAX_HALF_TURNS
             : 1;
     }
+
+    // 怒っている間の叩き付けは、右の前脚の後に左の前脚でも振り下ろす
+    // 1発目を避けた直後に踏み込むと2発目に当たるため、怒る前と同じ間合いでは反撃できない
+    // 予兆は怒る前と同じ右の振り上げのため、2発目が来るかは怒っているかどうかで見分ける
+    m_slamCombo = s_slamComboEnabled && isEnraged() &&
+        m_attackKind == Combat::EnemyAttackKind::Slam;
 
     // 離れた相手への攻撃を出したら、しばらくは出さずに歩いて近づく。怒っている間は間隔が短い
     if (m_attackKind == Combat::EnemyAttackKind::Fireball ||
@@ -791,7 +819,7 @@ void enemy::update(uint64_t dt)
         if (facingErrorTo(targetPosition) <= ATTACK_ALIGN_ANGLE)
         {
             selectNextAttack(distance);
-            enterWindup(targetPosition);
+            beginChosenAttack(distance, targetPosition);
         }
         else if (m_stateTime >= TURN_TIMEOUT_SECONDS)
         {
@@ -845,6 +873,12 @@ void enemy::update(uint64_t dt)
                 m_stateTime / Combat::Tuning::ENEMY_CHARGE_ACCEL_SECONDS, 0.0f, 1.0f);
             moveInFacingDirection(
                 Combat::Tuning::ENEMY_CHARGE_SPEED * accel * (2.0f - accel) * deltaSec);
+        }
+        else if (isSlamCombo())
+        {
+            // クリップで見せる攻撃のうち、叩き付けの2連だけは2発目の前に体を動かす
+            // 地面に着いた足が床を滑らないよう、描画の側で振っていない3本の足を地面に留めて踏み替えさせる
+            trackForSlamComboSecondHit(targetPosition, distance, deltaSec);
         }
         else if (!isAttackFromClip())
         {
@@ -903,6 +937,27 @@ void enemy::update(uint64_t dt)
         break;
     case MotionState::Retreat:
         faceTarget(targetPosition, deltaSec, 6.0f, APPROACH_TURN_SPEED * turnScale);
+        if (m_spacingDistance > 0.0f)
+        {
+            // 下がる勢いのまま予兆へ入ると、足を地面に着けたクリップの構えが床を滑る
+            // 止まるまでに進む距離 (速さの2乗 / 減速の2倍) を見込んで早めに止まり始め、止まりきってから予兆へ入る
+            // 壁際やプレイヤーが付いてくる場合は離れられないため、SPACING_MAX_SECONDS でその場で振る
+            const float speed = std::abs(m_locomotionSpeed);
+            const float brakeDistance = speed * speed / (2.0f * BRAKE_DECEL);
+            if (!m_spacingBraking &&
+                (distance + brakeDistance >= m_spacingDistance || m_stateTime >= SPACING_MAX_SECONDS))
+            {
+                m_spacingBraking = true;
+            }
+            driveLocomotion(m_spacingBraking ? 0.0f : -SPACING_SPEED * moveSpeedScale(),
+                deltaSec, RETREAT_ACCEL, BRAKE_DECEL);
+            if (m_spacingBraking && std::abs(m_locomotionSpeed) <= BRAKE_DONE_SPEED)
+            {
+                m_locomotionSpeed = 0.0f;
+                enterWindup(targetPosition);
+            }
+            break;
+        }
         driveLocomotion(-RETREAT_SPEED * moveSpeedScale(), deltaSec, RETREAT_ACCEL, LOCOMOTION_DECEL);
         if (m_stateTime >= RETREAT_SECONDS || distance >= RETREAT_DISTANCE)
         {
@@ -914,6 +969,37 @@ void enemy::update(uint64_t dt)
 
     // シーン側で update の前後の座標の差から壁やほかの敵との衝突を補正するため、ここで決めた移動を仮に反映する
     m_srt.pos += m_move;
+}
+
+//----------------------------------------------------------------------------
+//! 叩き付けの2連で左の前脚を振り上げている間、プレイヤーへ向き直り、爪が届く距離まで間合いを詰め直す
+//----------------------------------------------------------------------------
+void enemy::trackForSlamComboSecondHit(const Vector3& targetPosition, float distance, float deltaSec)
+{
+    // 追い直すのは左の前脚を振り上げている間だけ。振り下ろし始めたら向きと位置を変えず、振り下ろしを見て避ける余地を残す
+    const float trackStart = Combat::EnemySlamComboSecondWindupStartSeconds();
+    const float trackEnd = Combat::EnemySlamComboSecondStartSeconds();
+    if (m_stateTime < trackStart || m_stateTime >= trackEnd)
+        return;
+    turnTowardYaw(angleToTarget(targetPosition) + COMBO_AIM_YAW_OFFSET, deltaSec, 8.0f,
+        COMBO_TRACK_TURN_SPEED * moveSpeedScale());
+
+    // 爪が届く距離のデータが無いモデルは、向き直るだけにする
+    const float standDistance = s_attackStandDistance[static_cast<size_t>(Combat::EnemyAttackKind::Slam)];
+    if (standDistance <= 0.0f)
+        return;
+    // 振り上げの始めと終わりで速さを 0 にする山形の重み。急に動き出したり止まったりすると、留めた足の踏み替えが間に合わずに足が床を滑る
+    const float progress = (m_stateTime - trackStart) / (trackEnd - trackStart);
+    const float envelope = std::sin(std::clamp(progress, 0.0f, 1.0f) * PI);
+    const float speed = std::clamp((distance - standDistance) * COMBO_TRACK_GAIN,
+        -COMBO_TRACK_BACK_SPEED, COMBO_TRACK_FORWARD_SPEED) * envelope;
+    // 向き直りの途中でも、正面ではなくプレイヤーの方向へ動く。横へ抜けた相手に正面へ進むと、離れていくことがある
+    const float x = targetPosition.x - m_srt.pos.x;
+    const float z = targetPosition.z - m_srt.pos.z;
+    const float length = std::sqrt(x * x + z * z);
+    if (length < 0.001f)
+        return;
+    m_move = Vector3(x / length, 0.0f, z / length) * (speed * deltaSec * Combat::EnemyReachScale());
 }
 
 //----------------------------------------------------------------------------
@@ -1264,6 +1350,9 @@ void enemy::changeState(MotionState nextState)
     m_chargeStunned = false;
     // 止まりかけの最中に怯み・咆哮などで状態が変わったら、止まった後の攻撃は取り消す
     m_brakingForAttack = false;
+    // 間合いの取り直しの最中に怯み・咆哮などで状態が変わったら、選んであった攻撃は取り消す
+    m_spacingDistance = 0.0f;
+    m_spacingBraking = false;
     // 止まった状態から周回の歩きへ入るかを決め、入るときは歩き出しをゆっくりにする
     // 後ずさりの勢いが残っているときは、そのまま歩きへつなぐ
     m_circleFromStill = nextState == MotionState::Circle && std::abs(m_locomotionSpeed) < 1.0f;
@@ -1381,7 +1470,7 @@ const char* enemy::getMotionStateName() const
     case MotionState::Windup: return "予兆";
     case MotionState::Active: return "攻撃判定中";
     case MotionState::Recovery: return "隙";
-    case MotionState::Retreat: return "後退";
+    case MotionState::Retreat: return m_spacingDistance > 0.0f ? "後退(間合いの取り直し)" : "後退";
     case MotionState::Flinch: return "怯み";
     case MotionState::Roar: return "咆哮(怒り)";
     case MotionState::Turn: return "向き直り";

@@ -94,6 +94,9 @@ public:
     //  今の状態に入ってからの時間（秒）を返す
     float getStateTime() const;
 
+    //  今の攻撃の隙 (Recovery) の全体の長さ（秒）を返す。弱り具合と壁へのぶつかりで伸びた分を含む
+    float getRecoveryDuration() const { return recoverySeconds(); }
+
     //  攻撃の予兆を始めてからの時間（秒）を返す。攻撃のモーションの再生位置をこの時間から決める
     //! @detail getStateTime は判定や隙へ移るたびに 0 へ戻るため、クリップの再生位置には使えません。
     float getAttackElapsedSeconds() const;
@@ -131,6 +134,11 @@ public:
 
     //  選択中の攻撃の時間と威力のデータを返す
     const Combat::AttackData& getAttackData() const;
+
+    //  選択中の叩き付けが、右の前脚の後に左の前脚でも振り下ろす2連なら true を返す
+    //! @detail 2連にするかは攻撃を選んだときに決め、その攻撃が終わるまで変えません。
+    //!         判定の長さと当たる回数、左右反転のアニメーションで同じ値を参照するためです。
+    bool isSlamCombo() const { return m_slamCombo && m_attackKind == Combat::EnemyAttackKind::Slam; }
 
     //!@}
     //--------------------------------------------------------------
@@ -382,6 +390,31 @@ public:
 
     //!@}
     //--------------------------------------------------------------
+    //! @name モデルごとの攻撃の設定
+    //--------------------------------------------------------------
+    //!@{
+
+    //  攻撃の種類ごとに、振る部位が届く距離の内側の端と、それより近い相手から下がって取り直す距離を設定する
+    //! @param  [in] kind          設定する攻撃の種類
+    //! @param  [in] minDistance   部位が届く距離の内側の端（表の長さ）。0 なら間合いを取り直さない
+    //! @param  [in] standDistance 下がって取り直す距離（表の長さ）
+    //! @detail 部位が届く距離はモデルのクリップの動きによって異なるため、モデルの設定から渡します。
+    static void setAttackStandDistance(Combat::EnemyAttackKind kind, float minDistance, float standDistance)
+    {
+        const size_t index = static_cast<size_t>(kind);
+        if (index < ATTACK_KIND_COUNT)
+        {
+            s_attackMinStandDistance[index] = minDistance;
+            s_attackStandDistance[index] = standDistance;
+        }
+    }
+
+    //  怒っている間の叩き付けを、右の前脚の後に左の前脚でも振り下ろす2連にするかを設定する
+    //! @param  [in] enabled 左の前脚の振り下ろしをモデルで見せられる場合だけ true。既定は false
+    static void setSlamComboEnabled(bool enabled) { s_slamComboEnabled = enabled; }
+
+    //!@}
+    //--------------------------------------------------------------
     //! @name 威嚇
     //--------------------------------------------------------------
     //!@{
@@ -408,6 +441,23 @@ private:
     static inline bool s_conditionFromClip = false;    //!< 弱り具合をクリップと息づかいで見せる
     static inline bool s_threatEnabled = false;        //!< 威嚇のクリップがあり、威嚇させる
     static inline bool s_attackTiltOnChest = false;    //!< 火球と突進の傾きを全身ではなく胸の上下で見せる
+
+    //!@}
+    //--------------------------------------------------------------
+    //! @name モデルごとの攻撃の値
+    //--------------------------------------------------------------
+    //!@{
+
+    static inline bool s_slamComboEnabled = false;    //!< 怒っている間の叩き付けを2連にする。全ての個体で共通
+
+    //! Combat::EnemyAttackKind の要素の数。攻撃の種類を増やしたときは、この値も同じ数にする
+    static constexpr size_t ATTACK_KIND_COUNT = 6;
+
+    //! 攻撃の種類ごとの、振る部位が届く距離の内側の端（表の長さ）。0 の攻撃は間合いを取り直さない
+    static inline float s_attackMinStandDistance[ATTACK_KIND_COUNT] = {};
+
+    //! 攻撃の種類ごとの、届く距離より近い相手から下がって取り直す距離（表の長さ）
+    static inline float s_attackStandDistance[ATTACK_KIND_COUNT] = {};
 
     //!@}
     //--------------------------------------------------------------
@@ -486,6 +536,13 @@ private:
     //  攻撃すると決めたときに呼ぶ。正面がプレイヤーへ向いていれば攻撃を選んで予兆へ入り、向いていなければ、まずその場で向き直る (Turn)
     //! @detail 歩いている最中なら、先に歩きながら止まります。背後の相手には尾回転で応じることもあります。
     void requestAttack(float distance, const Vector3& targetPosition);
+
+    //  選んだ攻撃を始める。部位が届く距離より近い相手 (懐) なら、予兆の前に下がって間合いを取り直す
+    //! @param  [in] distance       プレイヤーまでの水平の距離
+    //! @param  [in] targetPosition プレイヤーの位置
+    //! @detail 爪と尾は後ろ足を地面に着けたまま振るため、届く距離の範囲が変わらず、懐の相手には頭の上や体の外を通ります。
+    //!         予兆の間は足が滑らないよう動かないため、間合いは予兆の前に取り直します。
+    void beginChosenAttack(float distance, const Vector3& targetPosition);
 
     //  離れた相手への攻撃を出せる状態なら true を返す。一度出したら RANGED_ATTACK_INTERVAL_SECONDS の間を空ける
     bool canUseRangedAttack() const;
@@ -630,6 +687,58 @@ private:
 
     //!@}
     //--------------------------------------------------------------
+    //! @name 間合いの取り直し
+    //--------------------------------------------------------------
+    //!@{
+
+    //! 懐の相手から下がって間合いを取り直している最中の、目指す距離（表の長さ）。0 なら普通の後退
+    //! 止まりきったら、選んであった攻撃の予兆へ入る
+    float m_spacingDistance = 0.0f;
+
+    bool m_spacingBraking = false;    //!< 目指す距離に届くため、下がるのをやめて止まっている最中
+
+    //! 間合いを取り直す後ろ歩きの速さ（長さ/秒）。普通の後退 (飛びのく速さ 98) より遅く、数歩で下がる速さにする
+    static constexpr float SPACING_SPEED = 60.0f;
+
+    //! 間合いを取り直す時間の上限（秒）。壁際やプレイヤーが付いてくる場合は届く距離まで離れられないため、この時間でその場で振る
+    static constexpr float SPACING_MAX_SECONDS = 0.9f;
+
+    //!@}
+    //--------------------------------------------------------------
+    //! @name 叩き付けの2連の追い直し
+    //--------------------------------------------------------------
+    //!@{
+
+    //  叩き付けの2連で左の前脚を振り上げている間、プレイヤーへ向き直り、爪が届く距離まで間合いを詰め直す
+    //! @param  [in] targetPosition プレイヤーの位置
+    //! @param  [in] distance       プレイヤーまでの水平の距離（表の長さ）
+    //! @param  [in] deltaSec       この更新で進める時間（秒）
+    //! @detail 1発目は懐の相手から下がって間合いを取ってから振るため、1発目を避けて動いたプレイヤーには、その場で振る2発目は届きません。
+    //!         左の前脚を振り下ろす前に追い直し、1発目を避けただけでは2発目から逃れられないようにします。
+    //!         追う速さと回る速さには上限があるため、2発目の振り上げを見てもう一度大きく避ければ外れます。
+    void trackForSlamComboSecondHit(const Vector3& targetPosition, float distance, float deltaSec);
+
+    //! 追い直しで回る速さの上限（ラジアン/秒）。約 170 度/秒で、振り上げの 0.45 秒の間に約 75 度まで向き直る
+    //! 予兆の間の追いかけ (WINDUP_TURN_SPEED) より速く、1発目の横へ前転で抜けた相手にも向き直れる速さにする
+    static constexpr float COMBO_TRACK_TURN_SPEED = 3.0f;
+
+    //! 追い直しで前へ詰める速さの上限（表の長さ/秒）。振り上げの間の動きの山形の重みを掛けるため、詰める距離は最大で約 20
+    //! 前転の移動距離 (34) より短くし、振り上げを見て離れる前転で外せる余地を残す
+    static constexpr float COMBO_TRACK_FORWARD_SPEED = 70.0f;
+
+    //! 追い直しで後ろへ下がる速さの上限（表の長さ/秒）。下がる距離は最大で約 11
+    //! 懐へ入り直した相手から離れすぎず、爪の届く距離の内側の端 (42) より外へ出られる量にする
+    static constexpr float COMBO_TRACK_BACK_SPEED = 40.0f;
+
+    //! 目指す距離との差 1 あたりに出す速さ（1/秒）。差が 14 以上あれば前へ詰める速さの上限で動く
+    static constexpr float COMBO_TRACK_GAIN = 5.0f;
+
+    //! 左の前脚の爪が当たる向きへ合わせるため、プレイヤーを正面からずらす角度（ラジアン、約 7.5 度）。正の値でプレイヤーが左側に来る
+    //! 右の前脚の爪が当たるのは正面から右へ約 15 度までの細い範囲のため、左右反転した左の前脚では正面から左へ約 15 度までになる
+    static constexpr float COMBO_AIM_YAW_OFFSET = 0.13f;
+
+    //!@}
+    //--------------------------------------------------------------
     //! @name 周回と更新の時間
     //--------------------------------------------------------------
     //!@{
@@ -709,6 +818,7 @@ private:
     bool m_forceAttackKind = false;      //!< 攻撃の種類を m_forcedAttackKind に固定する
     Combat::EnemyAttackKind m_forcedAttackKind = Combat::EnemyAttackKind::Slam;    //!< 固定する攻撃の種類
     int m_spinHalfTurns = 1;             //!< 尾回転の半回転の回数。1 か 2
+    bool m_slamCombo = false;            //!< 怒っている間に叩き付けを選んだ。叩き付け以外の攻撃では参照しない
     float m_spinSign = 1.0f;             //!< 尾回転の回る向き。+1 か -1
     float m_spinStartYaw = 0.0f;         //!< 尾回転の回り始めの Y 軸の回転角（ラジアン）
     bool m_spinSignChosen = false;       //!< この溜めで回る向きを決めた
