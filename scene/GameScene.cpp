@@ -1076,6 +1076,7 @@ void GameScene::StartEnemyIntro()
     SoundManager::StopBgm();
     m_enemyIntroActive = true;
     m_enemyRoarPlayed = false;
+    m_enemyIntroRoarTail = false;
     m_enemyIntroTime = 0.0f;
     m_enemyIntroBattleBlendActive = false;
     m_enemyIntroBattleBlendTime = 0.0f;
@@ -1119,8 +1120,9 @@ void GameScene::UpdateEnemyIntro(float deltaSeconds)
     // 降りてくる時間と、着地から吠えるまでの間はモデルごとに違い、大型の Wyvern では長い
     const float fallDuration = m_enemyProfile->introFallSeconds;
     const float roarDelay = m_enemyProfile->introRoarDelay;
-    // 咆哮の音を最後まで聞かせてからプレイヤーへ操作を返す。3.08 は声が鳴り始めてから終わるまでの秒数
-    const float battleStartTime = fallDuration + roarDelay + 3.08f;
+    // 吠え始めたところでカットシーンを終えてプレイヤーへ操作を返す。竜は残りの咆哮を戦闘の画面で続け、吠え終わってから動き出す
+    const float battleStartTime = fallDuration + roarDelay + ENEMY_INTRO_CONTROL_AFTER_ROAR;
+    bool skipped = false;
     // 羽ばたくクリップがあるモデル (Wyvern) は、奥の空から滑るように降りてきて、羽ばたきで速さを落としながら着地する
     // 羽ばたくクリップが無ければ、真上から落ちてくる降り方にする
     const bool flyingDescent = m_enemyFlyAnimation != nullptr;
@@ -1138,6 +1140,7 @@ void GameScene::UpdateEnemyIntro(float deltaSeconds)
         m_enemyRoarPlayed = true;
         m_enemyRoarFxSeconds = 0.0f;
         m_enemyIntroTime = battleStartTime;
+        skipped = true;
     }
     m_flightWhiteFade = std::max(0.0f, m_flightWhiteFade - deltaSeconds);
     // 着地の瞬間。巨体が落ちてきた重さを、土煙と地面を走る衝撃の輪で見せる
@@ -1271,19 +1274,15 @@ void GameScene::UpdateEnemyIntro(float deltaSeconds)
     {
         m_flightWhiteFade = 0.0f;
         m_enemyFallWingOpen = 0.0f;
-        m_enemies.front()->setIntroRoarTime(-1.0f);
-        SoundManager::PlayGameBgm();
-        // 戦闘開始時のWalk先頭へ、直前に表示したIdle姿勢からつなぐ
-        // 位置は補間せず、回転だけを短時間ブレンドする
-        m_enemyIntroBattleBlendActive = true;
-        m_enemyIntroBattleBlendTime = 0.0f;
-        m_enemyIntroBlendFromFrame = m_enemyLastSampledFrame;
-        m_enemyIntroBlendFromFraction = m_enemyLastSampledFraction;
-        // カットシーン中のIdle姿勢を戦闘開始後のWalkへ持ち越さない
-        // ここで先頭へ戻すことで、遷移直後に後ろ足だけ前フレームの姿勢へ
-        // 残るスナップを防ぐ
-        m_enemyAnimationFrame = 0;
-        m_enemyAnimationTick = 0.0f;
+        // 飛ばさずに吠え始めまで見た場合は、竜は残りの咆哮を続ける (UpdateEnemyIntroRoarTail)
+        // 曲は咆哮の声と重ならないよう、吠え終わってから流す
+        m_enemyIntroRoarTail = !skipped && m_enemyRoarPlayed;
+        if (!m_enemyIntroRoarTail)
+        {
+            m_enemies.front()->setIntroRoarTime(-1.0f);
+            SoundManager::PlayGameBgm();
+            BeginEnemyBattleAnimation();
+        }
         m_enemyIntroActive = false;
         m_enemyIntroTime = battleStartTime;
         m_enemies.front()->setSRT(enemySrt);
@@ -1388,6 +1387,74 @@ void GameScene::DebugAudio()
     if (ImGui::Button("音量を初期値へ戻す"))
         SoundManager::ResetVolumes();
     ImGui::EndTabItem();
+}
+
+//----------------------------------------------------------------------------
+//! 竜の動きを、登場の立ち姿から戦闘の歩きへつなぎ始める
+//----------------------------------------------------------------------------
+void GameScene::BeginEnemyBattleAnimation()
+{
+    // 戦闘開始時のWalk先頭へ、直前に表示したIdle姿勢からつなぐ
+    // 位置は補間せず、回転だけを短時間ブレンドする
+    m_enemyIntroBattleBlendActive = true;
+    m_enemyIntroBattleBlendTime = 0.0f;
+    m_enemyIntroBlendFromFrame = m_enemyLastSampledFrame;
+    m_enemyIntroBlendFromFraction = m_enemyLastSampledFraction;
+    // カットシーン中のIdle姿勢を戦闘開始後のWalkへ持ち越さない
+    // ここで先頭へ戻すことで、遷移直後に後ろ足だけ前フレームの姿勢へ
+    // 残るスナップを防ぐ
+    m_enemyAnimationFrame = 0;
+    m_enemyAnimationTick = 0.0f;
+}
+
+//----------------------------------------------------------------------------
+//! カットシーンが終わった後も続く登場の咆哮を進める
+//! @return 竜がまだ吠えていて、敵の AI を止めておく場合は true
+//----------------------------------------------------------------------------
+bool GameScene::UpdateEnemyIntroRoarTail(float deltaSeconds)
+{
+    if (!m_enemyIntroRoarTail)
+        return false;
+    if (m_enemies.empty() || !m_enemies.front())
+    {
+        m_enemyIntroRoarTail = false;
+        return false;
+    }
+    enemy& foe = *m_enemies.front();
+    // 咆哮の姿勢とクリップの位置は、登場の始まりからの時刻で決めているため、カットシーンの後も同じ時計を進める
+    m_enemyIntroTime += deltaSeconds;
+    const float sinceSound =
+        m_enemyIntroTime - (m_enemyProfile->introFallSeconds + m_enemyProfile->introRoarDelay);
+    // 吠えている間に殴られて怯んだ・怒った・倒れた場合は、吠えるのをやめてすぐ戦闘の動きへ移る
+    // 吠えている間の竜は AI を止めているため、状態が近づく (resetEncounter の初期値) から変わったら外から変えられたと分かる
+    const bool interrupted =
+        foe.getMotionState() != enemy::MotionState::Approach || m_combat.IsEnemyDefeated();
+    if (interrupted || sinceSound >= ENEMY_INTRO_ROAR_SOUND_SECONDS)
+    {
+        FinishEnemyIntroRoarTail(interrupted);
+        return false;
+    }
+    foe.setIntroRoarTime(sinceSound);
+    return true;
+}
+
+//----------------------------------------------------------------------------
+//! 登場の咆哮を終え、竜を戦闘の動きへ移す
+//----------------------------------------------------------------------------
+void GameScene::FinishEnemyIntroRoarTail(bool interrupted)
+{
+    if (!m_enemyIntroRoarTail)
+        return;
+    m_enemyIntroRoarTail = false;
+    if (interrupted)
+    {
+        SoundManager::StopEnemyRoar();
+        m_enemyRoarFxSeconds = 0.0f;
+    }
+    if (!m_enemies.empty() && m_enemies.front())
+        m_enemies.front()->setIntroRoarTime(-1.0f);
+    SoundManager::PlayGameBgm();
+    BeginEnemyBattleAnimation();
 }
 
 //----------------------------------------------------------------------------
@@ -2112,6 +2179,8 @@ void GameScene::update(uint64_t deltatime)
             Combat::EnemyAttackKind::Slam;
         m_enemies.front()->setForcedAttackKind(m_forceEnemyAttack ? &forced : nullptr);
     }
+    // カットシーンの後も登場の咆哮を続けている間は、竜の AI を止めて吠え終わるまで動かさない
+    const bool enemyHeldForIntroRoar = UpdateEnemyIntroRoarTail(deltaSeconds);
     for (auto& e : m_enemies) {
         SRT prevEnemySrt = e->getSRT();
         const enemy::MotionState previousEnemyMotionState = e->getMotionState();
@@ -2121,7 +2190,8 @@ void GameScene::update(uint64_t deltatime)
         GM31::GE::Collision::BoundingSphere prevEnemySphere =
             transformBSphere(m_localbsenemy, prevEnemyCollisionSrt);
 
-        e->update(deltatime);
+        if (!(enemyHeldForIntroRoar && e == m_enemies.front()))
+            e->update(deltatime);
 
         SRT enemySrt = e->getSRT();
         if (previousEnemyMotionState != enemy::MotionState::Active &&
@@ -8905,7 +8975,7 @@ float GameScene::EnemyRoarClipTime(enemy::MotionState state) const
         return -1.0f;
     const EnemyModelProfile& p = *m_enemyProfile;
     const auto lerp = [](float a, float b, float t) { return a + (b - a) * std::clamp(t, 0.0f, 1.0f); };
-    if (m_enemyIntroActive)
+    if (m_enemyIntroActive || m_enemyIntroRoarTail)
     {
         // 登場: 着地してから声までの間に、頭を低く下げてうなり、首を持ち上げ始める(クリップの0〜roarSoundStart)
         // 声が大きい間(鳴り始めから INTRO_ROAR_HOLD_END 秒)は口を開けたまま吠え続け(〜roarHoldEnd)、
