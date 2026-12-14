@@ -5084,41 +5084,56 @@ void GameScene::AddEnemySecondaryMotion(Combat::EnemyTellPose& tell, float delta
 }
 
 //----------------------------------------------------------------------------
-//! 疲れて喘いでいる間、下あごの縁からよだれを垂らす
+//! 疲れて喘いでいる間、口の中に張るよだれの糸と、口の脇から垂れる糸を出す
 //----------------------------------------------------------------------------
 void GameScene::UpdateEnemyDrool(float deltaSeconds)
 {
-    if (m_enemies.empty() || !m_enemies.front() || !m_enemyMouthValid || deltaSeconds <= 0.0f)
+    if (m_enemies.empty() || !m_enemies.front() || deltaSeconds <= 0.0f)
         return;
     const enemy& e = *m_enemies.front();
-    // 垂れているよだれは下あごの縁に付いて動くため、新しく垂らさないときも縁の位置は毎回渡す
-    // 下あごの縁が求められないモデルは、口先の少し下を使う
+    // 糸の端は口の縁に付いて動くため、新しく出さないときも縁の位置は毎回渡す
+    // 口の縁が求められないモデルは、よだれを出さない
     const float scale = Combat::EnemyReachScale();
-    const float yaw = e.getSRT().rot.y;
-    const Vector3 forward(-std::sinf(yaw), 0.0f, -std::cosf(yaw));
-    const Vector3 side(std::cosf(yaw), 0.0f, -std::sinf(yaw));
-    m_enemyMotionFx.SetDroolLip(
-        m_enemyLipValid ? m_enemyLipPosition : m_enemyMouthPosition + Vector3(0.0f, -1.5f * scale, 0.0f),
-        side);
-    // 疲れて口を開けて喘いでいる間だけ、よだれが垂れる。攻撃の構えや咆哮の最中は出さない
+    if (m_enemyLipValid)
+        m_enemyDrool.SetMouth(m_enemyLowerLip, m_enemyUpperLip);
+    // 出ている糸は、頭がどう動いても毎フレーム進める (端が縁に付いたまま揺れ、切れたしずくは勢いのまま落ちる)
+    m_enemyDrool.Update(deltaSeconds);
+    if (!m_enemyLipValid)
+        return;
+
+    // 疲れて口を開けて喘いでいる間だけ、よだれが出る。攻撃の構えや咆哮の最中は出さない
     const Combat::EnemyCondition condition = e.getCondition();
     const bool tired = condition != Combat::EnemyCondition::Healthy || m_enemyExertion > 0.55f;
     if (!tired || m_enemyBreathWeight < 0.5f)
     {
+        // 喘ぐのをやめて口を攻撃に使うときは、口の中の糸を切る (火球を溜める口の中に糸が残らないようにする)
+        m_enemyDrool.BreakWebs();
         m_enemyDroolTimer = 0.0f;
+        m_enemyDroolWebTimer = 0.0f;
         return;
     }
+    const bool dying = condition == Combat::EnemyCondition::Dying;
+    const bool weary = condition == Combat::EnemyCondition::Tired;
+
+    // 口の中の糸。上あごと下あごの間に、疲れているほど多く張る。切れたら少し間を置いて張り直す
+    const int webTarget = dying ? 4 : (weary ? 3 : 2);
+    m_enemyDroolWebTimer -= deltaSeconds;
+    if (m_enemyDroolWebTimer <= 0.0f && m_enemyDrool.GetWebCount() < webTarget)
+    {
+        m_droolJitter = std::fmod(m_droolJitter * 1.618f + 0.381f, 1.0f);
+        m_enemyDroolWebTimer = 0.25f + 0.5f * m_droolJitter;
+        m_enemyDrool.SpawnWeb((0.9f + 0.4f * m_droolJitter) * scale);
+    }
+
+    // 口の脇から垂れる糸。1本が垂れて切れるまで 1〜2 秒かかるため、間隔は長めにする
+    // 瀕死ほど頻繁に垂れる。揺らぎを入れて規則的に見えないようにする
     m_enemyDroolTimer -= deltaSeconds;
     if (m_enemyDroolTimer > 0.0f)
         return;
-    // 次に垂れるまで。瀕死ほど頻繁に垂れる。揺らぎを入れて規則的に見えないようにする
-    const float interval = condition == Combat::EnemyCondition::Dying ? 0.45f :
-        condition == Combat::EnemyCondition::Tired ? 0.8f : 1.4f;
+    const float interval = dying ? 1.0f : (weary ? 1.6f : 2.4f);
     m_droolJitter = std::fmod(m_droolJitter * 1.618f + 0.381f, 1.0f);
     m_enemyDroolTimer = interval * (0.6f + 0.8f * m_droolJitter);
-    // 下あごの縁から垂れ、切れたら口の動きに引かれて少し前へ落ちる
-    m_enemyMotionFx.SpawnDrip(forward * (2.0f + 4.0f * m_droolJitter) * scale, (0.9f + 0.5f * m_droolJitter) * scale,
-        ARENA_FLOOR_TOP_Y);
+    m_enemyDrool.SpawnHanging((0.9f + 0.5f * m_droolJitter) * scale, ARENA_FLOOR_TOP_Y);
 }
 
 //----------------------------------------------------------------------------
@@ -5274,6 +5289,8 @@ void GameScene::draw(uint64_t deltatime)
     { PROFILE_SCOPE("敵の軌跡(頭)"); m_enemyHeadTrail.Draw(enemyTrailColor); }
     // 土煙・地面の衝撃の輪・咆哮の衝撃波。半透明なので、加算合成の炎より先に描く
     { PROFILE_SCOPE("土煙・衝撃波"); m_enemyMotionFx.Draw(m_camera.GetViewMatrix()); }
+    // よだれ。濡れて透けた糸で、光らないため加算合成の炎より先に描く
+    { PROFILE_SCOPE("よだれ"); m_enemyDrool.Draw(m_camera.GetViewMatrix(), m_camera.GetProjMatrix(), static_cast<float>(Application::GetHeight())); }
     // 敵の火球と、吐く前に口に溜まる火。火花と同じく加算合成で、キャラクターの後に重ねる
     { PROFILE_SCOPE("火球"); m_enemyFireball.Draw(m_camera.GetViewMatrix()); }
     { PROFILE_SCOPE("光のにじみ(合成)"); EffectGlow::Get().EndEffects(); }
@@ -5535,7 +5552,7 @@ void GameScene::WriteCaptureLog()
         m_enemyInhale,
         m_enemyBreathWeight,
         m_enemyExertion,
-        m_enemyMotionFx.GetDripCount(),
+        m_enemyDrool.GetStrandCount(),
         m_enemyBrakeLean,
         m_enemyFootSlideMax,
         m_enemyFootStepCount,
@@ -6634,6 +6651,7 @@ void GameScene::init()
     m_hitEffect.Initialize();
     m_enemyFireball.Initialize();
     m_enemyMotionFx.Initialize();
+    m_enemyDrool.Initialize();
     // 尾は回転で大きく弧を描くので、剣より長く残して通り道を読ませる
     m_enemyTailTrail.Initialize(32, 0.24f);
     m_enemyHeadTrail.Initialize(24, 0.22f);
@@ -7487,34 +7505,55 @@ void GameScene::UpdateEnemyMouthPosition()
     m_enemyMouthPosition = Vector3::Transform(mouthModel, world);
     m_enemyMouthValid = true;
 
-    // 下あごの先(よだれが垂れる所)。休止姿勢で「蝶番(下あごの骨)から鼻先へ LIP_FORWARD だけ進み、
-    // 少し下がった所」を下あごの骨から見た位置として控え、毎回いまの下あごの骨で動かす
-    // 鼻先の少し下の宙から垂らしてその場に留めると、頭が動いたときに口から離れて浮いて見える
+    // 口の縁の点(よだれの糸の端を付ける所)。休止姿勢で、蝶番(下あごの骨)から鼻先へ向かう途中の、
+    // 左右の縁の点を求め、下あごの点は下あごの骨から、上あごの点は上あごの骨から見た位置として控える
+    // 毎回いまの骨で動かすため、口を開ければ上下の点が離れ、頭を振れば一緒に動く
     m_enemyLipValid = false;
     const std::string& jawName = m_enemyProfile->Bone(EnemyBone::JawLower);
+    const std::string& upperName = m_enemyProfile->Bone(EnemyBone::MouthTo);
     if (m_enemyLipLocalState == 0)
     {
         m_enemyLipLocalState = -1;
         Matrix4x4 restJaw, restHead, restNeck;
         if (m_enemyProfile->HasBone(EnemyBone::JawLower) &&
             m_enemyAnimationMesh->GetRestBoneModelMatrix(jawName, restJaw) &&
-            m_enemyAnimationMesh->GetRestBoneModelMatrix(m_enemyProfile->Bone(EnemyBone::MouthTo), restHead) &&
+            m_enemyAnimationMesh->GetRestBoneModelMatrix(upperName, restHead) &&
             m_enemyAnimationMesh->GetRestBoneModelMatrix(m_enemyProfile->Bone(EnemyBone::MouthFrom), restNeck))
         {
-            constexpr float LIP_FORWARD = 0.80f;
-            constexpr float LIP_DROP = 0.06f;
+            // 蝶番から鼻先までを 1 とした、縁の点の前後の位置 (奥から前へ)
+            constexpr float LIP_ALONG[EnemyDrool::SLOTS / 2] = { 0.35f, 0.52f, 0.68f };
+            // 口の幅の半分 (蝶番から鼻先までの長さに対する割合)。あごは前ほど細くなる
+            constexpr float LIP_HALF_WIDTH = 0.22f;
+            constexpr float LIP_TAPER = 0.7f;
+            // 下あごの点は歯の並びの少し下、上あごの点は少し上に置く
+            constexpr float LIP_DROP = 0.04f;
+            constexpr float LIP_RISE = 0.0f;
             const Vector3 hinge = restJaw.Translation();
             const Vector3 head = restHead.Translation();
             const Vector3 nose = head + (head - restNeck.Translation()) * m_enemyProfile->mouthExtend;
             const Vector3 reach = nose - hinge;
+            const float reachLength = reach.Length();
             // 「下」はモデルの空間の向き。敵のモデルは描画で起こしているので、頭から蝶番へ向かう向きのうち、
             // 鼻先への向きと直交する成分を下とみなす(蝶番は上あごより下にある)
             Vector3 down = hinge - head;
             down -= reach * (down.Dot(reach) / std::max(reach.LengthSquared(), 1e-6f));
             if (down.LengthSquared() > 1e-8f)
                 down.Normalize();
-            const Vector3 lipRest = hinge + reach * LIP_FORWARD + down * (reach.Length() * LIP_DROP);
-            m_enemyLipLocal = Vector3::Transform(lipRest, restJaw.Invert());
+            Vector3 side = reach.Cross(down);
+            if (side.LengthSquared() > 1e-8f)
+                side.Normalize();
+            const Matrix4x4 jawInverse = restJaw.Invert();
+            const Matrix4x4 headInverse = restHead.Invert();
+            for (int k = 0; k < EnemyDrool::SLOTS; ++k)
+            {
+                const int row = k % (EnemyDrool::SLOTS / 2);
+                const float sign = k < EnemyDrool::SLOTS / 2 ? 1.0f : -1.0f;
+                const float along = LIP_ALONG[row];
+                const float halfWidth = reachLength * LIP_HALF_WIDTH * (1.0f - LIP_TAPER * along);
+                const Vector3 edge = hinge + reach * along + side * (sign * halfWidth);
+                m_enemyLowerLipLocal[k] = Vector3::Transform(edge + down * (reachLength * LIP_DROP), jawInverse);
+                m_enemyUpperLipLocal[k] = Vector3::Transform(edge - down * (reachLength * LIP_RISE), headInverse);
+            }
             m_enemyLipLocalState = 1;
         }
     }
@@ -7522,9 +7561,14 @@ void GameScene::UpdateEnemyMouthPosition()
     {
         const auto& bones = m_enemyAnimationMesh->GetDebugBoneMatrices();
         const auto jaw = bones.find(jawName);
-        if (jaw != bones.end())
+        const auto upper = bones.find(upperName);
+        if (jaw != bones.end() && upper != bones.end())
         {
-            m_enemyLipPosition = Vector3::Transform(Vector3::Transform(m_enemyLipLocal, jaw->second), world);
+            for (int k = 0; k < EnemyDrool::SLOTS; ++k)
+            {
+                m_enemyLowerLip[k] = Vector3::Transform(Vector3::Transform(m_enemyLowerLipLocal[k], jaw->second), world);
+                m_enemyUpperLip[k] = Vector3::Transform(Vector3::Transform(m_enemyUpperLipLocal[k], upper->second), world);
+            }
             m_enemyLipValid = true;
         }
     }
@@ -9043,6 +9087,7 @@ aiAnimation* GameScene::EnemyAttackAnimationFor(Combat::EnemyAttackKind kind) co
 void GameScene::ClearEnemyMotionEffects()
 {
     m_enemyMotionFx.Clear();
+    m_enemyDrool.Clear();
     m_enemyTailTrail.Clear();
     m_enemyHeadTrail.Clear();
     m_enemyRoarFxSeconds = 0.0f;
