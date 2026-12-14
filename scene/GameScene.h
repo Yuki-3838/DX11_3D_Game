@@ -27,6 +27,7 @@
 #include "../system/EnemyMotionEffects.h"
 #include "../system/FlightBackdrop.h"
 #include "../system/MotionBlur.h"
+#include "../system/RoarScreenDistortion.h"
 #include "../system/ThirdPersonCamera.h"
 #include "../system/CAnimationMesh.h"
 #include "../system/CAnimationData.h"
@@ -691,6 +692,8 @@ private:
     //! 咆哮の衝撃波を出し続ける残り時間と、次の輪までの時間
     float m_enemyRoarFxSeconds = 0.0f;
     float m_enemyRoarRingTimer = 0.0f;
+    //! 咆哮の声の圧を見せる画面の歪み (衝撃波の輪・色収差・放射状のぶれ・周辺の暗さ)
+    RoarScreenDistortion m_roarDistortion;
 
     //! 命中の手応え用。残り時間で減衰させる
     //! 敵は被弾時に発光させ、プレイヤー被弾時は画面端を赤くする

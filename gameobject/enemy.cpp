@@ -1200,8 +1200,18 @@ Combat::EnemyPoseOffset enemy::computePoseOffset() const
     if (m_motionState == MotionState::Threat)
         return Combat::EnemyPoseOffset{};
     // 突進で壁にぶつかったよろめき。怯みと同じ動きを、隙の長さいっぱいに引き伸ばして使う
+    // のけぞりがクリップにあるモデルは、怯みと同じく前後の傾きをクリップで見せ、顔を背ける向きだけを残す
+    // 体全体を傾けると、一番低い足だけが床に着き、反対側の足が浮く (記録で後ろ足が最大約20浮いていた)
     if (isChargeStunned())
-        return Combat::EnemyFlinchPose(m_stateTime, recoverySeconds(), m_flinchYawSign);
+    {
+        Combat::EnemyPoseOffset stun = Combat::EnemyFlinchPose(m_stateTime, recoverySeconds(), m_flinchYawSign);
+        if (s_flinchFromClip)
+        {
+            stun.pitch = 0.0f;
+            stun.yaw *= 0.7f;
+        }
+        return stun;
+    }
     // 尾回転は回る向きで構えが左右反転し、一拍の位置も回転数で変わるため、尾回転の状態を渡す
     Combat::EnemyPoseOffset pose = Combat::EnemyAttackPose(
         m_attackKind, currentAttackPhase(), m_stateTime, getSpinState());
