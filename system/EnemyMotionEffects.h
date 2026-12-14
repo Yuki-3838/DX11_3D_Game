@@ -1,6 +1,6 @@
 //----------------------------------------------------------------------------
 //! @file  EnemyMotionEffects.h
-//! @brief 敵の体の動きに付ける土煙、地面の輪、咆哮の衝撃波、よだれ
+//! @brief 敵の体の動きに付ける土煙、地面の輪、咆哮の衝撃波
 //----------------------------------------------------------------------------
 #pragma once
 
@@ -13,7 +13,7 @@
 
 //============================================================================
 //! 敵の体の動きに付ける演出
-//! @detail 土煙、地面を走る衝撃の輪、咆哮の衝撃波、よだれをまとめて扱います。
+//! @detail 土煙、地面を走る衝撃の輪、咆哮の衝撃波をまとめて扱います。
 //!         いつどこに出すかはシーン側が敵の骨の位置と状態から決め、このクラスは出す、進める、描くだけを行います。
 //!
 //!         見た目は EffectBatch の煙と輪の画像 (Kenney Particle Pack) を回しながら重ねて作ります。
@@ -21,12 +21,12 @@
 //!         土煙は炎と違って自分で光らないため、加算ではなく半透明で描きます。加算にすると土煙が光って見えます。
 //!
 //!         深度の扱いは2通りに分けます。
-//!         - 土煙、地面の輪、よだれは深度を比べるが書き込みません。敵の体の向こう側の土煙は体に隠れます。
+//!         - 土煙と地面の輪は深度を比べるが書き込みません。敵の体の向こう側の土煙は体に隠れます。
 //!         - 咆哮の衝撃波は深度を比べません。口元から広がる大きな輪のため、比べると体や床で途中が欠けます。
 //!
 //!         使い方は次のとおりです。
 //!         - Initialize() をシーンの初期化時に1度呼びます。
-//!         - SpawnDust()、SpawnGroundRing()、SpawnRoarRing()、SpawnDrip() を出したい瞬間に呼びます。
+//!         - SpawnDust()、SpawnGroundRing()、SpawnRoarRing() を出したい瞬間に呼びます。
 //!         - Update() を毎フレーム呼びます。
 //!         - Draw() をキャラクターを描いた後に呼びます。
 //============================================================================
@@ -51,7 +51,6 @@ public:
         m_puffs.clear();
         m_groundRings.clear();
         m_roarRings.clear();
-        m_drips.clear();
     }
 
     //  出ている演出が1つもないか
@@ -59,11 +58,8 @@ public:
     //! @retval false 1つ以上ある
     bool IsEmpty() const
     {
-        return m_puffs.empty() && m_groundRings.empty() && m_roarRings.empty() && m_drips.empty();
+        return m_puffs.empty() && m_groundRings.empty() && m_roarRings.empty();
     }
-
-    //! 出ているよだれの数 (ログ出力用)
-    std::size_t GetDripCount() const { return m_drips.size(); }
 
     //! 出ている土煙の粒の数 (ログ出力用)
     std::size_t GetPuffCount() const { return m_puffs.size(); }
@@ -146,42 +142,6 @@ public:
         m_roarRings.push_back({ center, 0.0f, lifetime, radius, alpha });
     }
 
-    //  よだれが垂れる下あごの縁を設定する。毎フレーム呼び、垂れている間のよだれはここに付いたまま動く
-    //! @param [in] lip  下あごの縁 (ワールド座標)
-    //! @param [in] side 口の横の向き。しずくごとに縁の少し違う所から垂らすのに使う
-    void SetDroolLip(const Vector3& lip, const Vector3& side)
-    {
-        m_lip = lip;
-        m_lipSide = side;
-        m_lipValid = true;
-    }
-
-    //  よだれを1滴垂らす。下あごの縁から糸を引いて伸び、切れて落ち、床に小さく広がって消える
-    //! @param [in] drift   切れて落ちるときに足す横の速さ
-    //! @param [in] size    しずくの大きさ (半径)
-    //! @param [in] groundY 床の高さ
-    //! @detail 垂れている間は SetDroolLip() で設定した縁に付いて動き、頭が動くと遅れて揺れます。
-    //!         縁を設定する前に呼んだ場合は何もしません。
-    void SpawnDrip(const Vector3& drift, float size, float groundY)
-    {
-        if (!m_lipValid)
-            return;
-        if (m_drips.size() >= MAX_DRIPS)
-            m_drips.erase(m_drips.begin());
-        Drip drip;
-        // 毎回同じ1点から垂れないよう、縁の真ん中から左右へ少しずらす
-        drip.anchorOffset = m_lipSide * ((Random01() - 0.5f) * size * 2.4f);
-        drip.anchor = m_lip + drip.anchorOffset;
-        drip.position = drip.anchor;
-        drip.drift = drift;
-        drip.size = size;
-        drip.groundY = groundY;
-        // 糸を引いて伸びている時間と、切れる直前の糸の長さ。しずくごとに少し変える
-        drip.hangSeconds = 0.55f + 0.45f * Random01();
-        drip.hangLength = size * (5.0f + 4.0f * Random01());
-        m_drips.push_back(drip);
-    }
-
     //!@}
     //--------------------------------------------------------------
     //! @name 更新と描画
@@ -190,51 +150,10 @@ public:
 
     //  出ている演出を進め、時間の切れたものを消す
     //! @param [in] deltaSeconds 前のフレームからの経過時間 (秒)
-    //! @detail よだれのばねの計算だけは、経過時間を 1/20 秒までに抑えて発散を防ぎます。
     void Update(float deltaSeconds)
     {
         if (deltaSeconds <= 0.0f)
             return;
-        const float dt = std::min(deltaSeconds, 1.0f / 20.0f);
-        for (Drip& drip : m_drips)
-        {
-            drip.age += deltaSeconds;
-            if (drip.landedAge >= 0.0f)
-            {
-                drip.landedAge += deltaSeconds;
-                continue;
-            }
-            if (!drip.broken)
-            {
-                // 下あごの縁に付いたまま、糸がゆっくり伸びる。しずくは縁の真下へばねで引かれるため、
-                // 頭が動くと遅れて付いていき、止まると揺れ戻す
-                drip.anchor = m_lip + drip.anchorOffset;
-                const float t = std::clamp(drip.age / drip.hangSeconds, 0.0f, 1.0f);
-                const float length = drip.size * 0.6f + (drip.hangLength - drip.size * 0.6f) * t * t;
-                const Vector3 rest = drip.anchor + Vector3(0.0f, -length, 0.0f);
-                drip.velocity += ((rest - drip.position) * DRIP_SPRING - drip.velocity * DRIP_DAMPING) * dt;
-                drip.position += drip.velocity * dt;
-                if (drip.age < drip.hangSeconds)
-                    continue;
-                // 糸が切れ、揺れていた勢いのまま落ちる。縁に残る短い糸の長さを保存する
-                drip.broken = true;
-                drip.velocity += drip.drift;
-                drip.brokenLength = (drip.position - drip.anchor).Length();
-            }
-            drip.anchor = m_lip + drip.anchorOffset;
-            drip.brokenAge += deltaSeconds;
-            drip.velocity.y -= DRIP_GRAVITY * deltaSeconds;
-            drip.position += drip.velocity * deltaSeconds;
-            if (drip.position.y <= drip.groundY)
-            {
-                drip.position.y = drip.groundY;
-                drip.landedAge = 0.0f;
-            }
-        }
-        m_drips.erase(
-            std::remove_if(m_drips.begin(), m_drips.end(),
-                [](const Drip& d) { return d.landedAge >= DRIP_PUDDLE_SECONDS || d.age > 6.0f; }),
-            m_drips.end());
         // 空気の抵抗で速さを落とし、蹴り上げた直後だけ勢いよく広がって、すぐ漂う動きにする
         const float drag = std::exp(-DUST_DRAG * deltaSeconds);
         for (Puff& puff : m_puffs)
@@ -270,7 +189,7 @@ public:
         if (!m_initialized || IsEmpty())
             return;
 
-        // 深度を比べる組 (地面の輪、土煙、よだれ)
+        // 深度を比べる組 (地面の輪、土煙)
         m_batch.Begin(viewMatrix);
         const Vector3 groundX(1.0f, 0.0f, 0.0f);
         const Vector3 groundZ(0.0f, 0.0f, 1.0f);
@@ -314,62 +233,6 @@ public:
                 Fx::WithAlpha(color, puff.alpha * DUST_DENSITY * fadeIn * fadeOut), style);
         }
 
-        // よだれ。垂れている間は下あごの縁からしずくまで糸で結ぶ。糸は縁から1度真下へ垂れてから
-        // しずくへ曲がるため、2次ベジェ曲線を短い板の数本でたどり、先へ行くほど細くする。切れた後は
-        // 縁に短い糸が残って縮み、しずくは短い尾を付けて落ち、床に着いたら薄く広がって消える。光らないため
-        // 半透明で描く
-        const EffectBatch::Style slimeStyle{ Fx::Glow, 0.0f, 0.0f };
-        const EffectBatch::Style strandStyle{ Fx::Streak, 0.0f, 0.0f };
-        const auto strand = [&](const Vector3& a, const Vector3& control, const Vector3& b,
-            float widthA, float widthB, const Color& color)
-        {
-            const auto pointAt = [&](float t)
-            {
-                const float u = 1.0f - t;
-                return a * (u * u) + control * (2.0f * u * t) + b * (t * t);
-            };
-            Vector3 from = a;
-            for (int s = 1; s <= STRAND_SEGMENTS; ++s)
-            {
-                const float t = static_cast<float>(s) / static_cast<float>(STRAND_SEGMENTS);
-                const float tMid = (static_cast<float>(s) - 0.5f) / static_cast<float>(STRAND_SEGMENTS);
-                const Vector3 to = pointAt(t);
-                m_batch.Stretched(from, to, widthA + (widthB - widthA) * tMid, color, strandStyle);
-                from = to;
-            }
-        };
-        for (const Drip& drip : m_drips)
-        {
-            const Color slime = Fx::WithAlpha(DripColor(), DRIP_ALPHA);
-            if (drip.landedAge >= 0.0f)
-            {
-                const float t = std::clamp(drip.landedAge / DRIP_PUDDLE_SECONDS, 0.0f, 1.0f);
-                const float r = drip.size * (1.2f + 1.3f * std::sqrt(t));
-                m_batch.Flat(drip.position + Vector3(0.0f, GROUND_RING_LIFT, 0.0f), groundX * r, groundZ * r,
-                    Fx::WithAlpha(DripColor(), DRIP_ALPHA * 0.8f * (1.0f - t)), slimeStyle);
-                continue;
-            }
-            if (!drip.broken)
-            {
-                const float length = (drip.position - drip.anchor).Length();
-                strand(drip.anchor, drip.anchor + Vector3(0.0f, -0.5f * length, 0.0f), drip.position,
-                    drip.size * 0.45f, drip.size * 0.18f, slime);
-                // 先のしずくは、糸が伸びるほど大きくする
-                const float grow = 0.55f + 0.45f * std::clamp(drip.age / drip.hangSeconds, 0.0f, 1.0f);
-                m_batch.Sprite(drip.position, drip.size * 1.1f * grow, 0.0f, slime, slimeStyle);
-                continue;
-            }
-            // 縁に残った糸。0.2秒で縮んで消える
-            const float left = 1.0f - std::clamp(drip.brokenAge / 0.2f, 0.0f, 1.0f);
-            if (left > 0.0f)
-            {
-                const Vector3 end = drip.anchor + Vector3(0.0f, -drip.brokenLength * 0.35f * left, 0.0f);
-                m_batch.Stretched(drip.anchor, end, drip.size * 0.35f,
-                    Fx::WithAlpha(DripColor(), DRIP_ALPHA * left), strandStyle);
-            }
-            m_batch.Stretched(drip.position, drip.position - drip.velocity * 0.035f, drip.size * 0.45f, slime, strandStyle);
-            m_batch.Sprite(drip.position, drip.size * 1.1f, 0.0f, slime, slimeStyle);
-        }
         m_batch.Flush(true);
 
         // 深度を比べない組 (咆哮の衝撃波)
@@ -414,29 +277,6 @@ private:
         float rotation = 0.0f;      //!< 出たときの回転角 (ラジアン)
         float spin = 0.0f;          //!< 回る速さ (ラジアン/秒)
         int tex = Fx::SmokeSoft;    //!< 煙の画像の種類
-    };
-
-    //--------------------------------------------------------------
-    //! よだれの1滴
-    //--------------------------------------------------------------
-    struct Drip
-    {
-        Vector3 anchor{};           //!< 糸の付け根 (縁+anchorOffset)
-        Vector3 anchorOffset{};     //!< 縁の真ん中からのずれ
-        Vector3 position{};         //!< しずくの位置
-        Vector3 velocity{};         //!< しずくの速さと向き
-        Vector3 drift{};            //!< 切れて落ちるときに足す横の速さ
-        float age = 0.0f;           //!< 垂らしてからの時間 (秒)
-        float hangSeconds = 0.35f;  //!< 糸が切れるまでの時間 (秒)
-        float hangLength = 4.0f;    //!< 切れる直前の糸の長さ
-        bool broken = false;        //!< 糸が切れて落ちているか
-        float brokenAge = 0.0f;     //!< 糸が切れてからの時間 (秒)
-        float brokenLength = 0.0f;  //!< 切れたときの糸の長さ
-        float size = 1.0f;          //!< しずくの半径
-        float groundY = 0.0f;       //!< 床の高さ
-
-        //! 床に着いてからの時間 (秒)。負なら落ちている途中
-        float landedAge = -1.0f;
     };
 
     //--------------------------------------------------------------
@@ -487,38 +327,16 @@ private:
     static constexpr float TWO_PI = 6.2831853f;     //!< 2π
     static constexpr std::size_t MAX_PUFFS = 220;   //!< 土煙の粒の上限
     static constexpr std::size_t MAX_RINGS = 8;     //!< 輪1種類の上限
-    static constexpr std::size_t MAX_DRIPS = 12;    //!< よだれの上限
 
-    //! よだれの糸をたどる板の数
-    static constexpr int STRAND_SEGMENTS = 4;
-
-    //! バッチに積む板の上限。土煙1粒に1枚、輪1つに2枚、しずく1つに糸の板 (STRAND_SEGMENTS) としずくの1枚
-    static constexpr std::size_t MAX_QUADS =
-        MAX_PUFFS + MAX_RINGS * 2 * 2 + MAX_DRIPS * (STRAND_SEGMENTS + 1) + 8;
-
-    //! よだれの重力。ワールドの長さは 1m が約 10 のため、約 9.8m/s²
-    static constexpr float DRIP_GRAVITY = 98.0f;
-
-    //! 床の染みが消えるまでの時間 (秒)
-    static constexpr float DRIP_PUDDLE_SECONDS = 1.6f;
-
-    static constexpr float DRIP_ALPHA = 0.85f;  //!< よだれの濃さ
-
-    //! 垂れているしずくを下あごの縁の真下へ引くばねの強さ
-    static constexpr float DRIP_SPRING = 140.0f;
-
-    //! しずくの揺れの減衰 (1/秒)
-    static constexpr float DRIP_DAMPING = 9.0f;
-
-    //! よだれの色。濁った薄い黄緑で、明るい灰色の床の上でも見えるよう少し濃くする
-    static Color DripColor() { return Color(0.78f, 0.80f, 0.62f, 1.0f); }
+    //! バッチに積む板の上限。土煙1粒に1枚、輪1つに2枚
+    static constexpr std::size_t MAX_QUADS = MAX_PUFFS + MAX_RINGS * 2 * 2 + 8;
 
     //! 土煙の空気抵抗。速さが1秒で約 e^-3.5 ≒ 3% まで落ちる
     static constexpr float DUST_DRAG = 3.5f;
 
     static constexpr float DUST_RISE = 6.0f;    //!< 土煙が昇る加速度
 
-    //! 床と同じ高さに置くと床とちらつくため、地面の輪とよだれの染みを浮かせる高さ
+    //! 床と同じ高さに置くと床とちらつくため、地面の輪を浮かせる高さ
     static constexpr float GROUND_RING_LIFT = 0.4f;
 
     //! 土の色。明るい灰色のマス目の床の上で見えるよう、床より暗い茶色にする
@@ -539,7 +357,6 @@ private:
     std::vector<Puff> m_puffs;          //!< 土煙の粒
     std::vector<Ring> m_groundRings;    //!< 地面の輪
     std::vector<Ring> m_roarRings;      //!< 咆哮の輪
-    std::vector<Drip> m_drips;          //!< よだれ
 
     //!@}
     //--------------------------------------------------------------
@@ -547,9 +364,6 @@ private:
     //--------------------------------------------------------------
     //!@{
 
-    Vector3 m_lip{};                        //!< よだれが垂れる下あごの縁
-    Vector3 m_lipSide{ 1.0f, 0.0f, 0.0f };  //!< 口の横の向き
-    bool m_lipValid = false;                //!< 下あごの縁が設定済みか
     EffectBatch m_batch;                    //!< 描画用のバッチ
     uint32_t m_random = 0x9E3779B9u;        //!< 乱数の状態
     bool m_initialized = false;             //!< 初期化済みか
