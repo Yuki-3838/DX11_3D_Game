@@ -128,7 +128,16 @@ public:
     //  再生中の技が、地面を離れる技かを返す
     //! @detail 接地の計算で使います。地面を離れる技の間だけ、足を地面の高さへ合わせません。
     //!         膝を伸ばしただけでも腰は上がるため、腰の高さからは判断できません (弱攻撃の2段目と3段目で0.8〜0.9単位上がる)。そのため技ごとに決めます。
-    bool AttackLeavesGround() const { return m_attackLeavesGround; }
+    //!         着地する時刻 (技の表の landSeconds) を過ぎたら false を返します。
+    bool AttackLeavesGround() const
+    {
+        if (!m_attackLeavesGround)
+            return false;
+        if (m_attackLandSeconds < 0.0f)
+            return true;
+        const float clipSeconds = GetPlayingAttackClipSeconds();
+        return clipSeconds < 0.0f || clipSeconds < m_attackLandSeconds;
+    }
 
     //  再生中の技が、地面に着いた足を基準に体を動かす技かを返す
     //! @detail 技の表の anchorPlantedFoot です。
@@ -154,6 +163,21 @@ public:
 
     //  回避の前転を再生する
     void PlayDodgeMotion();
+
+    //  回避の前転を再生中かを返す
+    bool IsDodgeMotionPlaying() const
+    {
+        return m_motionPlaying && (m_dodgeMotion ||
+            (m_importedAttackAnimation != nullptr && m_importedAttackAnimation == m_dodgeAnimation));
+    }
+
+    //  回避の前転の残り (移動しない起き上がり) を切り上げ、次の Update で待機・移動の姿勢へ補間して戻す
+    //! @detail 前転を再生していないときは何もしません。
+    void EndDodgeMotionEarly()
+    {
+        if (IsDodgeMotionPlaying())
+            m_motionDuration = std::min(m_motionDuration, m_motionTime);
+    }
 
     //  回避の前転のクリップ (その場で回るもの) を設定する。nullptr の場合は手続きで組んだ前転を使う
     void SetDodgeAnimation(aiAnimation* animation) { m_dodgeAnimation = animation; }
@@ -547,6 +571,9 @@ private:
 
     //! 地面を離れる技か (ダッシュ攻撃・前転・強3。技の表の leavesGround)
     bool m_attackLeavesGround = false;
+
+    //! 跳ぶ技が着地する時刻 (クリップの秒。技の表の landSeconds)。負なら技の終わりまで跳ぶ技として扱う
+    float m_attackLandSeconds = -1.0f;
 
     //! 地面に着いた足を基準に体を動かす技か (技の表の anchorPlantedFoot)
     bool m_attackAnchorsPlantedFoot = false;

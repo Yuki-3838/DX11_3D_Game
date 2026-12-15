@@ -468,6 +468,9 @@ SRT player::getRenderSRT() const
 {
     SRT renderSrt = m_srt;
     renderSrt.pos.y += m_visualGroundOffsetY;
+    // まだ位置へ足していない攻撃の踏み込みも含めて描く。踏み込みは姿勢を更新した後に溜まり、位置へ足すのは次の update なので、
+    // 含めないと体が姿勢より1フレーム遅れて付いてくる。速く踏み込む弱1では、着いている足が1フレームごとに最大で約1 (身長は約18) 前後へ揺れた
+    renderSrt.pos += m_pendingRootMotion;
     // 歩きの上下の揺れはここでは加えない。|sin| による揺れは折り返しで向きが急に変わり、実際の足の運びとも合わないため、歩きがかくついて見える
     // 上下動はクリップの姿勢と接地の計算から出る
     if (m_isKnockedBack)

@@ -581,8 +581,8 @@ void CCharacterAnimator::SetLocomotionBlendSpace(
     // 無いクリップは前向きのクリップで代用するため、前向きの歩きだけは必須にする
     m_blendSpaceReady = m_blendSpaceClips[0].animation != nullptr;
 
-    // 歩き・走りを切り替える速さは、ゲーム側の歩き・ダッシュの速さ (引数) にする
-    // 歩いている間は歩きクリップだけ、ダッシュ中は走りクリップだけが再生される
+    // 歩き・走りを切り替える速さは、ゲーム側が決めた足の運びの基準の速さ (引数) にする
+    // 引数の歩きの速さ以下では歩きクリップだけ、走りの速さ以上では走りクリップだけ、その間は2つを混ぜて再生される
     // 引数が無効な場合だけ、クリップを1倍速で再生したときの速さで代用する
     // ゲーム側の速さが体格に対して速すぎると、歩きクリップを高い倍速で再生することになり、足の動きが不自然に速くなる
     const auto naturalSpeedOf = [](const BlendSpaceClip& clip)
@@ -1339,6 +1339,7 @@ void CCharacterAnimator::PlayImportedComboStep(
     // 跳ぶ技は、接地の計算で体を地面へ引き下ろさない
     if (step.leavesGround)
         m_attackLeavesGround = true;
+    m_attackLandSeconds = step.landSeconds;
 }
 
 //----------------------------------------------------------------------------
@@ -1861,6 +1862,7 @@ void CCharacterAnimator::BeginAttackBlend()
     // 既定は地面を離れない技。離れる技 (ダッシュ攻撃) だけ、この後で true にする
     m_attackAnchorsPlantedFoot = false;
     m_attackLeavesGround = false;
+    m_attackLandSeconds = -1.0f;
     m_attackBlendFromPose = m_lastRenderedPose;
     m_attackBlendTime = 0.0f;
     m_locomotionBlendActive = false;
@@ -1951,6 +1953,7 @@ void CCharacterAnimator::PlayDodgeMotion()
             m_dodgeAnimation, "Dodge", Combat::Tuning::PLAYER_DODGE_CLIP_SECONDS, 0.0f, 0.0f);
         m_attackRootMotionScale = 0.0f;
         m_attackLeavesGround = true;
+        m_attackLandSeconds = -1.0f;
         m_importedForceFullBody = true;
         return;
     }

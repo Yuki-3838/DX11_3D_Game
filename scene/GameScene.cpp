@@ -1689,7 +1689,10 @@ void GameScene::update(uint64_t deltatime)
     // auto_attack_delay は押し始めるまでの戦闘の秒数(走り出してから押してダッシュ攻撃を撮るため)
     static const bool autoAttackSetting = GetDevSetting("auto_attack", "0") == "1";
     static const float autoAttackDelay = std::stof(GetDevSetting("auto_attack_delay", "0"));
-    const bool autoAttack = autoAttackSetting && m_battleSeconds >= autoAttackDelay;
+    // auto_attack_until は押すのをやめる戦闘の秒数 (auto_heavy にも効く)。コンボを出し切った後の立ち姿を撮るため。0 ならやめない
+    static const float autoAttackUntil = std::stof(GetDevSetting("auto_attack_until", "0"));
+    const bool autoAttackTime = autoAttackUntil <= 0.0f || m_battleSeconds < autoAttackUntil;
+    const bool autoAttack = autoAttackSetting && m_battleSeconds >= autoAttackDelay && autoAttackTime;
     // 調整用: input_probe で、回避と攻撃を決まった時刻に押したことにする(戦闘記録で結果を見る)
     bool probeAttack = false;
     bool probeDodge = false;
@@ -1782,7 +1785,7 @@ void GameScene::update(uint64_t deltatime)
     }
     const bool rawAttackTriggered = !battleFinishing && (attackPressed || autoAttack || autoCounterNow || autoAction.attack);
     const bool rawHeavyAttackTriggered = !battleFinishing &&
-        (gameInput.IsTriggered(GameAction::HeavyAttack) || autoHeavy || autoAction.heavy);
+        (gameInput.IsTriggered(GameAction::HeavyAttack) || (autoHeavy && autoAttackTime) || autoAction.heavy);
     const bool rawDodgeTriggered = !battleFinishing &&
         (gameInput.IsTriggered(GameAction::Dodge) || probeDodge || autoDodgeNow || autoAction.dodge);
     const bool playerDodgeActive = m_player->isDodging();
@@ -1964,8 +1967,20 @@ void GameScene::update(uint64_t deltatime)
     }
     // 攻撃中は移動キーを押していても移動させない。攻撃中の下半身へ歩きのモーションを重ねる処理は残すが、プレイヤーのワールドでの移動は許可しない
     // 歩きのアニメーションを攻撃へ重ねることと、歩きながら攻撃することを分け、攻撃はその場で行う仕様にする
+    // 前転の移動が終わった後の起き上がりの間に移動を押したら、起き上がりを切り上げてすぐ歩き出せるようにする
+    // 起き上がりの間も足を止めると、回避1回ごとに操作の利かない時間ができ、動きが重く感じられるため
+    bool dodgeRecoveryCancelled = false;
+    if (!canDodge && !m_player->isDodging() && !battleFinishing &&
+        !m_combat.IsPlayerAttacking() && m_playerAnimator.IsDodgeMotionPlaying())
+    {
+        if (m_player->hasMoveInput())
+        {
+            m_playerAnimator.EndDodgeMotionEarly();
+            dodgeRecoveryCancelled = true;
+        }
+    }
     const bool attackAnimationPlaying = m_playerAnimator.IsMotionPlaying() &&
-        !m_player->isDodging() && !canDodge;
+        !m_player->isDodging() && !canDodge && !dodgeRecoveryCancelled;
     const bool lockPlayerMovement =
         battleFinishing ||
         m_combat.IsPlayerAttacking() ||
@@ -3711,14 +3726,18 @@ void GameScene::UpdatePlantedFootAnchor()
     else if (foot == 1 && heightDifference > SWITCH_HEIGHT)
         foot = 0;
 
-    if (foot == m_anchorFoot)
+    // 基準の足を替えたフレームも、替えた後の足の前のフレームからの動きで補う。
+    // 補わないと、そのフレームだけクリップの腰の動きがそのまま足の滑りになり、
+    // 弱3の終わりに足を踏みかえるたびに両足が約0.4 (身長は約18) 跳んだ
+    if (m_anchorFoot >= 0)
     {
-        Vector3 shift = toWorld(m_anchorFootModel - toes[foot]);
+        Vector3 shift = toWorld(m_anchorToesModel[foot] - toes[foot]);
         shift.y = 0.0f;
         m_player->applyRootMotion(shift);
     }
     m_anchorFoot = foot;
-    m_anchorFootModel = toes[foot];
+    m_anchorToesModel[0] = toes[0];
+    m_anchorToesModel[1] = toes[1];
 }
 
 //----------------------------------------------------------------------------
@@ -7146,8 +7165,8 @@ void GameScene::LoadPlayerAssetsOnWorker()
             *m_playerAnimationMesh,
             playerProfile.modelScale.y,
             blendClips,
-            player::VALUE_MOVE_MODEL,
-            player::VALUE_MOVE_MODEL * player::RUN_SPEED_MULTIPLIER);
+            player::LOCOMOTION_WALK_GAIT_SPEED,
+            player::LOCOMOTION_RUN_GAIT_SPEED);
     }
     m_playerAnimator.SetIdleAnimation(playerIdleAnimation);
     m_playerAnimator.SetAttackAnimations(weakAttackAnimations, heavyAttackAnimations);
@@ -10320,9 +10339,10 @@ void GameScene::DebugCombat()
         m_justDodgeCounterTimer = std::max(m_justDodgeCounterSeconds, 1.5f);
     }
     ImGui::SeparatorText("攻撃中の移動・回避キャンセル (60フレーム/秒)");
-    ImGui::SliderInt("回避キャンセルの終了", &m_attackCancelEndFrame, 0, 60);
-    ImGui::Text("攻撃中の移動: 不可  /  回避キャンセル: 0 〜 %d フレーム目",
+    ImGui::SliderInt("強攻撃の回避キャンセルの終了", &m_attackCancelEndFrame, 0, 60);
+    ImGui::Text("攻撃中の移動: 不可  /  強攻撃の回避キャンセル: 振りかぶりの 0 〜 %d フレーム目",
         m_attackCancelEndFrame);
+    ImGui::TextUnformatted("弱攻撃: 判定が出てから当たるまで以外は回避キャンセルできる");
     ImGui::Separator();
     ImGui::Text("プレイヤーの体力");
     ImGui::ProgressBar(m_combat.GetPlayerHp() / m_combat.GetPlayerMaxHp(), ImVec2(-1.0f, 0.0f));

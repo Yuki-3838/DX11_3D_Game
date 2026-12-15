@@ -794,8 +794,8 @@ private:
     //! UpdatePlantedFootAnchor の基準の足。-1 は基準なし、0 は左、1 は右
     int m_anchorFoot = -1;
 
-    //! 前のフレームでの基準の足の位置 (モデルの空間)
-    Vector3 m_anchorFootModel{};
+    //! 前のフレームでの左右のつま先の位置 (モデルの空間。0 は左、1 は右)
+    Vector3 m_anchorToesModel[2]{};
     CAnimationMesh::LegIKChain m_leftLegChain{};
     CAnimationMesh::LegIKChain m_rightLegChain{};
     bool m_legChainsResolved = false;
@@ -1094,6 +1094,7 @@ private:
     //! 剣の光を描く板
     EffectBatch m_counterSwordGlowBatch;
 
+    //! 強攻撃の振りかぶりを回避で取り消せる最後のフレーム (60 fps 基準)。弱攻撃には使わない (OneVsOneCombat::CanCancelPlayerAttack)
     int m_attackCancelEndFrame = 18;
     bool m_drawAttackCollisionDebug = false;
     bool m_drawAttackCollisionLabels = false;

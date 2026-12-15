@@ -337,12 +337,21 @@ bool OneVsOneCombat::CanCancelPlayerAttack(int cancelEndFrame) const
 {
     if (!IsPlayerAttacking() || IsPlayerDefeated() || IsEnemyDefeated())
         return false;
-    // 振り終わった後の硬直は、回避で切り上げられる(モンスターハンターの片手剣と同じ)
-    // 硬直を最後まで縛ると、攻撃を振った直後の敵の攻撃を避ける手段が無くなり、
-    // 攻めると必ず被弾する戦いになる
-    if (m_playerAttack.phase == Phase::Recovery)
+    // 弱攻撃と強攻撃で、回避で切り上げられる範囲を変え、速くて安全な技と重くて危ない技に分ける
+    if (m_playerAttack.kind != AttackKind::Heavy)
+    {
+        // 弱攻撃は、判定が出て当たるまでの短い間だけを縛り、それ以外はいつでも回避で切り上げられる
+        // 当てた後や硬直は切り上げられる(モンスターハンターの片手剣と同じ)。硬直を最後まで縛ると、攻撃を振った直後の
+        // 敵の攻撃を避ける手段が無くなり、攻めると必ず被弾する戦いになる
+        if (m_playerAttack.phase == Phase::Active)
+            return m_playerAttack.hit;
         return true;
-    return GetPlayerAttackFrame() <= cancelEndFrame;
+    }
+    // 強攻撃は振りかぶりの始め (cancelEndFrame まで) だけ取り消せ、振り始めたら当たるまで取り消せない
+    // 硬直も始めの少しの間は切り上げられず、空振りすると敵の反撃を受ける危険が残る
+    if (m_playerAttack.phase == Phase::Recovery)
+        return m_playerAttack.elapsed >= Combat::Tuning::PLAYER_HEAVY_RECOVERY_CANCEL_DELAY;
+    return m_playerAttack.phase == Phase::Windup && GetPlayerAttackFrame() <= cancelEndFrame;
 }
 
 //----------------------------------------------------------------------------

@@ -429,10 +429,11 @@ public:
     //!@{
 
     //  プレイヤーの攻撃を回避で取り消せるか
-    //! @param  [in] cancelEndFrame 取り消しを受け付ける最後のフレーム(60 fps 基準)
+    //! @param  [in] cancelEndFrame 強攻撃の振りかぶりで、取り消しを受け付ける最後のフレーム(60 fps 基準)
     //! @retval true  取り消せる
     //! @retval false 取り消せない
-    //! @detail 振り終わりの硬直は、フレームに関係なく取り消せます。
+    //! @detail 弱攻撃は、判定が出てから当たるまでの間を除いて、いつでも取り消せます。
+    //!         強攻撃は、振りかぶりの cancelEndFrame までと、硬直の始めの PLAYER_HEAVY_RECOVERY_CANCEL_DELAY 秒より後だけ取り消せます。
     bool CanCancelPlayerAttack(int cancelEndFrame) const;
 
     //  進行中のプレイヤーの攻撃を取り消す

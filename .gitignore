@@ -398,6 +398,11 @@ assets/model/Wyvern/anim/*
 # tools/blender_export_knight.py で .blend から書き出して置く。
 assets/model/Knight/
 
+# KinemIQ (kinemiq.app) から書き出した動き。動き自体は CC0 (Quaternius の Universal Animation Library) だが、
+# KinemIQ の利用規約が、書き出したファイルを単体のまま公開・共有することを禁じているため入れない。
+# 弱1 (tools/blender_export_knight.py の ual_slash) の元。https://kinemiq.app/animations/sword-slash/ から GLB で落として置く。
+assets/motion/ual sword slash.glb
+
 # 実行時にコンパイルしたシェーダーのバイトコード(system/ShaderBlobCache.h)。消してもよい。
 shader_cache/
 
