@@ -8,7 +8,10 @@
 
 #include <algorithm>
 #include <array>
+#include <filesystem>
+#include <iostream>
 #include <string>
+#include <system_error>
 #include <vector>
 #include "../DX11_3D_Game/CombatDesign.h"
 
@@ -917,6 +920,29 @@ inline const PlayerComboStep& DefaultKnightAttack(PlayerAttackSlot slot)
     // 踏み込みの倍率は 0 のままにする (腰の移動は足の動きに含まれる)
     // 弱1と弱2は、腰の移動がそのまま足の動きに合うように作ったクリップなので、踏み込みの倍率 1 で動かす
     steps[2].anchorPlantedFoot = true;
+    // 弱1〜弱3のクリップは購入した素材から作ったものなので、リポジトリに入らない。騎士のモデルだけが置いてある環境で読もうとすると、
+    // Debug ビルドがクリップの読み込みの assert で止まった。1つでも無ければ、作り直す前の弱攻撃 (combo_attack の3回の振り) を3段とも使う
+    // 段ごとに混ぜると、前の段の終わりと次の段の始まりの構えが合わないため、3段まとめて切り替える
+    bool weakClipsAvailable = true;
+    for (int i = 0; i < 3; ++i)
+    {
+        std::error_code error;
+        weakClipsAvailable = weakClipsAvailable && std::filesystem::exists(steps[i].clipFile, error);
+    }
+    if (!weakClipsAvailable)
+    {
+        std::cout << "[Player] weak attack clips (Knight_slash_step / combo_step / combo_finish) not found, using Knight_combo_attack" << std::endl;
+        steps[0] = { combo, 0.20f, 0.48f, 0.84f, 1.00f, 1.15f, 0.06f, 0.0f };
+        steps[1] = { combo, 1.00f, 1.06f, 1.38f, 1.60f, 1.15f, 0.06f, 0.0f };
+        steps[2] = { combo, 1.60f, 1.94f, 2.24f, 2.70f, 1.10f, 0.10f, 0.0f };
+        for (int i = 0; i < 3; ++i)
+        {
+            steps[i].offHandClipAmount = 0.3f;
+            steps[i].anchorPlantedFoot = true;
+        }
+        // combo_attack の1回目は右腕を体の真横へ伸ばして振るため、肩と上腕を待機の構えへ半分近づける
+        steps[0].swordArmClipAmount = 0.5f;
+    }
     // 強攻撃は盾を持つ動きを移したもので、振りかぶりや回転のたびに盾の腕でバランスを取るように左腕を真横へ広げる
     // 盾を持たない騎士では腕を振り回して見えるので、弱攻撃と同じく構えへ寄せる (回転の勢いが出るよう、弱攻撃より少し多めに残す)
     for (int i = 3; i < 6; ++i)
