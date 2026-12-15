@@ -155,6 +155,21 @@ public:
     //  回避の前転を再生する
     void PlayDodgeMotion();
 
+    //  回避の前転を再生中かを返す
+    bool IsDodgeMotionPlaying() const
+    {
+        return m_motionPlaying && (m_dodgeMotion ||
+            (m_importedAttackAnimation != nullptr && m_importedAttackAnimation == m_dodgeAnimation));
+    }
+
+    //  回避の前転の残り (移動しない起き上がり) を切り上げ、次の Update で待機・移動の姿勢へ補間して戻す
+    //! @detail 前転を再生していないときは何もしません。
+    void EndDodgeMotionEarly()
+    {
+        if (IsDodgeMotionPlaying())
+            m_motionDuration = std::min(m_motionDuration, m_motionTime);
+    }
+
     //  回避の前転のクリップ (その場で回るもの) を設定する。nullptr の場合は手続きで組んだ前転を使う
     void SetDodgeAnimation(aiAnimation* animation) { m_dodgeAnimation = animation; }
 

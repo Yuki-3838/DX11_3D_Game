@@ -21,18 +21,26 @@ public:
     //--------------------------------------------------------------
     //!@{
 
-    //! 歩く速さ (単位/秒)。歩きクリップを1倍速で再生したときの速さ (約14) の約1.4倍
-    inline static float VALUE_MOVE_MODEL = 20.0f;
+    //! ふだんの移動の速さ (単位/秒)。歩きと走りの間の小走りで、足の運びは歩きと走りのクリップを混ぜて作る
+    //! 審査会で「動きがもっさりしている」と指摘されたため、歩きの速さ (20) から上げた
+    inline static float VALUE_MOVE_MODEL = 32.0f;
 
-    //! ダッシュの速さの、歩く速さに対する倍率。ダッシュは45単位/秒になり、走りクリップを1倍速で再生したときの速さ (約39) の約1.15倍
-    inline static float RUN_SPEED_MULTIPLIER = 2.25f;
+    //! ダッシュの速さの、ふだんの移動の速さに対する倍率。ダッシュは52単位/秒になり、走りクリップを1倍速で再生したときの速さ (約39) の約1.3倍
+    inline static float RUN_SPEED_MULTIPLIER = 1.625f;
 
-    //! 動き出しの加速度 (単位/秒^2)。歩きの速さまで約0.12秒、ダッシュの速さまで約0.28秒で上がる
+    //! 足の運びを歩きクリップだけで作る速さ (単位/秒)。歩きクリップを1倍速で再生したときの速さ (約14) の約1.4倍
+    //! これより速いと走りクリップを混ぜ始める。移動の速さと分けて持ち、移動を速くしても歩きクリップを高い倍速で回さないようにする
+    inline static float LOCOMOTION_WALK_GAIT_SPEED = 20.0f;
+
+    //! 足の運びを走りクリップだけで作る速さ (単位/秒)。走りクリップを1倍速で再生したときの速さ (約39) の約1.15倍
+    inline static float LOCOMOTION_RUN_GAIT_SPEED = 45.0f;
+
+    //! 動き出しの加速度 (単位/秒^2)。ふだんの速さまで約0.15秒、ダッシュの速さまで約0.24秒で上がる
     //! 押した瞬間に最高速にすると、実際に進んだ距離で進める足の運びが体に追いつかず、小刻みに押したときに足が地面を滑るため、加速の時間を設ける
-    inline static float MOVE_ACCELERATION = 160.0f;
+    inline static float MOVE_ACCELERATION = 220.0f;
 
-    //! 止まるときの減速度 (単位/秒^2)。歩きの速さから約0.15秒で止まる
-    inline static float MOVE_DECELERATION = 140.0f;
+    //! 止まるときの減速度 (単位/秒^2)。ふだんの速さから約0.16秒で止まる
+    inline static float MOVE_DECELERATION = 200.0f;
 
     //! 左右の矢印キーを押している間、1回の更新ごとに振り向きの目標を現在の向きからずらす角度 (ラジアン)
     inline static float VALUE_ROTATE_MODEL = PI * 0.002f;
@@ -153,6 +161,15 @@ public:
 
     //  前転の進み具合 (0〜1) を返す。回避していないときは0
     float getDodgeProgress() const;
+
+    //  移動の入力 (キー、スティック、開発用の自動移動) があれば true を返す
+    bool hasMoveInput() const
+    {
+        float forward = 0.0f;
+        float right = 0.0f;
+        readMoveInput(forward, right);
+        return forward != 0.0f || right != 0.0f;
+    }
 
     //!@}
     //--------------------------------------------------------------

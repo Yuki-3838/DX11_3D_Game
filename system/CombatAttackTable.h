@@ -621,11 +621,13 @@ inline constexpr float ENEMY_SWEEP_KNOCKBACK_SECONDS = 0.45f;
 inline constexpr float PLAYER_DODGE_DISTANCE = 34.0f;
 
 //! 前転の移動の時間（秒）
-inline constexpr float PLAYER_DODGE_SECONDS = 0.50f;
+//! 審査会で「回避が遅い」と指摘されたため 0.50 から縮めた。無敵の時間 (始めの16フレーム) は変えていない
+inline constexpr float PLAYER_DODGE_SECONDS = 0.40f;
 
 //! 前転のクリップを再生する長さ（秒）。移動 (PLAYER_DODGE_SECONDS) より少し長く、残りは移動しない起き上がり
-//! 騎士の前転は元が約1.0秒の跳び込み前転なので、移動と同じ0.5秒では2倍速で慌ただしく見える
-inline constexpr float PLAYER_DODGE_CLIP_SECONDS = 0.62f;
+//! 騎士の前転は元が約1.0秒の跳び込み前転なので、移動と同じ長さでは慌ただしく見える
+//! 起き上がりの間に移動を押すと、そこで起き上がりを切り上げて歩き出せる (GameScene の入力の処理)
+inline constexpr float PLAYER_DODGE_CLIP_SECONDS = 0.54f;
 
 //!@}
 

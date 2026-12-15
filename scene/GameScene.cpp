@@ -1955,8 +1955,20 @@ void GameScene::update(uint64_t deltatime)
     }
     // 攻撃中は移動キーを押していても移動させない。攻撃中の下半身へ歩きのモーションを重ねる処理は残すが、プレイヤーのワールドでの移動は許可しない
     // 歩きのアニメーションを攻撃へ重ねることと、歩きながら攻撃することを分け、攻撃はその場で行う仕様にする
+    // 前転の移動が終わった後の起き上がりの間に移動を押したら、起き上がりを切り上げてすぐ歩き出せるようにする
+    // 起き上がりの間も足を止めると、回避1回ごとに操作の利かない時間ができ、動きが重く感じられるため
+    bool dodgeRecoveryCancelled = false;
+    if (!canDodge && !m_player->isDodging() && !battleFinishing &&
+        !m_combat.IsPlayerAttacking() && m_playerAnimator.IsDodgeMotionPlaying())
+    {
+        if (m_player->hasMoveInput())
+        {
+            m_playerAnimator.EndDodgeMotionEarly();
+            dodgeRecoveryCancelled = true;
+        }
+    }
     const bool attackAnimationPlaying = m_playerAnimator.IsMotionPlaying() &&
-        !m_player->isDodging() && !canDodge;
+        !m_player->isDodging() && !canDodge && !dodgeRecoveryCancelled;
     const bool lockPlayerMovement =
         battleFinishing ||
         m_combat.IsPlayerAttacking() ||
@@ -7080,8 +7092,8 @@ void GameScene::LoadPlayerAssetsOnWorker()
             *m_playerAnimationMesh,
             playerProfile.modelScale.y,
             blendClips,
-            player::VALUE_MOVE_MODEL,
-            player::VALUE_MOVE_MODEL * player::RUN_SPEED_MULTIPLIER);
+            player::LOCOMOTION_WALK_GAIT_SPEED,
+            player::LOCOMOTION_RUN_GAIT_SPEED);
     }
     m_playerAnimator.SetIdleAnimation(playerIdleAnimation);
     m_playerAnimator.SetAttackAnimations(weakAttackAnimations, heavyAttackAnimations);
