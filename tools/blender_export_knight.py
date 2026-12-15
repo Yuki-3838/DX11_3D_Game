@@ -16,6 +16,13 @@
                           変形用の骨へベイクする(use_armature_deform_only)。
   - anim/Knight_death.fbx  : 騎士には力尽きるモーションが無いので、リポジトリの Mixamo のクリップ
                           (assets/motion/sword and shield death.fbx)を騎士の骨格へ移し替えて作る(RETARGETS)。
+  - anim/Knight_ual_slash.fbx : KinemIQ から落とした glb (assets/motion/ual sword slash.glb、git に入れない)を移し替えたもの。
+                          ゲームは使わず、下の slash_step の元にする。
+  - anim/Knight_slash_step.fbx    : 弱1。ual_slash の脚を、待機の構えから右足を踏み込み、振った後に引いて待機へ戻る動きに作り直す(make_weak1_step)。
+  - anim/Knight_combo_step.fbx    : 弱2。combo_attack の2回目の脚を、弱1で踏み込んだ構えのまま腰をひねり、振った後に右足を引いて待機へ戻る動きに作り直す(make_weak2_step)。
+  - anim/Knight_combo_finish.fbx  : 弱3。combo_attack の3回目の脚を、弱2の構えから右足を踏み出し、振った後に引いて待機へ戻る動きに作り直す(make_weak3_finish)。
+                          弱攻撃の3つは元のアクションを使うので、--only で絞るときは
+                          ual_slash,mx_idle,slash_step,combo_step,combo_finish をまとめて入れる。
 
 注意: 書き出した FBX は購入した有料アセットなので、公開リポジトリへコミットしない(.gitignore 済み)。
 """
@@ -65,6 +72,7 @@ RETARGETS = {
     "mx_slash": os.path.join(_MOTION_DIR, "sword and shield slash.fbx"),          # 強1(振りかぶって踏み込む振り下ろし)
     "mx_attack_3": os.path.join(_MOTION_DIR, "sword and shield attack (3).fbx"),  # 強2(前進しながらの回転斬り)
     "mx_slash_4": os.path.join(_MOTION_DIR, "sword and shield slash (4).fbx"),    # 強3(沈み込んで振り抜く回転斬り)
+    "ual_slash": os.path.join(_MOTION_DIR, "ual sword slash.glb"),                 # 弱1(腰を落として右上から左下へ斜めに斬る。脚を作り直した下の slash_step の元)
     # 前のモデルの歩き・走り・横歩き(CharacterModelProfile.h の MakeKnightPlayerProfile)。
     # 騎士の元の歩きは腰を落としたすり足(約1.1m/秒)、走りは剣を前へ構えた小走り(約1.3m/秒)で、
     # ゲームの移動の速さ(歩き約2.4m/秒・ダッシュ約5.5m/秒)に合わせると歩きが約2.2倍速、
@@ -112,7 +120,7 @@ UPRIGHT_CLIPS = {"mx_walk", "mx_run", "mx_walk_2", "mx_run_2",
 # Mixamo の剣の刃の向き(剣の骨 mixamorig:Sword_joint のローカル)。
 # Sword and Shield Pack の glb で Sword_joint にウェイトのある頂点の一番遠い点(剣先)から測った(T ポーズで正面 -Y を向く)。
 MIXAMO_BLADE_LOCAL = Vector((-0.247, -0.062, 0.967))
-# Mixamo の骨 → 騎士の骨。ここに無い騎士の骨(hip / chest1 / hipl / handr / 指など)は休止姿勢のまま親に付いていく。
+# Mixamo の骨 → 騎士の骨。ここに無い騎士の骨(hip / chest1 / hipl など)は休止姿勢のまま親に付いていく。手と指は hand_pose の形にする。
 MIXAMO_TO_KNIGHT = {
     "mixamorig:Hips": "pelvis",
     "mixamorig:Spine": "spine",
@@ -139,6 +147,41 @@ MIXAMO_TO_KNIGHT = {
     "mixamorig:RightFoot": "footr",
     "mixamorig:RightToeBase": "toesR",
 }
+# Universal Animation Library のマネキン(glb、Unreal のマネキンと同じ骨の名前) → 騎士の骨。
+UAL_TO_KNIGHT = {
+    "pelvis": "pelvis",
+    "spine_01": "spine",
+    "spine_02": "spine1",
+    "spine_03": "CHEST",
+    "neck_01": "neck",
+    "Head": "head",
+    "clavicle_l": "shoulderl",
+    "upperarm_l": "armupperl",
+    "lowerarm_l": "armlowerl",
+    "hand_l": "wristl",
+    "clavicle_r": "shoulderr",
+    "upperarm_r": "armupperr",
+    "lowerarm_r": "armlowerr",
+    "hand_r": "wristr",
+    "thigh_l": "thighl",
+    "calf_l": "calfl",
+    "foot_l": "footl",
+    "ball_l": "toesL",
+    "thigh_r": "thighr",
+    "calf_r": "calfr",
+    "foot_r": "footr",
+    "ball_r": "toesR",
+}
+# 元のクリップの骨格ごとの設定。読み込んだアーマチュアに hips の骨があるもので見分ける。
+#   hips / neck: 腰と首の骨(腰の移動と上体の前傾を測る)
+#   sword_joint: 剣の骨(あれば刃の向きを MIXAMO_BLADE_LOCAL で求める)
+#   weapon_hand: 剣のメッシュが付いている手の骨(sword_joint が無いとき、そのメッシュから刃の向きを測る)
+SOURCE_RIGS = [
+    dict(bone_map=MIXAMO_TO_KNIGHT, hips="mixamorig:Hips", neck="mixamorig:Neck",
+         sword_joint="mixamorig:Sword_joint", weapon_hand="mixamorig:RightHand"),
+    dict(bone_map=UAL_TO_KNIGHT, hips="pelvis", neck="neck_01",
+         sword_joint=None, weapon_hand="hand_r"),
+]
 
 # メッシュとアニメーションで骨の組み合わせを揃えるため、共通の設定にする。
 COMMON = dict(
@@ -282,6 +325,36 @@ bpy.ops.export_scene.fbx(
 )
 print("EXPORT Knight.fbx meshes=%d" % len(meshes))
 
+# 移し替えたクリップの手の形。元のクリップの指の動きは使わない (Mixamo の骨の対応に指が無い) ので、
+# 騎士の指は休止姿勢 (開いて伸ばした手) のままになり、待機・歩き・弱1・強攻撃で剣が手のひらに浮いて見えた。
+# 騎士の元のクリップ combo_attack は剣をしっかり握っていて、剣は手の骨に固定されているので、その指の形をそのまま使う。
+# 左手は何も持たないので、同じクリップの左手の握りを途中まで掛けて、力を抜いて軽く曲げた手にする。
+HAND_POSE_ACTION = "combo_attack"
+HAND_POSE_SECONDS = 1.20
+OFF_HAND_CURL = 0.55            # 左手の曲げ具合 (0 で開いた手、1 で combo_attack と同じ握りこぶし)
+_hand_pose = {}
+
+
+def hand_pose():
+    """手の形に使う骨のローカルの回転 (骨の名前 → クォータニオン)。手首より先の骨だけを持つ。"""
+    source = bpy.data.actions.get(HAND_POSE_ACTION)
+    if _hand_pose or source is None:
+        return _hand_pose
+    scene = bpy.context.scene
+    ad = armature.animation_data or armature.animation_data_create()
+    ad.use_nla = False
+    armature.data.pose_position = "POSE"
+    ad.action = source
+    if hasattr(ad, "action_slot") and source.slots:
+        ad.action_slot = source.slots[0]
+    scene.frame_set(int(round(source.frame_range[0] + HAND_POSE_SECONDS * scene.render.fps / scene.render.fps_base)))
+    for wrist, amount in (("wristr", 1.0), ("wristl", OFF_HAND_CURL)):
+        for bone in armature.data.bones[wrist].children_recursive:
+            rotation = armature.pose.bones[bone.name].matrix_basis.to_quaternion()
+            _hand_pose[bone.name] = Quaternion().slerp(rotation, amount)
+    return _hand_pose
+
+
 def retarget_mixamo_clip(name, path):
     """Mixamo のクリップを読み込み、騎士の骨格へ移し替えたアクション name を作る。
 
@@ -296,16 +369,23 @@ def retarget_mixamo_clip(name, path):
         print("RETARGET skip %s (not found: %s)" % (name, path))
         return None
     scene = bpy.context.scene
+    hands = hand_pose()
     knight_fps = scene.render.fps / scene.render.fps_base
     saved_fps = (scene.render.fps, scene.render.fps_base)
     before = set(bpy.data.objects)
-    bpy.ops.import_scene.fbx(filepath=path)
+    before_actions = set(bpy.data.actions)
+    if path.lower().endswith((".glb", ".gltf")):
+        # glTF は時刻を秒で持ち、読み込むときに今のシーンのフレームレートでフレーム番号にする(シーンの値は変えない)。
+        bpy.ops.import_scene.gltf(filepath=path)
+    else:
+        bpy.ops.import_scene.fbx(filepath=path)
     # FBX の読み込みはシーンのフレームレートをファイルの値(Mixamo は30fps)へ書き換える。
     # 騎士のほかのアクションは25fpsのフレーム番号で作られているので、すぐ戻す(戻さないと全クリップが速くなる)。
     source_fps = scene.render.fps / scene.render.fps_base
     scene.render.fps, scene.render.fps_base = saved_fps
     imported = [o for o in bpy.data.objects if o not in before]
     source = next(o for o in imported if o.type == "ARMATURE")
+    rig = next(r for r in SOURCE_RIGS if r["hips"] in source.data.bones)
     source_action = source.animation_data.action
     src_start = source_action.frame_range[0]
     src_end = source_action.frame_range[1]
@@ -326,7 +406,7 @@ def retarget_mixamo_clip(name, path):
     target_ad.use_nla = False
     target_ad.action = action
 
-    knight_to_mixamo = {k: m for m, k in MIXAMO_TO_KNIGHT.items()}
+    knight_to_mixamo = {k: m for m, k in rig["bone_map"].items()}
     # 親から順に並べる(子の位置は親の姿勢から決まるため)。
     ordered = []
     def walk(bone):
@@ -336,7 +416,7 @@ def retarget_mixamo_clip(name, path):
     walk(target.data.bones["pelvis"])
 
     src_world = source.matrix_world
-    src_hips = source.data.bones["mixamorig:Hips"]
+    src_hips = source.data.bones[rig["hips"]]
     src_hips_rest = src_world @ src_hips.head_local
     knight_pelvis_rest = target.matrix_world @ target.data.bones["pelvis"].head_local
     height_ratio = knight_pelvis_rest.z / max(src_hips_rest.z, 1e-4)
@@ -350,7 +430,7 @@ def retarget_mixamo_clip(name, path):
         for frame in range(frame_start, frame_end + 1):
             source_frame = src_start + (frame - frame_start) * source_fps / knight_fps
             scene.frame_set(int(source_frame), subframe=source_frame - int(source_frame))
-            torso = (src_world @ source.pose.bones["mixamorig:Neck"].head) - (src_world @ source.pose.bones["mixamorig:Hips"].head)
+            torso = (src_world @ source.pose.bones[rig["neck"]].head) - (src_world @ source.pose.bones[rig["hips"]].head)
             leans.append(math.atan2(-torso.y, torso.z))  # 前へ倒れているほど正
         mean_lean = sum(leans) / len(leans)
         # X 軸まわりの正の回転は上(+Z)を前(-Y)へ倒すので、起こすには負の向きへ回す。
@@ -456,13 +536,35 @@ def retarget_mixamo_clip(name, path):
     if blade_local:
         untwisted = []
         blade_dirs = []
-        sword_joint = source.pose.bones.get("mixamorig:Sword_joint")
+        sword_joint = source.pose.bones.get(rig["sword_joint"]) if rig["sword_joint"] else None
+        blade_bone, blade_in_bone = None, None
+        if sword_joint is not None:
+            blade_bone, blade_in_bone = sword_joint, MIXAMO_BLADE_LOCAL
+        else:
+            # 剣の骨が無い骨格(glb)は、手の骨に付いた剣のメッシュの、手から一番遠い点を剣先として、刃の向きを手の骨から見た向きで持つ。
+            hand = source.pose.bones.get(rig["weapon_hand"])
+            holders = [o for o in imported if o.parent == source and o.parent_bone == rig["weapon_hand"]]
+            blade_meshes = [o for o in imported if o.type == "MESH" and any(
+                p in holders for p in (o, o.parent, o.parent.parent if o.parent else None))]
+            if hand is not None and blade_meshes:
+                scene.frame_set(int(src_start))
+                depsgraph = bpy.context.evaluated_depsgraph_get()
+                hand_world = src_world @ hand.matrix
+                grip = hand_world.translation
+                points = []
+                for mesh in blade_meshes:
+                    evaluated = mesh.evaluated_get(depsgraph)
+                    points.extend(evaluated.matrix_world @ v.co for v in evaluated.data.vertices)
+                tip = max(points, key=lambda p: (p - grip).length)
+                blade_bone = hand
+                blade_in_bone = (hand_world.to_quaternion().inverted() @ (tip - grip)).normalized()
+                print("RETARGET %s blade from %d meshes on %s" % (name, len(blade_meshes), rig["weapon_hand"]))
         for frame in range(frame_start, frame_end + 1):
             untwisted.append(compute_pose(frame, 0.0))
-            if sword_joint is not None:
-                rotation = (src_world @ sword_joint.matrix).to_quaternion()
+            if blade_bone is not None:
+                rotation = (src_world @ blade_bone.matrix).to_quaternion()
                 # 上体を起こしたクリップでは、剣も同じだけ起きた向きを目標にする。
-                blade_dirs.append((target_world_inv.to_quaternion() @ upright @ rotation @ MIXAMO_BLADE_LOCAL).normalized())
+                blade_dirs.append((target_world_inv.to_quaternion() @ upright @ rotation @ blade_in_bone).normalized())
         candidates = [math.radians(degrees) for degrees in range(0, 360, 10)]
         # 剣の向きを元のクリップにそろえるのを優先し(振りの軌道が変わらないように)、めり込みを減らすのも見る。
         scores = {twist: misalignment(untwisted, blade_dirs, twist) + 0.5 * penetration(untwisted, twist)
@@ -489,7 +591,10 @@ def retarget_mixamo_clip(name, path):
                 pb.keyframe_insert("location", frame=frame, group=bone.name)
             else:
                 pb.location = (0.0, 0.0, 0.0)
-            rotation = local.to_quaternion()
+                # 位置のキーが無いと、前に評価した別のクリップの位置が残り、まとめて書き出したときに上半身が約1cmずれた
+                if frame == frame_start:
+                    pb.keyframe_insert("location", frame=frame, group=bone.name)
+            rotation = hands.get(bone.name) or local.to_quaternion()
             if pb.rotation_mode == "QUATERNION":
                 pb.rotation_quaternion = rotation
                 pb.keyframe_insert("rotation_quaternion", frame=frame, group=bone.name)
@@ -503,7 +608,9 @@ def retarget_mixamo_clip(name, path):
 
     for obj in imported:
         bpy.data.objects.remove(obj, do_unlink=True)
-    bpy.data.actions.remove(source_action)
+    for leftover in set(bpy.data.actions) - before_actions:
+        if leftover is not action:
+            bpy.data.actions.remove(leftover)
     print("RETARGET %s <- %s frames %d-%d (source %.0ffps %g-%g) height_ratio=%.3f" % (
         name, os.path.basename(path), frame_start, frame_end, source_fps, src_start, src_end, height_ratio))
     return action
@@ -558,6 +665,473 @@ for retarget_name, retarget_path in RETARGETS.items():
     retargeted = retarget_mixamo_clip(retarget_name, retarget_path)
     if retargeted is not None:
         report_retarget(retargeted, PREVIEW_DIR)
+
+
+# --- 弱攻撃の脚の作り直し (弱1 slash_step・弱2 combo_step・弱3 combo_finish) ---
+# ゲームは技から技へ、また技から待機へ移るとき、脚の骨の回転 (腰から見た向き) を前の姿勢から混ぜていく。
+# 前後の構え (どちらの足が前か、足の幅) が違うと、足を持ち上げないまま床の上で滑らせて構えを移すことになる。
+# 弱攻撃は3つの別のクリップをつないでいて、そのままでは次の3か所で足が床を約1m滑った。
+#   待機 (左足が前) → 弱1 (右足を前へ大きく踏み込む)
+#   弱1 → 弱2 (combo_attack の2回目は左足が前の構えで始まる)
+#   弱3の終わり → 待機 (combo_attack の3回目は右足を前へ踏み出したまま途中で切っている)
+# そこで、上半身は元のクリップのまま、脚だけを「片足を床に着いたまま、もう片足を浮かせて踏みかえる」動きに作り直す。
+# 足首の位置を決めて太ももとすねを2本の骨の IK で合わせ、着いている足はつま先の付け根を床に置いたまま向きを変える。
+# 腰の位置は足に合わせて運び、ゲームは腰の前後左右の動きを踏み込みとして体に足す (技の表の rootMotionScale・anchorPlantedFoot)。
+LEGS = {
+    # 側: (腰の骨, 太もも, すね, 足, つま先)
+    "L": ("hipl", "thighl", "calfl", "footl", "toesL"),
+    "R": ("hipr", "thighr", "calfr", "footr", "toesR"),
+}
+IDLE_ACTION = "mx_idle"         # 待機 (CharacterModelProfile の idleClip と同じクリップ)
+CARRY_DELAY = 0.12              # 踏みかえの長さのうち、浮かせ始めと下ろし終わりに足を運ばない割合
+_leg_ordered = []
+_leg_reach = [0.0]
+
+
+def _leg_bones():
+    if not _leg_ordered:
+        def walk(bone):
+            _leg_ordered.append(bone)
+            for child in bone.children:
+                walk(child)
+        walk(armature.data.bones["pelvis"])
+    return _leg_ordered
+
+
+def leg_sample(action, seconds):
+    """アクションの、クリップの秒 seconds の姿勢 (骨の名前 → アーマチュア空間の行列)。"""
+    scene = bpy.context.scene
+    ad = armature.animation_data or armature.animation_data_create()
+    ad.use_nla = False
+    armature.data.pose_position = "POSE"
+    ad.action = action
+    if hasattr(ad, "action_slot") and action.slots:
+        ad.action_slot = action.slots[0]
+    frame = action.frame_range[0] + seconds * scene.render.fps / scene.render.fps_base
+    scene.frame_set(int(frame), subframe=frame - int(frame))
+    return {b.name: armature.pose.bones[b.name].matrix.copy() for b in _leg_bones()}
+
+
+def _shifted(matrix, offset):
+    moved = matrix.copy()
+    moved.translation = matrix.translation + offset
+    return moved
+
+
+def _smooth(x):
+    x = max(0.0, min(1.0, x))
+    return x * x * (3.0 - 2.0 * x)
+
+
+def _quat(pose, bone):
+    return pose[bone].to_quaternion()
+
+
+def _child_offset(parent, child):
+    """親の骨から見た子の骨の根元の位置 (休止姿勢)。"""
+    bones = armature.data.bones
+    return (bones[parent].matrix_local.inverted() @ bones[child].matrix_local).translation
+
+
+def _frame_of(direction, pole):
+    """骨の向き (Y 軸) と膝の向きから作る正規直交の基底。"""
+    y = direction.normalized()
+    z = (pole - y * pole.dot(y)).normalized()
+    x = y.cross(z)
+    return Matrix((x, y, z)).transposed()
+
+
+def _knee_pole(pose, leg):
+    _, thigh, calf, foot, _ = leg
+    h, k, a = pose[thigh].translation, pose[calf].translation, pose[foot].translation
+    axis = (a - h).normalized()
+    return (k - h) - axis * (k - h).dot(axis)
+
+
+def carried(x, lift, delay=CARRY_DELAY):
+    """踏みかえの進み x (0-1) から、足を運ぶ割合と持ち上げる高さを返す。
+    足は先に浮かせてから運び、運び終えてから下ろす。持ち上げと移動を同時に始めると、浮き始めのつま先が床をこすった。
+    delay は運ばない割合。大きく踏みかえるときは小さくして、足を運ぶ時間を長く取る (運ぶ速さを抑える)。"""
+    if x <= 0.0:
+        return 0.0, Vector()
+    if x >= 1.0:
+        return 1.0, Vector()
+    arc = Vector((0.0, 0.0, lift * math.sin(math.pi * x)))
+    t = max(0.0, min(1.0, (x - delay) / (1.0 - 2.0 * delay)))
+    # 等速に近づけて、途中の一番速いところを抑える (_smooth だけでは平均の1.5倍、半分混ぜると1.25倍)
+    return 0.5 * (t + _smooth(t)), arc
+
+
+def place_pelvis(pose, base, position, rotation):
+    """腰を position・rotation へ置き、左右の腰の骨と太ももの根元を腰に付いていかせる。
+    腰から上 (hip から上) は pose のまま残し、キーを打つときに腰との差を hip の回転で打ち消すので、上半身の振りは変わらない。"""
+    pose["pelvis"] = Matrix.Translation(position) @ rotation.to_matrix().to_4x4()
+    for leg in LEGS.values():
+        hip_name, thigh = leg[0], leg[1]
+        pose[hip_name] = pose["pelvis"] @ (base["pelvis"].inverted() @ base[hip_name])
+        head = pose[hip_name] @ _child_offset(hip_name, thigh)
+        pose[thigh] = Matrix.Translation(head) @ pose[thigh].to_3x3().to_4x4()
+
+
+def ankle_for_ball(side, ball, foot_rotation):
+    """つま先の付け根を ball に置いたまま足を foot_rotation へ向けたときの足首の位置。
+    着いている足の向きを足首を中心に変えると、つま先が床の上で約0.2m動いて滑ったため、人が踏みかえるときと同じくかかとを回す。"""
+    _, _, _, foot, toes = LEGS[side]
+    return ball - foot_rotation.to_matrix() @ _child_offset(foot, toes)
+
+
+def solve_leg(pose, side, ankle, ref_a, ref_b, s, foot_rotations):
+    """脚の足首を ankle へ届かせる (2本の骨の IK)。骨のねじれと膝の曲がる向きは ref_a と ref_b を s で混ぜたものを基準にする。
+    foot_rotations は足とつま先の向き (アーマチュア空間の回転)。"""
+    leg = LEGS[side]
+    _, thigh, calf, foot, toes = leg
+    ref_thigh = _quat(ref_a, thigh).slerp(_quat(ref_b, thigh), s)
+    ref_calf = _quat(ref_a, calf).slerp(_quat(ref_b, calf), s)
+    pole = _knee_pole(ref_a, leg).normalized().lerp(_knee_pole(ref_b, leg).normalized(), s)
+    if pole.length < 0.5:
+        # 混ぜる2つの膝の向きがほぼ逆向きで、混ぜると向きが定まらない。膝が反対側へ折れて、キーの間で脚が跳ねる
+        print("LEGS WARNING knee direction is unstable (%.2f)" % pole.length)
+    hip = pose[thigh].translation
+    a = armature.data.bones[thigh].length
+    b = armature.data.bones[calf].length
+    to_ankle = ankle - hip
+    reach = to_ankle.length
+    _leg_reach[0] = max(_leg_reach[0], reach / (a + b))
+    d = max(abs(a - b) + 1e-4, min(a + b - 1e-4, reach))
+    along = (a * a - b * b + d * d) / (2.0 * d)
+    height = math.sqrt(max(0.0, a * a - along * along))
+    axis = to_ankle.normalized()
+    bend = (pole - axis * pole.dot(axis)).normalized()
+    knee = hip + axis * along + bend * height
+    reached = knee + (ankle - knee).normalized() * b
+    for bone_name, ref, head, tail in ((thigh, ref_thigh, hip, knee), (calf, ref_calf, knee, reached)):
+        ref_dir = ref.to_matrix() @ Vector((0.0, 1.0, 0.0))
+        turn = _frame_of(tail - head, pole) @ _frame_of(ref_dir, pole).transposed()
+        pose[bone_name] = Matrix.Translation(head) @ (turn @ ref.to_matrix()).to_4x4()
+    parent = calf
+    for bone_name, rotation in zip((foot, toes), foot_rotations):
+        head = pose[parent] @ _child_offset(parent, bone_name)
+        pose[bone_name] = Matrix.Translation(head) @ rotation.to_matrix().to_4x4()
+        parent = bone_name
+
+
+def foot_rotations(side, pose_a, pose_b, s):
+    _, _, _, foot, toes = LEGS[side]
+    return (_quat(pose_a, foot).slerp(_quat(pose_b, foot), s), _quat(pose_a, toes).slerp(_quat(pose_b, toes), s))
+
+
+def key_leg_clip(name, poses):
+    """アーマチュア空間の姿勢の列を、骨ごとのローカルの値にしてキーを打ったアクションにする。"""
+    action = bpy.data.actions.new(name)
+    action.use_fake_user = True
+    ad = armature.animation_data
+    ad.action = action
+    if hasattr(ad, "action_slot") and action.slots:
+        ad.action_slot = action.slots[0]
+    # 回転は前のフレームのキーと同じ向きの符号にそろえる。符号が入れ替わると、キーの間を補間した姿勢が大きく回り、
+    # 弱1の戻りでは脚が1フレームだけ約0.8m跳ね上がった
+    previous = {}
+    for index, pose in enumerate(poses):
+        frame = 1 + index
+        for bone in _leg_bones():
+            pb = armature.pose.bones[bone.name]
+            if bone.parent is not None and bone.parent.name in pose:
+                base = pose[bone.parent.name] @ (bone.parent.matrix_local.inverted() @ bone.matrix_local)
+            else:
+                base = bone.matrix_local
+            local = base.inverted() @ pose[bone.name]
+            pb.location = local.translation
+            pb.keyframe_insert("location", frame=frame, group=bone.name)
+            rotation = local.to_quaternion()
+            if bone.name in previous and rotation.dot(previous[bone.name]) < 0.0:
+                rotation.negate()
+            previous[bone.name] = rotation
+            pb.rotation_quaternion = rotation
+            pb.keyframe_insert("rotation_quaternion", frame=frame, group=bone.name)
+    return action
+
+
+def report_leg_clip(name, action, frames):
+    """確認用: いくつかのフレームの両足のつま先の付け根の位置 (着いている足は動かないはず)。"""
+    scene = bpy.context.scene
+    ad = armature.animation_data
+    ad.action = action
+    if hasattr(ad, "action_slot") and action.slots:
+        ad.action_slot = action.slots[0]
+    for frame in frames:
+        scene.frame_set(frame)
+        l = armature.pose.bones["toesL"].head
+        r = armature.pose.bones["toesR"].head
+        print("LEGS %s frame %d ballL (%.3f,%.3f,%.3f) ballR (%.3f,%.3f,%.3f)" % (name, frame, l.x, l.y, l.z, r.x, r.y, r.z))
+    # 左右の足の間 (左が +X)。負になると足が交差している (右足が左足より左にある)
+    gaps = []
+    for frame in range(int(action.frame_range[0]), int(action.frame_range[1]) + 1):
+        scene.frame_set(frame)
+        pb = armature.pose.bones
+        gaps.append((min(pb["footl"].head.x - pb["footr"].head.x, pb["toesL"].head.x - pb["toesR"].head.x), frame))
+    print("LEGS %s narrowest side gap between the feet %.2fm at frame %d" % ((name,) + min(gaps)))
+    print("LEGS %s frames 1-%d, leg reach max %.0f%% of the leg length" % (name, len(frames) and frames[-1], _leg_reach[0] * 100.0))
+    _leg_reach[0] = 0.0
+
+
+def turned_foot(side, pose, degrees):
+    """pose の足とつま先の向きを、床の上で degrees 回したもの (正で左へ向く)。"""
+    _, _, _, foot, toes = LEGS[side]
+    turn = Quaternion((0.0, 0.0, 1.0), math.radians(degrees))
+    return (turn @ _quat(pose, foot), turn @ _quat(pose, toes))
+
+
+def turned_pose(pose, degrees):
+    """pose を腰を中心に床の上で degrees 回したもの。膝の向きを足の向きに合わせて回すときの基準に使う。"""
+    center = pose["pelvis"].translation
+    turn = Matrix.Translation(center) @ Matrix.Rotation(math.radians(degrees), 4, "Z") @ Matrix.Translation(-center)
+    return {n: turn @ m for n, m in pose.items()}
+
+
+def step_back_to_idle(base, held, idle, r, right_x, lift, delay):
+    """弱1・弱2を振り終えた構え held から、左足を着いたまま右足を引いて待機の構えへ戻る途中の姿勢。
+    上半身は base のまま。r は腰を運ぶ割合 (0-1)、right_x は右足の踏みかえの進み (0-1)。"""
+    idle_pelvis = idle["pelvis"].translation
+    ball_l = held["toesL"].translation
+    home = ball_l - (idle["toesL"].translation - idle_pelvis)
+    home.z = idle_pelvis.z
+    position = held["pelvis"].translation.lerp(home, r)
+    pose = {n: _shifted(m, position - base["pelvis"].translation) for n, m in base.items()}
+    place_pelvis(pose, base, position, _quat(held, "pelvis").slerp(_quat(idle, "pelvis"), r))
+    left_rotations = foot_rotations("L", held, idle, r)
+    solve_leg(pose, "L", ankle_for_ball("L", ball_l, left_rotations[0]), held, idle, r, left_rotations)
+    carry, arc = carried(right_x, lift, delay)
+    right_home = home + (idle["footr"].translation - idle_pelvis)
+    solve_leg(pose, "R", held["footr"].translation.lerp(right_home, carry) + arc, held, idle, r,
+              foot_rotations("R", held, idle, carry))
+    return pose
+
+
+# --- 弱1: 待機の構えから、左足を着いたまま右足を前へ踏み込んで斬る (ual_slash の脚を作り直したもの) ---
+# ual_slash は左右の足をそろえた構えで始まるが、待機は左足が約1m前の構えで、そのままつなぐと左足が床を約1m滑った。
+# 上半身は ual_slash のまま。右足は左足の横を通り越して前へ踏み込み、腰も両足の間まで前へ出て体重を乗せる。
+# 腰を約0.4mしか前へ出さなかったときは、腰が両足より後ろに残ったまま沈み、踏み込まずにしゃがんだように見えた。
+# 時間は振り終わりまで ual_slash と同じ (クリップの秒をそのまま使えるので、技の表の時刻は変えない)。
+# 振り抜いた後は、左足を着いたまま右足を引いて待機の構えへ戻る (弱2へつながずに待機へ戻るとき)。
+# 踏み込んだ構えのまま待機へ移ると、ゲームが脚の関節の角度を混ぜて構えを移すため、両足が床を滑って戻るように見えた。
+WEAK1_SOURCE = "ual_slash"
+WEAK1_STEP = (0.16, 0.50)       # 右足を浮かせてから着地するまで (クリップの秒)。技の始め (0.16) から浮かせ、振りの区間 0.34-0.52 の終わり近くで着地する
+                                # 0.22-0.44 秒では右足首が約0.18秒で約1.7m動き、人の足の速さに見えなかった
+WEAK1_LAND = 0.50               # 踏み込んだ構え (足の向き) を取る時刻
+WEAK1_FORWARD = 0.82            # 腰が前へ出る距離 (m)。待機の構えでは左足が腰より約0.63m前なので、腰が左足を少し越えて両足の間へ来る
+WEAK1_LEFT = -0.08              # 腰が左へ寄る距離 (m)。負で右へ寄る。左右の足のまん中に腰を置く
+WEAK1_DROP = 0.15               # ual_slash の腰の沈み込みのうち使う割合。0.7 では深くしゃがんで見えた。腰の高さを弱2・弱3 (約0.86m) にそろえる
+WEAK1_STANCE = 0.52             # 踏み込んだ右足首を、左足首から前へ離す距離 (m)
+WEAK1_LAND_WIDTH = 0.34         # 踏み込んだ右足首を、左足首から右へ離す距離 (m)
+                                # ual_slash の位置のままだと右足が左足より左へ着地して足が交差し、もつれて見えた
+WEAK1_LIFT = 0.10               # 右足首を持ち上げる高さ (m)
+WEAK1_CARRY_DELAY = 0.05        # 踏み込みと戻りで右足を運ばない割合 (浮いている時間のほとんどで運び、運ぶ速さを抑える)
+WEAK1_RETURN = (0.62, 1.04)     # 待機の構えへ戻り始めてから戻り終えるまで (クリップの秒)。弱2へつなぐ入力を受け付け始める時刻 (振り終わり 0.52 の直後) より後
+WEAK1_RETURN_RIGHT = (0.62, 1.04)   # 戻るときに右足を浮かせてから下ろすまで (クリップの秒)
+WEAK1_RETURN_LIFT = 0.10        # 戻るときに右足首を持ち上げる高さ (m)
+WEAK1_SOURCE_END = 1.50         # 戻りの間の上半身は、ual_slash の振り終わりの後の構え直し (0.62-1.50 秒) を速めて使う
+
+
+def make_weak1_step(name):
+    source = bpy.data.actions.get(WEAK1_SOURCE)
+    idle_action = bpy.data.actions.get(IDLE_ACTION)
+    if source is None or idle_action is None:
+        print("LEGS skip %s (%s か %s がない。--only に入れる)" % (name, WEAK1_SOURCE, IDLE_ACTION))
+        return None
+    fps = bpy.context.scene.render.fps / bpy.context.scene.render.fps_base
+    idle = leg_sample(idle_action, 0.0)
+    land = leg_sample(source, WEAK1_LAND)
+    first = leg_sample(source, WEAK1_STEP[0])
+    idle_pelvis = idle["pelvis"].translation
+    start_pelvis = first["pelvis"].translation.copy()
+    start_pelvis.z = idle_pelvis.z
+    end_pelvis = start_pelvis + Vector((WEAK1_LEFT, -WEAK1_FORWARD, 0.0))
+    # 左足は待機の位置に着いたまま (腰から見た待機の位置を、踏み込む前の腰の位置へ置く)
+    ball_l = start_pelvis + (idle["toesL"].translation - idle_pelvis)
+    right_from = start_pelvis + (idle["footr"].translation - idle_pelvis)
+    right_to = ankle_for_ball("L", ball_l, _quat(land, "footl")) + Vector((-WEAK1_LAND_WIDTH, -WEAK1_STANCE, 0.0))
+    right_to.z = land["footr"].translation.z
+    print("LEGS %s pelvis moves %.2fm forward; right ankle travels %.2fm; left ball stays %.2fm behind the pelvis at the end" % (
+        name, WEAK1_FORWARD, (right_to - right_from).length, (ball_l - end_pelvis).y))
+    return_speed = (WEAK1_SOURCE_END - WEAK1_RETURN[0]) / (WEAK1_RETURN[1] - WEAK1_RETURN[0])
+
+    def swing(u):
+        base = leg_sample(source, u)
+        x = (u - WEAK1_STEP[0]) / (WEAK1_STEP[1] - WEAK1_STEP[0])
+        s = _smooth(x)
+        drop = (base["pelvis"].translation.z - first["pelvis"].translation.z) * WEAK1_DROP
+        position = start_pelvis.lerp(end_pelvis, s) + Vector((0.0, 0.0, drop))
+        pose = {n: _shifted(m, position - base["pelvis"].translation) for n, m in base.items()}
+        place_pelvis(pose, base, position, _quat(idle, "pelvis").slerp(_quat(base, "pelvis"), s))
+        left_rotations = foot_rotations("L", idle, land, s)
+        solve_leg(pose, "L", ankle_for_ball("L", ball_l, left_rotations[0]), idle, base, s, left_rotations)
+        carry, arc = carried(x, WEAK1_LIFT, WEAK1_CARRY_DELAY)
+        solve_leg(pose, "R", right_from.lerp(right_to, carry) + arc, idle, base, s, foot_rotations("R", idle, land, carry))
+        return pose
+
+    held = swing(WEAK1_RETURN[0])
+    poses = []
+    for index in range(int(round(WEAK1_RETURN[1] * fps)) + 1):
+        u = index / fps
+        if u <= WEAK1_RETURN[0]:
+            poses.append(swing(u))
+            continue
+        base = leg_sample(source, min(WEAK1_SOURCE_END, WEAK1_RETURN[0] + (u - WEAK1_RETURN[0]) * return_speed))
+        r = _smooth((u - WEAK1_RETURN[0]) / (WEAK1_RETURN[1] - WEAK1_RETURN[0]))
+        right_x = (u - WEAK1_RETURN_RIGHT[0]) / (WEAK1_RETURN_RIGHT[1] - WEAK1_RETURN_RIGHT[0])
+        poses.append(step_back_to_idle(base, held, idle, r, right_x, WEAK1_RETURN_LIFT, WEAK1_CARRY_DELAY))
+    action = key_leg_clip(name, poses)
+    report_leg_clip(name, action, [1, 1 + int(WEAK1_STEP[0] * fps), 1 + int(math.ceil(WEAK1_STEP[1] * fps)),
+                                   1 + int(round(WEAK1_RETURN[0] * fps)), len(poses)])
+    return action
+
+
+# --- 弱2: 弱1で踏み込んだ構えのまま、両足を着いて腰のひねりで斬り返す (combo_step) ---
+# 上半身は combo_attack の2回目 (1.00-1.70 秒) のまま。combo_attack の脚は左足が前の広い構えで、弱1の終わり (右足が前) と合わない。
+# 左足を前へ踏みかえてつなぐと、足の開きが狭く腰の低い構えから左足だけを持ち上げることになり、不自然に見えた。
+# そこで足は踏みかえず、つま先の付け根を床に置いたまま足先を斬る向き (右) へ回し、腰を回しながら前の右足へ体重を移す。
+# クリップの 0 秒が combo_attack の 1.00 秒。
+STEP_FROM_ACTION = "slash_step"
+STEP_FROM_SECONDS = 0.56        # 弱1の終わりの構え (踏み込んでから待機へ戻り始めるまでの、足が止まっている 0.50-0.62 秒の間。弱2は 0.57 秒ごろから始まる)
+STEP_SOURCE_ACTION = "combo_attack"
+STEP_SOURCE_START = 1.00        # combo_attack の2回目の構え (クリップの秒)
+STEP_SECONDS = 0.38             # 腰を回し終える時刻 (クリップの秒)。弱2の振り終わりと同じ。この後の構えのまま弱3へつなぐ
+STEP_HIP_TURN = 0.65            # 弱1の終わりから combo_attack の腰の向きへ回す割合。足を着いたままなので、左の腰が前へ出る所までは回さない
+STEP_FOOT_TURN = {"L": -30.0, "R": -25.0}   # 腰を回すときに足先を回す角度 (度。負で右へ向く)
+STEP_SHIFT = 0.10               # 前の右足へ体重を移す距離 (m)
+STEP_HEIGHT = 0.86              # 斬り返した後の腰の高さ (m)。弱1の終わりとほぼ同じ
+# 弱3へつながずに待機へ戻るときは、弱1と同じく左足を着いたまま右足を引く。
+# 上半身は戻り始める時刻の combo_attack の姿勢で止めておく (待機の上半身へはゲームが混ぜて移す)。
+STEP_RETURN = (0.62, 1.10)      # 待機の構えへ戻り始めてから戻り終えるまで (クリップの秒)。弱3へつなぐ入力を受け付け始める時刻 (振り終わり 0.38 の直後) より後
+STEP_RETURN_LIFT = 0.10         # 戻るときに右足首を持ち上げる高さ (m)
+STEP_CARRY_DELAY = 0.05         # 戻るときに右足を運ばない割合
+
+
+def make_weak2_step(name):
+    step_from = bpy.data.actions.get(STEP_FROM_ACTION)
+    source = bpy.data.actions.get(STEP_SOURCE_ACTION)
+    idle_action = bpy.data.actions.get(IDLE_ACTION)
+    if step_from is None or source is None or idle_action is None:
+        print("LEGS skip %s (%s・%s・%s のどれかがない。--only に入れる)" % (name, STEP_FROM_ACTION, STEP_SOURCE_ACTION, IDLE_ACTION))
+        return None
+    fps = bpy.context.scene.render.fps / bpy.context.scene.render.fps_base
+    idle = leg_sample(idle_action, 0.0)
+    start = leg_sample(step_from, STEP_FROM_SECONDS)
+    # 始めの腰を原点の真上へ置く。ゲームは腰の最初の位置で一番大きい成分を高さの軸とみなす (CCharacterAnimator の ClipForwardDelta)。
+    # 弱1で踏み込んだ位置のまま (腰が原点から約0.86m前) だと、前後を高さと取り違えて体が前後へ動かず、戻りで左足が床を約1m滑った
+    origin = Vector((-start["pelvis"].translation.x, -start["pelvis"].translation.y, 0.0))
+    start = {n: _shifted(m, origin) for n, m in start.items()}
+    turned = {side: turned_pose(start, STEP_FOOT_TURN[side]) for side in LEGS}
+    start_position = start["pelvis"].translation.copy()
+    end_position = start_position + Vector((0.0, -STEP_SHIFT, 0.0))
+    end_position.z = STEP_HEIGHT
+
+    def swing(u):
+        combo = leg_sample(source, STEP_SOURCE_START + u)
+        s = _smooth(u / STEP_SECONDS)
+        position = start_position.lerp(end_position, s)
+        pose = {n: _shifted(m, position - combo["pelvis"].translation) for n, m in combo.items()}
+        place_pelvis(pose, combo, position, _quat(start, "pelvis").slerp(_quat(combo, "pelvis"), s * STEP_HIP_TURN))
+        for side, leg in LEGS.items():
+            rotations = turned_foot(side, start, STEP_FOOT_TURN[side] * s)
+            solve_leg(pose, side, ankle_for_ball(side, start[leg[4]].translation, rotations[0]), start, turned[side], s, rotations)
+        return pose
+
+    held = swing(STEP_RETURN[0])
+    hold_base = leg_sample(source, STEP_SOURCE_START + STEP_RETURN[0])
+    poses = []
+    for index in range(int(round(STEP_RETURN[1] * fps)) + 1):
+        u = index / fps
+        if u <= STEP_RETURN[0]:
+            poses.append(swing(u))
+            continue
+        x = (u - STEP_RETURN[0]) / (STEP_RETURN[1] - STEP_RETURN[0])
+        poses.append(step_back_to_idle(hold_base, held, idle, _smooth(x), x, STEP_RETURN_LIFT, STEP_CARRY_DELAY))
+    action = key_leg_clip(name, poses)
+    report_leg_clip(name, action, [1, 1 + int(round(STEP_SECONDS * fps)), 1 + int(round(STEP_RETURN[0] * fps)), len(poses)])
+    return action
+
+
+# --- 弱3: 弱2の構えから右足を踏み出して斬り、右足を引いて待機の構えへ戻る (combo_finish) ---
+# 上半身は combo_attack の3回目 (1.70 秒から)。combo_attack は左足が前の構えから右足を前へ出すが、弱2の終わりは右足が前の構えなので、
+# 左足を着いたまま、右足を弱2の位置から振り抜いた構え (combo_attack の 2.40 秒) の位置へ踏み出す。
+# combo_attack は3回目の後 (2.40-3.40 秒) に右足を後ろへ引いて元の構えへ戻るが、弱3はその途中 (2.70 秒) で切っていた。
+# そこから待機へ戻ると、右足を前に出したまま体を回した構えから待機の構えへ、両足が床を約0.9m滑った。
+# 振り終わりの後の戻りを速めて再生し、左足を着いたまま右足を引いて、待機と同じ構えで終える。
+# クリップの 0 秒が combo_attack の 1.70 秒。戻りの部分は FINISH_SPEED 倍の速さにして、技の終わりが遅くなりすぎないようにする。
+FINISH_FROM_ACTION = "combo_step"
+FINISH_FROM_SECONDS = 0.44      # 弱2の終わりの構え (腰を回し終えてから待機へ戻り始めるまでの 0.38-0.62 秒の間)
+FINISH_SOURCE = "combo_attack"
+FINISH_START = 1.70             # 弱3の始まり (combo_attack の秒)
+FINISH_STEP = (1.74, 2.22)      # 右足を踏み出してから着地するまで (combo_attack の秒)。弱3の振り (1.94-2.24 秒) の終わりで着地する
+FINISH_STEP_LIFT = 0.07         # 踏み出す右足首を持ち上げる高さ (m)。約0.6mの短い踏み出しなので低く運ぶ
+FINISH_JOIN = 2.14              # 腰の位置と向きを combo_attack に合わせ終える時刻 (combo_attack の秒)
+FINISH_TAIL = (2.40, 3.40)      # 戻りの部分 (combo_attack の秒)。2.40 秒は振り抜いて止まったところ、3.40 秒はクリップの終わり
+FINISH_SPEED = 2.0              # 戻りの部分を再生する速さ。3.0 倍では右足首が約0.2秒で約1.7m動き、人の足の速さに見えなかった
+FINISH_RIGHT = (2.50, 3.20)     # 右足を浮かせてから下ろすまで (combo_attack の秒)
+FINISH_LIFT = 0.10              # 戻るときに右足首を持ち上げる高さ (m)
+FINISH_CARRY_DELAY = 0.05       # 右足を運ばない割合 (浮いている時間のほとんどで運び、運ぶ速さを抑える)
+
+
+def make_weak3_finish(name):
+    source = bpy.data.actions.get(FINISH_SOURCE)
+    idle_action = bpy.data.actions.get(IDLE_ACTION)
+    step_from = bpy.data.actions.get(FINISH_FROM_ACTION)
+    if source is None or idle_action is None or step_from is None:
+        print("LEGS skip %s (%s・%s・%s のどれかがない。--only に入れる)" % (name, FINISH_SOURCE, IDLE_ACTION, FINISH_FROM_ACTION))
+        return None
+    fps = bpy.context.scene.render.fps / bpy.context.scene.render.fps_base
+    idle = leg_sample(idle_action, 0.0)
+    settle = leg_sample(source, FINISH_TAIL[0])
+    # 左足は振り抜いたときの位置に着いたまま。弱2の終わりの構えは、左足がそこへ来るように置く
+    ball_l = settle["toesL"].translation.copy()
+    start = leg_sample(step_from, FINISH_FROM_SECONDS)
+    start_offset = ball_l - start["toesL"].translation
+    start = {n: _shifted(m, start_offset) for n, m in start.items()}
+    step_start = start["footr"].translation.copy()
+    step_end = settle["footr"].translation.copy()
+    print("LEGS %s right ankle steps %.2fm; pelvis starts %.2fm behind and %.2fm left of the settled pose" % (
+        name, (step_end - step_start).length, (start["pelvis"].translation - settle["pelvis"].translation).y,
+        (start["pelvis"].translation - settle["pelvis"].translation).x))
+    tail_output = (FINISH_TAIL[1] - FINISH_TAIL[0]) / FINISH_SPEED
+    end_u = (FINISH_TAIL[0] - FINISH_START) + tail_output
+    poses = []
+    for index in range(int(round(end_u * fps)) + 1):
+        u = index / fps
+        source_time = FINISH_START + u
+        if source_time > FINISH_TAIL[0]:
+            source_time = FINISH_TAIL[0] + (source_time - FINISH_TAIL[0]) * FINISH_SPEED
+        base = leg_sample(source, min(source_time, FINISH_TAIL[1]))
+        if source_time <= FINISH_TAIL[0]:
+            s = _smooth((source_time - FINISH_START) / (FINISH_JOIN - FINISH_START))
+            # combo_attack の左足は床を少し滑るので、腰は左足から見た位置で合わせる
+            position = start["pelvis"].translation.lerp(
+                ball_l + (base["pelvis"].translation - base["toesL"].translation), s)
+            pose = {n: _shifted(m, position - base["pelvis"].translation) for n, m in base.items()}
+            place_pelvis(pose, base, position, _quat(start, "pelvis").slerp(_quat(base, "pelvis"), s))
+            left_rotations = foot_rotations("L", start, base, s)
+            solve_leg(pose, "L", ankle_for_ball("L", ball_l, left_rotations[0]), start, base, s, left_rotations)
+            carry, arc = carried((source_time - FINISH_STEP[0]) / (FINISH_STEP[1] - FINISH_STEP[0]), FINISH_STEP_LIFT)
+            solve_leg(pose, "R", step_start.lerp(step_end, carry) + arc, start, settle, s, foot_rotations("R", start, settle, carry))
+            poses.append(pose)
+            continue
+        x = (source_time - FINISH_TAIL[0]) / (FINISH_TAIL[1] - FINISH_TAIL[0])
+        right_x = (source_time - FINISH_RIGHT[0]) / (FINISH_RIGHT[1] - FINISH_RIGHT[0])
+        poses.append(step_back_to_idle(base, settle, idle, _smooth(x), right_x, FINISH_LIFT, FINISH_CARRY_DELAY))
+    action = key_leg_clip(name, poses)
+    tail_frame = 1 + int(round((FINISH_TAIL[0] - FINISH_START) * fps))
+    report_leg_clip(name, action, [1, 1 + int(round((FINISH_STEP[1] - FINISH_START) * fps)), tail_frame,
+                                   tail_frame + int(tail_output * fps / 2), len(poses)])
+    return action
+
+
+for _leg_clip_name, _leg_clip_maker in (("slash_step", make_weak1_step), ("combo_step", make_weak2_step),
+                                        ("combo_finish", make_weak3_finish)):
+    if ONLY is None or _leg_clip_name in ONLY:
+        _leg_clip = _leg_clip_maker(_leg_clip_name)
+        if _leg_clip is not None:
+            report_retarget(_leg_clip, PREVIEW_DIR)
+
 
 # --- アニメーション(1アクション1ファイル) ---
 armature.data.pose_position = "POSE"

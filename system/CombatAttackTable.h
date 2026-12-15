@@ -53,10 +53,17 @@ inline constexpr float PLAYER_RECOVERABLE_RATIO = 0.5f;
 //!@{
 
 //! 弱攻撃1段のダメージ。攻撃の時間はコンボの段ごとに違うため、PlayerComboStepOf で取得する PlayerComboStep に持たせる
-inline constexpr int PLAYER_WEAK_DAMAGE = 25;
+//! 弱攻撃は出が速く、回避ですぐ切り上げられる代わりに1発を軽くし、手数で削る技にする
+//! 審査会で「弱攻撃が遅く、強攻撃と差がない」と指摘されたため、出を速めて 25 から下げた (3段で毎秒約40)
+inline constexpr int PLAYER_WEAK_DAMAGE = 20;
 
 //! 強攻撃1段のダメージ
-inline constexpr int PLAYER_HEAVY_DAMAGE = 40;
+//! 強攻撃は振りかぶりが長く、振り始めると回避で取り消せない代わりに、当てたときの見返りを大きくする (3段で毎秒約55)
+inline constexpr int PLAYER_HEAVY_DAMAGE = 60;
+
+//! 強攻撃の硬直のうち、回避で切り上げられない始めの時間（秒）。弱攻撃の硬直は始めから切り上げられる
+//! 強攻撃を空振りしたときに、敵の反撃を受ける危険を残すため
+inline constexpr float PLAYER_HEAVY_RECOVERY_CANCEL_DELAY = 0.20f;
 
 //!@}
 
@@ -509,10 +516,11 @@ inline constexpr float ENEMY_SWEEP_HIT_HALF_ANGLE = 1.92f;
 
 //! 弱攻撃1段で敵に溜まる怯み値。怯み値を溜めてしきい値を超えたら怯ませ、反撃できた手応えを敵の体の反応で伝える
 //! 1発ごとに必ず怯むと敵が何もできない一方的な戦いになるため、溜める方式にする
-inline constexpr int PLAYER_WEAK_POSTURE_DAMAGE = 14;
+//! 弱攻撃は手数が増えたため 14 から下げ、毎秒に溜まる量を前とほぼ同じにしている
+inline constexpr int PLAYER_WEAK_POSTURE_DAMAGE = 12;
 
-//! 強攻撃1段で敵に溜まる怯み値
-inline constexpr int PLAYER_HEAVY_POSTURE_DAMAGE = 34;
+//! 強攻撃1段で敵に溜まる怯み値。怯ませるなら強攻撃、という役割にする
+inline constexpr int PLAYER_HEAVY_POSTURE_DAMAGE = 45;
 
 //! 敵の隙 (Recovery) へ入れた攻撃の怯み値の倍率。予兆を読んで踏み込んだことへの報酬
 inline constexpr float PUNISH_POSTURE_MULTIPLIER = 2.0f;
@@ -737,6 +745,10 @@ struct PlayerComboStep
     //! 跳ぶ技か。true の技の間は、接地の計算で体を地面へ引き下ろさず、跳んだ高さを残す
     bool leavesGround = false;
 
+    //! 跳ぶ技が着地する時刻（クリップの秒）。これより後は跳ぶ技として扱わず、足を地面に合わせる。負の値なら技の終わりまで跳ぶ技として扱う
+    //! @detail 着地した後のしゃがみや硬直でも体を下ろさないと、クリップで足が体へ引き寄せられた分だけ浮いて見えます。
+    float landSeconds = -1.0f;
+
     //! 腰の高さの基準にするクリップの時刻（クリップの秒）。この時刻の腰の高さを立ち姿の高さとみなす
     //! 負の値なら、技を始めた瞬間の腰の高さを直前の姿勢の高さへそろえ、技の間はそのまま保つ
     //! @detail 時刻を指定した場合は、技の間にクリップ本来の腰の上下動をそのまま出します。直前の姿勢とのつなぎ目の差は、短い時間で 0 へ戻します。
@@ -846,12 +858,13 @@ inline PlayerAttackSet& ActivePlayerAttackSet()
 //  騎士の技の既定値を取得する
 //! @param  [in] slot 既定値を取得する技
 //! @return 技の既定値
-//! @detail 弱攻撃は騎士の元のクリップです。combo_attack は3回振るクリップなので、3つの振りを1段ずつに分けて使います。
-//!         前の段の終わりと次の段の始まりを同じ位置にして、段の間で姿勢が飛ばないようにしています。
+//! @detail 弱1は KinemIQ の Sword - slash (Universal Animation Library) を、tools/blender_export_knight.py で騎士の骨格へ移したクリップ (ual_slash) の脚を作り直したものです (slash_step)。
+//!         弱2・弱3は騎士の元のクリップ combo_attack の2回目と3回目の脚を作り直したものです (combo_step・combo_finish)。
+//!         3つとも上半身は元のクリップのままで、待機→弱1→弱2→弱3→待機の構えの移り変わりで足が床を滑らないよう、片足を着いたまま踏みかえる脚にしています。
 //!         振っている区間は、剣先の速さが最大の50%を超える区間を Blender で測り、前後へ少し余裕を持たせた値です。
-//!         計測値は combo_attack の1回目 0.52-0.80、2回目 1.12-1.32、3回目 2.04-2.16 (クリップは25fps、単位はクリップの秒) です。
-//!         元のクリップは、最後には元の位置へ戻る作りです (1回目・2回目はその場、3回目は右足を踏み出して戻す)。
-//!         そのため踏み込みの倍率は 0 にし、地面に着いた足を基準に体を動かします (anchorPlantedFoot)。
+//!         計測値は combo_attack の2回目 1.12-1.32、3回目 2.04-2.16 (クリップは25fps、単位はクリップの秒) です。
+//!         combo_attack は最後には元の位置へ戻る作りで、3回目は右足を踏み出して戻します (combo_finish は戻りを2倍速にして、待機の構えで終えます)。
+//!         そのため弱3は踏み込みの倍率を 0 にし、地面に着いた足を基準に体を動かします (anchorPlantedFoot)。
 //!         強攻撃とダッシュ攻撃は、Sword and Shield Pack の技を騎士の骨格へ移し替えたクリップ (名前の頭に mx_) です。
 //!         騎士の元の攻撃は3本だけで、どれもその場で振るため、踏み込みや回転、跳んで前へ出る動きを作れないためです。
 //!         移し替えても秒数は変わらないので、時間と踏み込みの倍率は Sword and Shield Pack と同じ値です。
@@ -861,33 +874,49 @@ inline const PlayerComboStep& DefaultKnightAttack(PlayerAttackSlot slot)
     static const PlayerComboStep* const defaults = []
     {
     static PlayerComboStep steps[PLAYER_ATTACK_SLOT_COUNT] = {
-        // 弱1: combo_attack の1回目
-        { combo, 0.20f, 0.48f, 0.84f, 1.00f, 1.15f, 0.06f, 0.0f },
-        // 弱2: combo_attack の2回目。弱1の終わりから続けて再生する
-        { combo, 1.00f, 1.06f, 1.38f, 1.60f, 1.15f, 0.06f, 0.0f },
-        // 弱3: combo_attack の3回目。締めなので硬直を長めに残す
-        { combo, 1.60f, 1.94f, 2.24f, 2.70f, 1.10f, 0.10f, 0.0f },
-        // 強1: slash を移したもの。高く振りかぶり、踏み込みながら振り下ろす
-        { "assets/model/Knight/anim/Knight_mx_slash.fbx", 0.10f, 0.50f, 0.72f, 1.30f, 1.10f, 0.08f },
-        // 強2: attack (3) を移したもの。前進しながら回転して2回斬る
-        { "assets/model/Knight/anim/Knight_mx_attack_3.fbx", 0.34f, 0.62f, 1.05f, 1.60f, 1.25f, 0.12f },
-        // 強3: slash (4) を移したもの。沈み込んで振り抜く回転斬り。締めの大技なので硬直が最も長い
-        { "assets/model/Knight/anim/Knight_mx_slash_4.fbx", 0.84f, 1.22f, 1.50f, 2.30f, 1.25f, 0.10f },
+        // 弱攻撃と強攻撃の役割を分けるため、弱攻撃は出 (押してから判定が出るまで) を約0.2秒以下、強攻撃は約0.45〜0.5秒にしている
+        // 弱攻撃の再生の速さは、1.35〜1.4倍速では「少し速い」と言われたため、1.1〜1.2倍速にしている
+        // 以前は弱1の出が0.24秒、強2の出が0.22秒で、強攻撃の方が威力も手数も上だったため、弱攻撃を使う理由が無かった
+        // 弱1: slash_step。剣を右肩の上へ上げ、右足を大きく踏み込みながら右上から左下へ斜めに斬る (上半身は ual_slash のまま)
+        // 待機の構え (左足が前) で始まり、左足を着いたまま右足を左足の前へ踏み込む。元の ual_slash は両足をそろえた構えで始まり、待機からつなぐと左足が床を約1m滑った
+        // 振り上げきる 0.33 秒の手前 (0.16 秒) から1.1倍速で再生し、出を0.16秒にする。振っている区間はクリップの 0.34-0.50 秒
+        // 右足は技の始め (0.16 秒) から浮かせ、振り終わり近く (0.50 秒) で着地する。短い時間で大きく踏み込むと、足の速さが人に見えなかった
+        // 右足は左足の右前へ着地させ、腰は両足の間まで運ぶ。腰を約3.3しか前へ出さず深く沈めると、踏み込まずにその場でしゃがんだように見えた
+        // 振り抜いた後 (0.62-1.04 秒) は、左足を着いたまま右足を引いて待機の構えへ戻る (体も踏み込む前の位置へ戻る)。弱2へつなぐときは戻る前に次の段が始まる
+        // 踏み込みの倍率を 1 にし、腰の移動をそのまま前進にする (振り終わりまでに約6.7前へ出る。身長は約18)
+        // 以前の弱1 (combo_attack の1回目) は審査会で「見た目がダサい」「少し後ろへ引くので当たらない」と指摘された
+        // 騎士の attack_downward・attack_horizontal、Sword and Shield Pack の attack (2)・attack (4)・slash (2)・slash (3)・slash (5) も試したが、
+        // 弱3と似ている、腕が棒のように見える、振りが見えない、ずっとしゃがんでいる、などの理由で採らなかった
+        { "assets/model/Knight/anim/Knight_slash_step.fbx", 0.16f, 0.34f, 0.52f, 1.04f, 1.10f, 0.04f, 1.0f },
+        // 弱2: combo_step。上半身は combo_attack の2回目 (1.00-1.70 秒) のまま、脚だけを作り直したクリップ (単位はクリップの秒で、0 が combo_attack の 1.00 秒)
+        // 両足は弱1で踏み込んだ位置に着いたまま、腰のひねりで斬り返し、前の右足へ体重を移す (踏み込みの倍率は 1 で、約0.8前へ出る)。左足は弱1の始めから弱3の振り終わりまで同じ場所に着いたまま
+        // 左足を前へ踏みかえていたときは、足の開きが狭く腰の低い構えから左足だけを持ち上げるので、不自然に見えた
+        // 弱3へつながないときは、振った後 (0.62-1.10 秒) に、弱1と同じく左足を着いたまま右足を引いて待機の構えへ戻る
+        { "assets/model/Knight/anim/Knight_combo_step.fbx", 0.00f, 0.06f, 0.38f, 1.10f, 1.20f, 0.04f, 1.0f },
+        // 弱3: combo_finish。上半身は combo_attack の3回目 (1.70 秒から。0 が combo_attack の 1.70 秒) のまま。締めなので硬直を長めに残す。振りの手前の構えを飛ばし、出を0.21秒にする
+        // combo_attack は振り抜いた後に右足を前へ出したまま体をひねっていて、そこから待機へ移ると両足が床を約0.9m滑った
+        // combo_finish は振り抜いた後、左足を着いたまま右足を引いて待機の構えへ戻る。戻りは combo_attack の2倍速 (3倍速では右足が人の速さに見えなかった)
+        // combo_attack の3回目は左足が前の構えから始まるが、combo_finish は弱2の構え (右足が前) のまま、右足だけを約0.7m踏み出す
+        { "assets/model/Knight/anim/Knight_combo_finish.fbx", 0.00f, 0.24f, 0.54f, 1.20f, 1.15f, 0.08f, 0.0f },
+        // 強1: slash を移したもの。クリップの始めから等速で再生し、高く振りかぶる0.5秒を見せてから踏み込んで振り下ろす
+        { "assets/model/Knight/anim/Knight_mx_slash.fbx", 0.00f, 0.50f, 0.72f, 1.30f, 1.00f, 0.10f },
+        // 強2: attack (3) を移したもの。前進しながら回転して2回斬る。構えから再生し、出を0.47秒にする
+        { "assets/model/Knight/anim/Knight_mx_attack_3.fbx", 0.10f, 0.62f, 1.05f, 1.60f, 1.10f, 0.12f },
+        // 強3: slash (4) を移したもの。沈み込んで振り抜く回転斬り。締めの大技なので硬直が最も長い。出は0.47秒
+        { "assets/model/Knight/anim/Knight_mx_slash_4.fbx", 0.70f, 1.22f, 1.50f, 2.30f, 1.10f, 0.10f },
         // ダッシュ攻撃: attack を移したもの。跳び上がって前へ出る斬り下ろし。踏み込みは Sword and Shield Pack と同じ1.6倍
         { "assets/model/Knight/anim/Knight_mx_attack.fbx", 0.55f, 0.98f, 1.34f, 2.05f, 1.45f, 0.06f, 1.6f },
     };
-    // 弱攻撃の combo_attack は振るたびに左腕を体の横へ投げ出すため、左腕は待機の構えへ近づけ、
-    // 振りに合わせて少し揺れる程度にクリップの動きを3割だけ残す
+    // 弱攻撃は振るたびに左腕を体の横へ投げ出すため、左腕は待機の構えへ近づける (弱1はクリップの動きを3割だけ残し、振りに合わせて少し揺れる程度にする)
+    // 弱2・弱3は3割では左腕が体の横に貼り付いて見え、クリップどおりでは真横へまっすぐ伸びて大げさに見えたため、振りと反対へ開く動きが見える65%にする
+    // 剣を持つ右腕はクリップのまま動かす (弱1は肩から大きく振るので、構えへ寄せると振りが小さく見える)
     for (int i = 0; i < 3; ++i)
-        steps[i].offHandClipAmount = 0.3f;
-    // 弱1は右腕を体の真横へ伸ばして振るため、肩と上腕を待機の構えへ半分近づけ、腕の開きを抑える
-    // 4割では振り抜く瞬間に肩の高さで真横へ伸びたままになる
-    steps[0].swordArmClipAmount = 0.5f;
+        steps[i].offHandClipAmount = i == 0 ? 0.3f : 0.65f;
     // combo_attack は腰ごと体の向きを変えながら足を踏みかえる (弱3では左足を軸に約95度回り、右足を約1.4m前へ踏み出す)
     // 腰の前後左右の動きを消して再生すると、地面に着いた足が大きく滑るため、着いている足を基準に体を動かす
     // 踏み込みの倍率は 0 のままにする (腰の移動は足の動きに含まれる)
-    for (int i = 0; i < 3; ++i)
-        steps[i].anchorPlantedFoot = true;
+    // 弱1と弱2は、腰の移動がそのまま足の動きに合うように作ったクリップなので、踏み込みの倍率 1 で動かす
+    steps[2].anchorPlantedFoot = true;
     // 強攻撃は盾を持つ動きを移したもので、振りかぶりや回転のたびに盾の腕でバランスを取るように左腕を真横へ広げる
     // 盾を持たない騎士では腕を振り回して見えるので、弱攻撃と同じく構えへ寄せる (回転の勢いが出るよう、弱攻撃より少し多めに残す)
     for (int i = 3; i < 6; ++i)
@@ -896,6 +925,8 @@ inline const PlayerComboStep& DefaultKnightAttack(PlayerAttackSlot slot)
     // 腰の高さはクリップの先頭 (立ち姿) を基準にし、跳ぶ技として扱う
     steps[5].leavesGround = true;
     steps[5].hipsReferenceSeconds = 0.0f;
+    // 振り抜いた後 (判定の終わりの1.50秒) には着地して沈み込んでいる。以後も体を下ろさないと、しゃがんだ硬直の間ずっと浮いて見えた
+    steps[5].landSeconds = 1.50f;
     return steps;
     }();
     return defaults[static_cast<int>(slot)];
@@ -913,22 +944,23 @@ inline const PlayerComboStep& DefaultPlayerAttack(PlayerAttackSlot slot)
     static const PlayerComboStep defaults[PLAYER_ATTACK_SLOT_COUNT] = {
         // 弱1: slash (5)。低く踏み込んで斬り、戻る。出が早い基本の一撃
         // 立ち止まった状態からいきなり跳ぶのは弱攻撃の出だしに合わないため、跳躍斬りの attack はダッシュ攻撃に使う
-        { "assets/motion/sword and shield slash (5).fbx", 0.24f, 0.44f, 0.70f, 1.20f, 1.30f, 0.05f },
+        // 騎士の組と同じく、弱攻撃は出を速く、強攻撃は振りかぶりを長く見せて役割を分ける
+        { "assets/motion/sword and shield slash (5).fbx", 0.30f, 0.44f, 0.70f, 1.20f, 1.45f, 0.04f },
         // 弱2: slash (3)。低い位置から斬り上げる
         // 1段目と見分けられるよう、右手の軌跡を測って1段目と軌道が逆向きのクリップを選んでいる
-        { "assets/motion/sword and shield slash (3).fbx", 0.44f, 0.68f, 0.92f, 1.60f, 1.25f, 0.08f },
+        { "assets/motion/sword and shield slash (3).fbx", 0.50f, 0.68f, 0.92f, 1.60f, 1.45f, 0.05f },
         // 弱3: attack (4)。反対側から横へ薙ぐ。振り下ろし → 斬り上げ → 横薙ぎと、段ごとに剣の向きを変える
-        { "assets/motion/sword and shield attack (4).fbx", 0.02f, 0.15f, 0.58f, 0.95f, 1.20f, 0.10f },
+        { "assets/motion/sword and shield attack (4).fbx", 0.02f, 0.15f, 0.58f, 0.95f, 1.35f, 0.08f },
         // 強1: slash。高く振りかぶり、約42cm踏み込みながら振り下ろす
-        // 溜めを長めの0.36秒に見せて、弱攻撃より重い一撃にする
-        { "assets/motion/sword and shield slash.fbx",      0.10f, 0.50f, 0.72f, 1.30f, 1.10f, 0.08f },
+        // クリップの始めから等速で再生し、溜めを0.5秒見せて、弱攻撃より重い一撃にする
+        { "assets/motion/sword and shield slash.fbx",      0.00f, 0.50f, 0.72f, 1.30f, 1.00f, 0.10f },
         // 強2: attack (3)。約226cm前進しながら回転して斬る
         // 回転しながら2回振るクリップで、2回目の振りは0.75〜1.05秒 (手の速さが最大なのは0.95秒)
         // 判定の終わりを2回目の振りの終わりに合わせ、振り切る前に次の段が始まらないようにする
         // 振りの区間は右腕の関節の回転だけでなく、体の回転で剣が動く分も含めて測っている
-        { "assets/motion/sword and shield attack (3).fbx", 0.34f, 0.62f, 1.05f, 1.60f, 1.25f, 0.12f },
+        { "assets/motion/sword and shield attack (3).fbx", 0.10f, 0.62f, 1.05f, 1.60f, 1.10f, 0.12f },
         // 強3: slash (4)。沈み込んで振り抜く回転斬り。締めの大技なので硬直が最も長い
-        { "assets/motion/sword and shield slash (4).fbx",  0.84f, 1.22f, 1.50f, 2.30f, 1.25f, 0.10f },
+        { "assets/motion/sword and shield slash (4).fbx",  0.70f, 1.22f, 1.50f, 2.30f, 1.10f, 0.10f },
         // ダッシュ攻撃: attack (跳び上がって約223cm前へ出る斬り下ろし)
         // 踏み込みはクリップのままだと約22 (身長の1.2倍) で、走りから出す技としては短い。跳んでいる間の移動なので、
         // 1.6倍 (約36、身長の2倍) まで伸ばしても地面を滑って見えない

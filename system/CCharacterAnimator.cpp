@@ -1339,6 +1339,7 @@ void CCharacterAnimator::PlayImportedComboStep(
     // 跳ぶ技は、接地の計算で体を地面へ引き下ろさない
     if (step.leavesGround)
         m_attackLeavesGround = true;
+    m_attackLandSeconds = step.landSeconds;
 }
 
 //----------------------------------------------------------------------------
@@ -1861,6 +1862,7 @@ void CCharacterAnimator::BeginAttackBlend()
     // 既定は地面を離れない技。離れる技 (ダッシュ攻撃) だけ、この後で true にする
     m_attackAnchorsPlantedFoot = false;
     m_attackLeavesGround = false;
+    m_attackLandSeconds = -1.0f;
     m_attackBlendFromPose = m_lastRenderedPose;
     m_attackBlendTime = 0.0f;
     m_locomotionBlendActive = false;
@@ -1951,6 +1953,7 @@ void CCharacterAnimator::PlayDodgeMotion()
             m_dodgeAnimation, "Dodge", Combat::Tuning::PLAYER_DODGE_CLIP_SECONDS, 0.0f, 0.0f);
         m_attackRootMotionScale = 0.0f;
         m_attackLeavesGround = true;
+        m_attackLandSeconds = -1.0f;
         m_importedForceFullBody = true;
         return;
     }
