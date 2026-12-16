@@ -7125,6 +7125,11 @@ void GameScene::LoadPlayerAssetsOnWorker()
         m_roarDistortion.Init();
         m_roarDistortion.SetEnabled(GetDevSetting("roar_distortion", "1") != "0");
     });
+    // 見た目の石の壁。m_walls と同じ並び・大きさで作る(衝突は m_walls のまま)
+    // 2K の画像の展開に約0.13秒かかり、メインスレッドで読むと飛来の場面の途中で画面が止まる (Release 版の実測)
+    std::future<void> stoneWallLoaded = std::async(std::launch::async, [this]() {
+        m_arenaStoneWall.LoadOnWorker(ARENA_RADIUS, ARENA_WALL_SEGMENTS, ARENA_WALL_HEIGHT, ARENA_WALL_DEPTH);
+    });
 
     m_playerAnimationMesh = std::make_unique<CAnimationMesh>();
     m_playerAnimationMesh->LoadWithoutRenderResources(g_loadmodel[0].filename, g_loadmodel[0].texdirectoryname);
@@ -7200,6 +7205,7 @@ void GameScene::LoadPlayerAssetsOnWorker()
     if (playerRunAnimation == nullptr)
         std::cout << "[Player] run animation not loaded" << std::endl;
     shadersLoaded.get();
+    stoneWallLoaded.get();
     // 飛来の場面の裏で読むときは、ここで読み込みが終わる(ローディングの長さを見るため)
     LogStartup("game: worker assets loaded");
 }
@@ -7257,8 +7263,7 @@ void GameScene::FinishSceneInit()
         arenaWall->calcEqation();
         m_walls.push_back(std::move(arenaWall));
     }
-    // 見た目の石の壁。m_walls と同じ並び・大きさで作る(衝突は m_walls のまま)
-    m_arenaStoneWall.Initialize(ARENA_RADIUS, ARENA_WALL_SEGMENTS, ARENA_WALL_HEIGHT, ARENA_WALL_DEPTH);
+    m_arenaStoneWall.FinishOnMainThread();
 
     m_enemies.reserve(INITIAL_ENEMYNUM);
     for (int ecnt = 0; ecnt < INITIAL_ENEMYNUM; ecnt++) {       Vector3 enemyPos = m_enemyIntroLandingPosition;         float enemyRotY = 0.0f;         m_enemies.push_back(createEnemyObject(this, m_player.get(), enemyPos, enemyRotY, m_enemyModelScale));   }
