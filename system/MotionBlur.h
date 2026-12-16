@@ -60,11 +60,13 @@ public:
     //! @param [in] trackId      前のフレームの記録を区別する番号。描画するものごとに毎フレーム同じ番号を使う
     //! @param [in] world        今のフレームのワールド行列
     //! @param [in] bones        今のフレームのボーン行列。描画の後、次のフレームのために記録される
+    //! @param [in] doubleSided  true で裏向きの面も描画する。本描画で裏面カリングを無効にしたメッシュに指定する
     //! @param [in] drawGeometry メッシュを描画する処理。シェーダーと定数バッファは呼び出しの前に設定される
     void DrawSkinned(
         int trackId,
         const Matrix4x4& world,
         BoneCombMatrix& bones,
+        bool doubleSided,
         const std::function<void()>& drawGeometry);
 
     //  ボーンを持たないもの (手に持つ剣など) を速度バッファへ描画する
@@ -176,6 +178,7 @@ private:
     ComPtr<ID3D11SamplerState> m_linearSampler;
     ComPtr<ID3D11DepthStencilState> m_velocityDepthState;
     ComPtr<ID3D11RasterizerState> m_velocityRasterizer;
+    ComPtr<ID3D11RasterizerState> m_velocityDoubleSidedRasterizer;
     ComPtr<ID3D11RasterizerState> m_fullscreenRasterizer;
 
     //!@}

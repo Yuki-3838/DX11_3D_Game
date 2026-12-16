@@ -5297,8 +5297,11 @@ void GameScene::draw(uint64_t deltatime)
             Renderer::SetCharacterTint(
                 Vector4(1.0f, 0.85f, 0.55f, intensity * 0.16f));
         }
+        // 翼の膜は1枚の面でできていて、裏面カリングが有効だと裏から見たときに消えるため、両面を描く
+        Renderer::DisableCulling(false);
         m_enemyAnimationMesh->Draw();
         // 他の描画へ影響しないよう必ず戻す
+        Renderer::DisableCulling(true);
         Renderer::SetCharacterTint(Vector4(0.0f, 0.0f, 0.0f, 0.0f));
     }
 
@@ -6471,7 +6474,10 @@ void GameScene::DrawDragonFlight()
     Renderer::SetWorldMatrix(&world);
     ShaderManager::Get<CShader>("Shader3DSkin")->SetGPU();
     m_enemyBoneComb.SetGPU();
+    // 翼の膜は1枚の面でできているため、羽ばたきで裏が見えても消えないように両面を描く
+    Renderer::DisableCulling(false);
     m_enemyAnimationMesh->Draw();
+    Renderer::DisableCulling(true);
 
     m_flightBackdrop.DrawClouds();
 
@@ -10001,7 +10007,7 @@ void GameScene::RenderCharacterMotionBlur()
     if (m_player && m_playerAnimationMesh)
     {
         SRT srt = m_player->getRenderSRT();
-        m_motionBlur.DrawSkinned(PLAYER_TRACK, srt.GetMatrix(), m_playerBoneComb,
+        m_motionBlur.DrawSkinned(PLAYER_TRACK, srt.GetMatrix(), m_playerBoneComb, false,
             [this] { m_playerAnimationMesh->DrawSkinnedBody(); });
 
         // 剣は本体とは別のメッシュで、骨を使わずにワールド行列だけで動く
@@ -10021,7 +10027,8 @@ void GameScene::RenderCharacterMotionBlur()
             if (!e)
                 continue;
             SRT srt = e->getRenderSRT();
-            m_motionBlur.DrawSkinned(track++, srt.GetMatrix(), m_enemyBoneComb,
+            // 本描画で翼の膜の両面を描いているため、速度も両面に書き込む
+            m_motionBlur.DrawSkinned(track++, srt.GetMatrix(), m_enemyBoneComb, true,
                 [this] { m_enemyAnimationMesh->DrawSkinnedBody(); });
         }
     }
