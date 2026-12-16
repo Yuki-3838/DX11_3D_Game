@@ -219,14 +219,18 @@ bool MotionBlur::Init()
     // 本描画と同じ面を描画するため、深度はほぼ同じ値になる。丸め誤差で深度テストに落ちて穴があかないように、少しだけ手前へずらす
     D3D11_RASTERIZER_DESC rasterizerDesc{};
     rasterizerDesc.FillMode = D3D11_FILL_SOLID;
-    rasterizerDesc.CullMode = D3D11_CULL_BACK;                // 本描画と同じく裏面を描画しない
+    rasterizerDesc.CullMode = D3D11_CULL_BACK;                // 既定の本描画と同じく裏面を描画しない
     rasterizerDesc.DepthClipEnable = TRUE;
     rasterizerDesc.DepthBias = -200;                          // 負の値で手前へずらす。単位は深度バッファの形式に応じた最小の刻み
     if (FAILED(device->CreateRasterizerState(&rasterizerDesc, m_velocityRasterizer.GetAddressOf())))
         return false;
 
-    // 全画面の三角形は面の向きによらず描画し、深度もずらさない
+    // 両面を描画するメッシュ用。裏面の速度が書き込まれないと、裏から見える膜だけブラーが掛からない
     rasterizerDesc.CullMode = D3D11_CULL_NONE;
+    if (FAILED(device->CreateRasterizerState(&rasterizerDesc, m_velocityDoubleSidedRasterizer.GetAddressOf())))
+        return false;
+
+    // 全画面の三角形も面の向きによらず描画し、深度はずらさない
     rasterizerDesc.DepthBias = 0;
     if (FAILED(device->CreateRasterizerState(&rasterizerDesc, m_fullscreenRasterizer.GetAddressOf())))
         return false;
@@ -349,6 +353,7 @@ void MotionBlur::DrawSkinned(
     int trackId,
     const Matrix4x4& world,
     BoneCombMatrix& bones,
+    bool doubleSided,
     const std::function<void()>& drawGeometry)
 {
     if (!m_passActive)
@@ -381,7 +386,12 @@ void MotionBlur::DrawSkinned(
     m_velocitySkinShader.SetGPU();
     bones.SetGPU();
     context->VSSetConstantBuffers(PREVIOUS_BONE_CB_SLOT, 1, track.previousBoneBuffer.GetAddressOf());
+    if (doubleSided)
+        context->RSSetState(m_velocityDoubleSidedRasterizer.Get());
     drawGeometry();
+    // 続けて描画するメッシュのために、裏面を描画しない設定へ戻す
+    if (doubleSided)
+        context->RSSetState(m_velocityRasterizer.Get());
 
     // 次のフレームで前のフレームの値として使う
     *track.previousBones = bones.ConstantBufferMemory;

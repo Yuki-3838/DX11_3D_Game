@@ -161,14 +161,18 @@ struct PS_IN
 //! キャラクター (スキンメッシュ) の、頂点ステージからピクセルステージへ渡す頂点データ
 //! @detail 光の当たり方を、影が無いときの明るさ (Diffuse) と、影に入ったときに失われる明るさ (ShadowLoss) に分けて渡します。
 //!         光の裏側の面は ShadowLoss が 0 で、シャドウマップの結果が反映されません (CalcCharacterLight を参照)。
+//!         名前が Back で始まる値は、翼の膜のように1枚の面でできた部分を裏から見たときに使います (CalcBackFaceLight を参照)。
 //--------------------------------------------------------------
 struct SKIN_PS_IN
 {
-    float4 Position     : SV_POSITION;  //!< クリップ空間の位置
-    float4 Diffuse      : COLOR0;       //!< 影が無いときの色
-    float4 ShadowLoss   : COLOR1;       //!< 影で失われる色。a は 0
-    float2 TexCoord     : TEXCOORD0;    //!< テクスチャ座標
-    float4 ShadowCoord  : TEXCOORD1;    //!< ライト空間の同次座標
+    float4 Position        : SV_POSITION;  //!< クリップ空間の位置
+    float4 Diffuse         : COLOR0;       //!< 影が無いときの色
+    float4 ShadowLoss      : COLOR1;       //!< 影で失われる色。a は 0
+    float2 TexCoord        : TEXCOORD0;    //!< テクスチャ座標
+    float4 ShadowCoord     : TEXCOORD1;    //!< ライト空間の同次座標
+    float3 BackDiffuse     : COLOR2;       //!< 裏から見たときの Diffuse
+    float3 BackShadowLoss  : COLOR3;       //!< 裏から見たときの ShadowLoss
+    float4 BackShadowCoord : TEXCOORD2;    //!< 裏から見たときの ShadowCoord
 };
 
 //----------------------------------------------------------------------------
@@ -296,6 +300,31 @@ float2 CalcCharacterLight(float3 worldNormal)
     // 光の当たる面。境目の近くは深度の比較が際どく縞が出るため、境目に近いほど影で失われる明るさを小さくする
     const float weight = smoothstep(0.0f, CHARACTER_TERMINATOR_BLEND, cosLight);
     return float2(halfLambert, max(halfLambert - CHARACTER_SHADOW_LEVEL, 0.0f) * weight);
+}
+
+//----------------------------------------------------------------------------
+//! キャラクターの面を裏から見たときの照明の色と、影を調べる位置を求める
+//! @param  [in]  frontColor      表から見たときの、影が無いときの色。環境光などの光の向きによらない明るさも含む
+//! @param  [in]  baseColor       平行光源の明るさに掛ける面の色
+//! @param  [in]  frontLight      表の面の半ランバートの明るさ。CalcCharacterLight の x
+//! @param  [in]  worldNormal     正規化済みのワールド空間の表の面の法線
+//! @param  [in]  worldPosition   ワールド座標の位置。w は 1
+//! @param  [out] backColor       裏から見たときの、影が無いときの色
+//! @param  [out] backShadowLoss  裏から見たときの、影で失われる色
+//! @param  [out] backShadowCoord 裏から見たときの、除算前のライト空間の座標
+//! @detail 頂点の法線は表の面の向きしか持たないため、裏の面の明るさは法線を反転して求めます。
+//!         表の面の色をそのまま使うと、日の当たる膜を下から見ても上面と同じ明るさになり、光の向きと合いません。
+//----------------------------------------------------------------------------
+void CalcBackFaceLight(
+    float3 frontColor, float3 baseColor, float frontLight, float3 worldNormal, float4 worldPosition,
+    out float3 backColor, out float3 backShadowLoss, out float4 backShadowCoord)
+{
+    const float2 backLight = CalcCharacterLight(-worldNormal);
+    // 環境光などの明るさは表と裏で同じため、平行光源の明るさの差だけを足す
+    backColor = frontColor + baseColor * Light.Diffuse.rgb * (backLight.x - frontLight);
+    backShadowLoss = baseColor * Light.Diffuse.rgb * backLight.y;
+    // 影を調べる位置は見えている側へずらす。表の側へずらすと、膜そのものの影が裏の面に落ちる
+    backShadowCoord = CalcShadowCoordOffset(worldPosition, -worldNormal);
 }
 
 //----------------------------------------------------------------------------

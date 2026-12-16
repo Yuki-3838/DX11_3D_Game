@@ -8,7 +8,7 @@
 //----------------------------------------------------------------------------
 //! LBS でスキニングした頂点をクリップ空間へ変換し、影が無いときの色と影で失われる色を求める
 //! @param  [in] In スキンメッシュの頂点
-//! @return クリップ空間の位置、2つに分けた照明の色、テクスチャ座標、ライト空間の座標
+//! @return クリップ空間の位置、テクスチャ座標、表と裏それぞれの照明の色とライト空間の座標
 //! @detail 行列は WorldBuffer (b0)、ViewBuffer (b1)、ProjectionBuffer (b2)、ボーンは BoneMatrixBuffer (b5)、マテリアルは MaterialBuffer (b3)、光源は LightBuffer (b4) から読み出します。
 //!         C++ 側の対応は system/renderer.cpp で書き込まれる Matrix4x4 と、system/renderer.h の CBBoneCombMatrix、MATERIAL、LIGHT です。
 //----------------------------------------------------------------------------
@@ -50,7 +50,13 @@ SKIN_PS_IN main(in VSONESKIN_IN In)
 
     Out.Position = mul(In.Position, wvp);
     Out.TexCoord = In.TexCoord;
-    Out.ShadowCoord = CalcShadowCoordOffset(mul(In.Position, World), worldNormal.xyz);
+
+    const float4 worldPosition = mul(In.Position, World);
+    Out.ShadowCoord = CalcShadowCoordOffset(worldPosition, worldNormal.xyz);
+    // 頂点ステージでは表と裏のどちらが見えるか決まらないため、両方の照明を求めておく
+    CalcBackFaceLight(
+        Out.Diffuse.rgb, In.Diffuse.rgb * Material.Diffuse.rgb, lightParts.x, worldNormal.xyz, worldPosition,
+        Out.BackDiffuse, Out.BackShadowLoss, Out.BackShadowCoord);
 
     return Out;
 }

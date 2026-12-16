@@ -27,6 +27,23 @@
 #include    "system/FrameProfiler.h"
 #include    "system/EnemyPreload.h"
 
+//============================================================================
+//! @name 高性能 GPU の指定
+//============================================================================
+//!@{
+
+extern "C"
+{
+//! NVIDIA のドライバーから読み出される指定。1 で、内蔵 GPU も載ったノート PC でも NVIDIA の GPU で描画する
+//! 変数の名前と、実行ファイルから公開することがドライバー側の取り決め。指定が無いと、省電力の内蔵 GPU で描画される
+__declspec(dllexport) DWORD NvOptimusEnablement = 0x00000001;
+
+//! AMD のドライバーから読み出される指定。1 で、内蔵 GPU も載ったノート PC でも AMD の高性能な GPU で描画する
+__declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;
+}
+
+//!@}
+
 namespace
 {
 //! dev_settings.ini の mute=1 で起動したか。音声の出力先を開かず、終了時の後片付けもしない

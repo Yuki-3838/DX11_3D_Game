@@ -25,19 +25,25 @@ SamplerState g_SamplerState : register(s0);
 
 //----------------------------------------------------------------------------
 //! テクスチャの色に、影を反映した照明の色を掛け、暗部の持ち上げと被弾フラッシュを加える
-//! @param  [in] In ラスタライザで補間された頂点データ
+//! @param  [in] In          ラスタライザで補間された頂点データ
+//! @param  [in] isFrontFace SV_IsFrontFace。面を表から見ているときに true
 //! @return 表示する色。a は不透明度
 //! @detail テクスチャは Sample でミップマップを補間して読み出します。
 //!         TextureEnable は MaterialBuffer (b3)、影の設定は ShadowBuffer (b7)、被弾フラッシュの色は TintBuffer (b8) から読み出します。
 //!         C++ 側の対応は system/renderer.h の MATERIAL、system/renderer.cpp の SHADOWPARAM と Renderer::SetCharacterTint で書き込まれる Vector4 です。
 //----------------------------------------------------------------------------
-float4 main(in SKIN_PS_IN In) : SV_Target
+float4 main(in SKIN_PS_IN In, in bool isFrontFace : SV_IsFrontFace) : SV_Target
 {
+    // 翼の膜のように1枚の面でできた部分は表と裏で光の当たり方が逆になるため、見えている側の照明を選ぶ
+    const float3 litColor = isFrontFace ? In.Diffuse.rgb : In.BackDiffuse;
+    const float3 shadowLoss = isFrontFace ? In.ShadowLoss.rgb : In.BackShadowLoss;
+    const float4 shadowCoord = isFrontFace ? In.ShadowCoord : In.BackShadowCoord;
+
     // 影は光源から届く明るさにだけ掛け、環境光や底上げの明るさは残す。自分自身にも影が落ちるため、
     // 背中のとげが胴体へ落とす影や、腕が胴へ落とす影なども出る
     // 光の裏側の面は ShadowLoss が 0 で、陰影の計算だけで暗くなる。色全体に影を掛けると、裏側が二重に暗くなり、境目に縞が出る
-    float4 lighting = In.Diffuse;
-    lighting.rgb -= In.ShadowLoss.rgb * (1.0f - CalcShadowVisibility(In.ShadowCoord));
+    float4 lighting = float4(litColor, In.Diffuse.a);
+    lighting.rgb -= shadowLoss * (1.0f - CalcShadowVisibility(shadowCoord));
 
     float4 outDiffuse;
     if (Material.TextureEnable)
