@@ -7821,10 +7821,10 @@ void GameScene::PushEnemyBodyOutOfWalls()
     // 骨の無い先端(口先・尾の先)も足す。尾の先は最後の骨よりさらに先にある
     if (m_enemyMouthValid)
         spheres.emplace_back(m_enemyMouthPosition, m_enemyProfile->mouthRadius * Combat::EnemyReachScale());
-    Vector3 tail2{}, tail3{};
-    if (GetEnemyBoneWorld(EnemyBone::Tail2, tail2) && GetEnemyBoneWorld(EnemyBone::Tail3, tail3))
+    std::vector<Vector3> tailPoints;
+    if (GetEnemyTailPoints(tailPoints))
     {
-        const Vector3 tip = tail3 + (tail3 - tail2) * m_enemyProfile->tailTipExtend;
+        const Vector3 tip = tailPoints.back();
         const float radius = m_enemyProfile->tailTipRadius * Combat::EnemyReachScale();
         if (bendTail)
             tailSpheres.push_back({ tip, radius, 3 });
@@ -8555,6 +8555,51 @@ bool GameScene::GetEnemyBoneWorld(EnemyBone role, Vector3& out) const
 }
 
 //----------------------------------------------------------------------------
+//! 敵の骨のローカル座標で指定した点の、描画している姿勢でのワールド座標を求める
+//----------------------------------------------------------------------------
+bool GameScene::GetEnemyBoneLocalPointWorld(const std::string& bone, const Vector3& local, Vector3& out) const
+{
+    if (!m_enemyAnimationMesh || m_enemies.empty() || !m_enemies.front())
+        return false;
+    const auto& globals = m_enemyAnimationMesh->GetDebugBoneMatrices();
+    const auto found = globals.find(bone);
+    if (found == globals.end())
+        return false;
+    out = Vector3::Transform(Vector3::Transform(local, found->second), m_enemies.front()->getRenderSRT().GetMatrix());
+    return true;
+}
+
+//----------------------------------------------------------------------------
+//! 敵の尾の骨の位置と尾の先を、根元から先へ並べて求める
+//----------------------------------------------------------------------------
+bool GameScene::GetEnemyTailPoints(std::vector<Vector3>& points) const
+{
+    points.clear();
+    Vector3 position{};
+    if (!m_enemyProfile->tailBones.empty())
+    {
+        for (const std::string& bone : m_enemyProfile->tailBones)
+        {
+            if (!GetEnemyBoneWorld(bone.c_str(), position))
+                return false;
+            points.push_back(position);
+        }
+        if (!GetEnemyBoneLocalPointWorld(m_enemyProfile->tailBones.back(), m_enemyProfile->tailTipLocal, position))
+            return false;
+        points.push_back(position);
+        return true;
+    }
+    for (const EnemyBone role : { EnemyBone::Tail1, EnemyBone::Tail2, EnemyBone::Tail3 })
+    {
+        if (!GetEnemyBoneWorld(role, position))
+            return false;
+        points.push_back(position);
+    }
+    points.push_back(points[2] + (points[2] - points[1]) * m_enemyProfile->tailTipExtend);
+    return true;
+}
+
+//----------------------------------------------------------------------------
 //! 敵の攻撃に使う部位 (爪・頭・尾) の根元と先端のワールド座標を求める
 //----------------------------------------------------------------------------
 bool GameScene::GetEnemyStrikeSegment(EnemyStrikePart part, Vector3& root, Vector3& tip) const
@@ -8568,13 +8613,13 @@ bool GameScene::GetEnemyStrikeSegment(EnemyStrikePart part, Vector3& root, Vecto
         return GetEnemyBoneWorld(EnemyBone::FrontLowerL, root) && GetEnemyBoneWorld(EnemyBone::LeftClaw, tip);
     case EnemyStrikePart::Tail:
     {
-        Vector3 tail2{};
-        Vector3 tail3{};
-        if (!GetEnemyBoneWorld(EnemyBone::Tail1, root) ||
-            !GetEnemyBoneWorld(EnemyBone::Tail2, tail2) ||
-            !GetEnemyBoneWorld(EnemyBone::Tail3, tail3))
+        // 尾の付け根からの真っすぐな線は、曲がった尾から離れて何も無い所を通る。先端から3区間ぶんなら曲がりが小さく、軌跡の帯が尾に沿う
+        constexpr size_t TAIL_SEGMENT_SECTIONS = 3;
+        std::vector<Vector3> points;
+        if (!GetEnemyTailPoints(points) || points.size() <= TAIL_SEGMENT_SECTIONS)
             return false;
-        tip = tail3 + (tail3 - tail2) * m_enemyProfile->tailTipExtend;
+        root = points[points.size() - 1 - TAIL_SEGMENT_SECTIONS];
+        tip = points.back();
         return true;
     }
     case EnemyStrikePart::Head:
@@ -8702,7 +8747,6 @@ Combat::HitShapeList GameScene::BuildEnemyHurtShapes() const
     for (const EnemyHitChain& chain : m_enemyProfile->extraHurtChains)
     {
         bool hasPrevious = false;
-        bool addedAny = false;
         Vector3 previous{};
         for (const std::string& boneName : chain.bones)
         {
@@ -8710,19 +8754,15 @@ Combat::HitShapeList GameScene::BuildEnemyHurtShapes() const
             if (!GetEnemyBoneWorld(boneName.c_str(), position))
                 continue;
             if (hasPrevious)
-            {
                 shapes.push_back({ previous, position, chain.radius * scale, chain.part });
-                addedAny = true;
-            }
             previous = position;
             hasPrevious = true;
         }
-        // 最後の骨より先へ、最後のカプセルと同じ向きに延ばす
-        if (addedAny && chain.tipExtend > 0.0f)
-        {
-            Combat::HitCapsule& last = shapes.back();
-            last.b += (last.b - last.a) * chain.tipExtend;
-        }
+        // 最後の骨より先にある体(尾の棘など)は、骨の線とは向きが違うので別のカプセルにする
+        Vector3 tip{};
+        if (hasPrevious && chain.tipLocal.LengthSquared() > 0.0f &&
+            GetEnemyBoneLocalPointWorld(chain.bones.back(), chain.tipLocal, tip))
+            shapes.push_back({ previous, tip, chain.radius * scale, chain.part });
     }
     return shapes;
 }
@@ -8911,23 +8951,12 @@ Combat::HitShapeList GameScene::BuildEnemyAttackShapes()
         }
         case EnemyStrikePart::Tail:
         {
-            // 尾は曲がるので、骨に沿って3本に分けて結ぶ
+            // 尾は曲がるので、骨を1本ずつ結ぶ。根元から先端までを1本で結ぶと、曲がった内側の何も無い所まで当たる
             const float radius = radii.strikeTail * scale;
-            Vector3 tail1{};
-            Vector3 tail2{};
-            Vector3 tail3{};
-            if (GetEnemyBoneWorld(EnemyBone::Tail1, tail1) &&
-                GetEnemyBoneWorld(EnemyBone::Tail2, tail2) &&
-                GetEnemyBoneWorld(EnemyBone::Tail3, tail3))
-            {
-                shapes.push_back({ tail1, tail2, radius, HitPart::Tail });
-                shapes.push_back({ tail2, tail3, radius, HitPart::Tail });
-                shapes.push_back({ tail3, tips[index], radius, HitPart::Tail });
-            }
-            else
-            {
-                shapes.push_back({ roots[index], tips[index], radius, HitPart::Tail });
-            }
+            std::vector<Vector3> points;
+            GetEnemyTailPoints(points);
+            for (size_t i = 0; i + 1 < points.size(); ++i)
+                shapes.push_back({ points[i], points[i + 1], radius, HitPart::Tail });
             addSweep(index, radius, HitPart::Tail);
             break;
         }

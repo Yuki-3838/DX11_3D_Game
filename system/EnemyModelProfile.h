@@ -208,8 +208,8 @@ struct EnemyHitChain
     float radius = 3.0f;
     Combat::HitPart part = Combat::HitPart::Body;
 
-    //! 最後の骨より先へ延ばす割合。最後のカプセルの先 = 最後の骨 + (最後の骨 - 1つ前の骨) * この値。尾の先のように、骨の先にも体がある部位に使う
-    float tipExtend = 0.0f;
+    //! 最後の骨より先にある端の位置(最後の骨のローカル座標)。0 なら最後の骨で止める。尾の先の棘のように、骨の先にも体がある部位に使う
+    Vector3 tipLocal = Vector3(0.0f, 0.0f, 0.0f);
 };
 
 //--------------------------------------------------------------
@@ -242,7 +242,13 @@ struct EnemyModelProfile
     //! 口先 = MouthTo + (MouthTo - MouthFrom) * この値
     float mouthExtend = 0.0f;
 
-    //! 尾の先 = Tail3 + (Tail3 - Tail2) * この値
+    //! 尾の攻撃の形と通り道を作る骨の名前。根元から先へ並べる。空なら役割の骨(Tail1、Tail2、Tail3)と tailTipExtend で作る
+    std::vector<std::string> tailBones;
+
+    //! 尾の先の位置(tailBones の最後の骨のローカル座標)。先が反った尾は、骨を真っすぐ延ばすと先端から外れるので位置で持つ
+    Vector3 tailTipLocal = Vector3(0.0f, 0.0f, 0.0f);
+
+    //! tailBones が空のモデルの尾の先 = Tail3 + (Tail3 - Tail2) * この値
     float tailTipExtend = 0.0f;
 
     //! 頭の通り道の先 = 口先 + (口先 - Neck3) * この値
@@ -649,10 +655,12 @@ inline const EnemyModelProfile& GetWyvernProfile()
         // 根元側は胴のカプセルが太く覆うので、ここは尾そのものの太さにする。先は棘とトゲのぶんだけ太い
         p.extraHurtChains.push_back({ { "tail_002", "tail_003", "tail_004", "tail_005", "tail_006", "tail_007" }, 3.0f, Combat::HitPart::Tail });
         p.extraHurtChains.push_back({ { "tail_007", "tail_008" }, 3.6f, Combat::HitPart::Tail });
-        p.extraHurtChains.push_back({ { "tail_008", "tail_009" }, 4.0f, Combat::HitPart::Tail, 1.8f });
+        // 棘の先は tail_009 だけに付いていて、どの姿勢でも tail_009 から見た位置が変わらない(頂点を測った値)
+        // tail_008 から tail_009 への向きのまま延ばすと、尾を振っている間は先端から最大で約135cm外れる
+        p.tailBones = { "tail_002", "tail_003", "tail_004", "tail_005", "tail_006", "tail_007", "tail_008", "tail_009" };
+        p.tailTipLocal = Vector3(0.0f, 1.75f, -0.72f);    // 単位は m(骨の行列に cm へ直す100倍が入っている)
+        p.extraHurtChains.push_back({ { "tail_008", "tail_009" }, 4.0f, Combat::HitPart::Tail, p.tailTipLocal });
         p.mouthExtend = 2.6f;
-        // tail_008 の先から尾の先端まで(約256cm)は、tail_005 から tail_008 まで(約345cm)の約0.75倍
-        p.tailTipExtend = 0.75f;
         p.headTrailExtend = 0.1f;
         p.mouthRadius = 4.0f;
         p.tailTipRadius = 3.0f;

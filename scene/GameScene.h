@@ -493,6 +493,20 @@ private:
     aiAnimation* EnemyAttackAnimationFor(Combat::EnemyAttackKind kind) const;
     const EnemyAttackClipBinding* EnemyAttackBindingFor(Combat::EnemyAttackKind kind) const;
     bool GetEnemyBoneWorld(EnemyBone role, Vector3& out) const;
+
+    //  敵の骨のローカル座標で指定した点の、描画している姿勢でのワールド座標を求める
+    //! @param  [in]  bone  骨の名前
+    //! @param  [in]  local その骨のローカル座標
+    //! @param  [out] out   ワールド座標。失敗したときは変えない
+    //! @retval true  求められた
+    //! @retval false モデルか骨が無い
+    bool GetEnemyBoneLocalPointWorld(const std::string& bone, const Vector3& local, Vector3& out) const;
+
+    //  敵の尾の骨の位置と尾の先を、根元から先へ並べて求める
+    //! @param  [out] points ワールド座標の一覧。最後の要素が尾の先で、成功したときは4点以上
+    //! @retval true  求められた
+    //! @retval false 尾の骨が足りない
+    bool GetEnemyTailPoints(std::vector<Vector3>& points) const;
     bool GetEnemyStrikeSegment(EnemyStrikePart part, Vector3& root, Vector3& tip) const;
 
     //  叩き付け・噛みつき・薙ぎ払いで、いま振っている部位を返す
