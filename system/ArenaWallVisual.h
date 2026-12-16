@@ -26,7 +26,7 @@
 //! @detail モデルは Poly Haven の「Modular Fort 01」(CC0) の厚い石壁 (wall_thick_straight_01) を1枚分だけ OBJ にしたものです。
 //!         このクラスは見た目だけを受け持ち、衝突判定は行いません。壁の内側の面を衝突用の壁の内側の面に合わせ、
 //!         厚みは外側へ伸ばすため、見た目の壁で闘技場が狭くなることはありません。
-//!         全枚数の頂点を起動時に1つの頂点バッファへまとめ、マテリアル (石積み・縁石) ごとに1回ずつ描画します。
+//!         全枚数の頂点を読み込み時に1つの頂点バッファへまとめ、マテリアル (石積み・縁石) ごとに1回ずつ描画します。
 //!         ゲームの照明シェーダーでは、光と反対を向いた半周の壁の明るさが 0.15 まで下がり、ほぼ黒になります。
 //!         そのため照明は頂点カラーで付け、夕日の向きから光が来るとして日の当たる面を明るく、足元を暗くします。
 //!         キャラクターが落とす影は、照明のないシェーダーでも描画されます。
@@ -41,15 +41,17 @@ public:
     //!@{
 
     //  石壁のモデルとテクスチャを読み込み、segments 枚の壁を1つの頂点バッファとインデックスバッファにまとめる
+    //  描画コンテキストを使わないため、メインスレッドの描画と同時に別のスレッドで呼べる
     //! @param  [in] radius         中心から衝突用の壁の板の中心までの距離 (メートル)
     //! @param  [in] segments       壁の枚数。i 枚目は Y 軸回りの角度 2πi/segments に置き、衝突用の壁と同じ並びにする
     //! @param  [in] height         胸壁の上端までの壁の高さ (メートル)
     //! @param  [in] collisionDepth 衝突用の壁の厚み (メートル)。見た目の内側の面を衝突用の壁の内側の面に合わせるために使う
-    //! @retval true                モデルと全テクスチャを読み込めた
-    //! @retval false               モデルかテクスチャを読み込めなかった。Draw では何も描画しない
-    bool Initialize(float radius, int segments, float height, float collisionDepth)
+    //! @detail 描画できるようになるのは、この後に FinishOnMainThread を呼んでからです。
+    //!         モデルかテクスチャを読み込めなかった場合、FinishOnMainThread で false が返ります。
+    void LoadOnWorker(float radius, int segments, float height, float collisionDepth)
     {
         m_ready = false;
+        m_loaded = false;
         CStaticMesh mesh;
         mesh.Load(MODEL_PATH, TEXTURE_DIRECTORY, true);
         const std::vector<VERTEX_3D>& sourceVertices = mesh.GetVertices();
@@ -57,7 +59,7 @@ public:
         if (sourceVertices.empty() || sourceIndices.empty())
         {
             std::cout << "[ArenaWall] model load failed: " << MODEL_PATH << std::endl;
-            return false;
+            return;
         }
 
         // モデルの大きさ (メートル)。モデルは内側の面が z=0 で、厚みが +z へ伸びる向きで書き出されている
@@ -71,7 +73,7 @@ public:
         // 厚みが -z へ伸びる向きで書き出されたモデルでも使えるように、その場合は z を反転する
         const bool mirrorZ = std::fabs(minimum.z) > std::fabs(maximum.z);
         if (size.y <= 0.0f || size.x <= 0.0f)
-            return false;
+            return;
 
         const float step = 6.2831853f / static_cast<float>(segments);    // 壁1枚分の角度 (ラジアン)。2π を枚数で割った値
         const float innerRadius = radius - collisionDepth * 0.5f;
@@ -166,6 +168,31 @@ public:
 
         m_vertexBuffer.Create(vertices);
         m_indexBuffer.Create(indices);
+        m_shader.Create("shader/unlitTextureVS.hlsl", "shader/unlitTexturePS.hlsl");
+
+        m_loaded = !m_batches.empty();
+        for (const Batch& batch : m_batches)
+            m_loaded = m_loaded && batch.texture != nullptr;
+        std::cout << "[ArenaWall] model=" << MODEL_PATH << " panels=" << segments
+            << " tris=" << indices.size() / 3 << " thickness=" << depth << std::endl;
+    }
+
+    //  LoadOnWorker で作ったテクスチャのミップマップとマテリアルを、描画コンテキストを使って仕上げる
+    //! @retval true  描画できる
+    //! @retval false LoadOnWorker で読み込みに失敗していた。Draw では何も描画しない
+    //! @detail 描画コンテキストは同時に1つのスレッドからしか使えないため、メインスレッドで呼びます。
+    bool FinishOnMainThread()
+    {
+        ID3D11DeviceContext* context = Renderer::GetDeviceContext();
+        for (WallTexture& texture : m_textures)
+        {
+            if (!texture.source)
+                continue;
+            // 画素は GPU のメモリーにあるため、ここでの複製と縮小は GPU への命令だけで済み、メインスレッドは待たない
+            context->CopySubresourceRegion(texture.mipped.Get(), 0, 0, 0, 0, texture.source.Get(), 0, nullptr);
+            context->GenerateMips(texture.view.Get());
+            texture.source.Reset();
+        }
 
         // 明るさは頂点カラーで付けるため、マテリアルはテクスチャの色をそのまま出す白にする
         MATERIAL material{};
@@ -176,13 +203,8 @@ public:
         material.Shiness = 0.0f;
         material.TextureEnable = TRUE;
         m_material.Create(material);
-        m_shader.Create("shader/unlitTextureVS.hlsl", "shader/unlitTexturePS.hlsl");
 
-        m_ready = !m_batches.empty();
-        for (const Batch& batch : m_batches)
-            m_ready = m_ready && batch.texture != nullptr;
-        std::cout << "[ArenaWall] model=" << MODEL_PATH << " panels=" << segments
-            << " tris=" << indices.size() / 3 << " thickness=" << depth << std::endl;
+        m_ready = m_loaded;
         return m_ready;
     }
 
@@ -192,12 +214,12 @@ public:
     //--------------------------------------------------------------
     //!@{
 
-    //  全枚数の壁を、マテリアルごとに1回ずつ描画する。Initialize に失敗している場合は何もしない
+    //  全枚数の壁を、マテリアルごとに1回ずつ描画する。FinishOnMainThread で true が返るまでは何もしない
     void Draw()
     {
         if (!m_ready)
             return;
-        // 頂点の位置は Initialize でワールド座標へ変換済みのため、ワールド行列は単位行列にする
+        // 頂点の位置は LoadOnWorker でワールド座標へ変換済みのため、ワールド行列は単位行列にする
         Matrix4x4 world = Matrix4x4::Identity;
         Renderer::SetWorldMatrix(&world);
         ID3D11DeviceContext* context = Renderer::GetDeviceContext();
@@ -219,13 +241,13 @@ public:
     //--------------------------------------------------------------
     //!@{
 
-    //  Initialize でモデルと全テクスチャを読み込めたかを返す
+    //  FinishOnMainThread まで終わり、描画できるかを返す
     //! @retval true  描画できる
-    //! @retval false Initialize を呼んでいない、または読み込みに失敗した
+    //! @retval false FinishOnMainThread を呼んでいない、または読み込みに失敗した
     bool IsReady() const { return m_ready; }
 
     //  内側の面から外側の面までの見た目の壁の厚み (メートル) を返す
-    //! @return Initialize の前は 0
+    //! @return LoadOnWorker の前は 0
     float GetThickness() const { return m_thickness; }
 
     //!@}
@@ -255,6 +277,17 @@ private:
         ID3D11ShaderResourceView* texture = nullptr;
     };
 
+    //--------------------------------------------------------------
+    //! 石壁のテクスチャ1種類分
+    //--------------------------------------------------------------
+    struct WallTexture
+    {
+        std::string key;                                    //!< 種類の名前 (wall、trim、plaster)
+        Microsoft::WRL::ComPtr<ID3D11Texture2D> source;     //!< 画像の画素だけを持つ複製元。ミップマップを作った後は空
+        Microsoft::WRL::ComPtr<ID3D11Texture2D> mipped;     //!< 描画に使う、全ミップレベルの領域を持つテクスチャ
+        Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> view;    //!< mipped のシェーダーリソースビュー
+    };
+
     //  日の当たり方・空からの光・足元の暗さを掛け合わせて、頂点の明るさを計算する
     //! @param  [in] normal      ワールド座標の単位法線
     //! @param  [in] heightRatio 壁の根元を 0、上端を 1 とした頂点の高さの割合
@@ -282,26 +315,26 @@ private:
             key = "trim";
         else if (materialName.find("plaster") != std::string::npos)
             key = "plaster";
-        for (auto& entry : m_textures)
+        for (const WallTexture& entry : m_textures)
         {
-            if (entry.first == key)
-                return entry.second.Get();
+            if (entry.key == key)
+                return entry.view.Get();
         }
-        Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> view;
+        WallTexture texture;
+        texture.key = key;
         const std::string path = std::string(TEXTURE_DIRECTORY) + "/modular_fort_01_" + key + "_diff_2k.jpg";
-        if (!LoadTextureWithMips(path, view))
+        if (!LoadTexture(path, texture))
             return nullptr;
-        m_textures.push_back({ key, view });
-        return view.Get();
+        m_textures.push_back(texture);
+        return texture.view.Get();
     }
 
-    //  画像ファイルを RGBA 8 ビットで読み込み、全ミップレベルを生成したテクスチャを作る
-    //! @param  [in]  path 画像ファイルのパス
-    //! @param  [out] view 作ったテクスチャのシェーダーリソースビュー
-    //! @retval true       作成できた
-    //! @retval false      画像の読み込みかテクスチャの作成に失敗した
-    static bool LoadTextureWithMips(
-        const std::string& path, Microsoft::WRL::ComPtr<ID3D11ShaderResourceView>& view)
+    //  画像ファイルを RGBA 8 ビットで読み込み、画素を持つ複製元と、全ミップレベルの領域を持つ描画用のテクスチャを作る
+    //! @param  [in]  path   画像ファイルのパス
+    //! @param  [out] output 作ったテクスチャ。mipped の中身は FinishOnMainThread で書き込まれる
+    //! @retval true         作成できた
+    //! @retval false        画像の読み込みかテクスチャの作成に失敗した
+    static bool LoadTexture(const std::string& path, WallTexture& output)
     {
         int width = 0, height = 0, channels = 0;
         unsigned char* pixels = stbi_load(path.c_str(), &width, &height, &channels, 4);
@@ -318,22 +351,25 @@ private:
         desc.ArraySize = 1;
         desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;            // stbi_load で RGBA 各 8 ビットに揃えた画素の並びと同じ形式
         desc.SampleDesc.Count = 1;                           // マルチサンプリングを使わない
-        desc.Usage = D3D11_USAGE_DEFAULT;                    // 作成後は UpdateSubresource で一度だけ書き込む
+        desc.Usage = D3D11_USAGE_DEFAULT;                    // 作成後に CopySubresourceRegion と GenerateMips で書き込む
         desc.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;    // GenerateMips の条件で描画先にも指定する
         desc.MiscFlags = D3D11_RESOURCE_MISC_GENERATE_MIPS;  // GenerateMips を使うための指定
 
-        Microsoft::WRL::ComPtr<ID3D11Texture2D> texture;
-        bool ok = SUCCEEDED(Renderer::GetDevice()->CreateTexture2D(&desc, nullptr, texture.GetAddressOf()));
-        if (ok)
-        {
-            ID3D11DeviceContext* context = Renderer::GetDeviceContext();
-            // 最上位のミップレベルだけを書き込み、残りのレベルは GenerateMips で縮小して作る
-            context->UpdateSubresource(texture.Get(), 0, nullptr, pixels, static_cast<UINT>(width) * 4, 0);
-            ok = SUCCEEDED(Renderer::GetDevice()->CreateShaderResourceView(
-                texture.Get(), nullptr, view.ReleaseAndGetAddressOf()));
-            if (ok)
-                context->GenerateMips(view.Get());
-        }
+        // 初期値つきでミップマップのあるテクスチャを作るには全レベルの画素が要るため、最上位のレベルだけの複製元を別に作る
+        D3D11_TEXTURE2D_DESC sourceDesc = desc;
+        sourceDesc.MipLevels = 1;                            // 画像と同じ大きさのレベルだけ
+        sourceDesc.Usage = D3D11_USAGE_IMMUTABLE;            // 作成後は CopySubresourceRegion の複製元にするだけで、書き換えない
+        sourceDesc.BindFlags = D3D11_BIND_SHADER_RESOURCE;   // IMMUTABLE では描画先の指定ができない
+        sourceDesc.MiscFlags = 0;                            // GenerateMips を使わない
+        D3D11_SUBRESOURCE_DATA initialData{};
+        initialData.pSysMem = pixels;                                // 作成と同時に転送する画素
+        initialData.SysMemPitch = static_cast<UINT>(width) * 4;      // 1行のバイト数。RGBA で1ピクセル4バイト
+
+        ID3D11Device* device = Renderer::GetDevice();
+        const bool ok =
+            SUCCEEDED(device->CreateTexture2D(&sourceDesc, &initialData, output.source.GetAddressOf())) &&
+            SUCCEEDED(device->CreateTexture2D(&desc, nullptr, output.mipped.GetAddressOf())) &&
+            SUCCEEDED(device->CreateShaderResourceView(output.mipped.Get(), nullptr, output.view.GetAddressOf()));
         stbi_image_free(pixels);
         return ok;
     }
@@ -350,10 +386,11 @@ private:
     std::vector<Batch> m_batches;               //!< マテリアルごとの描画範囲
 
     //! テクスチャの種類 (wall、trim、plaster) ごとの読み込み済みテクスチャ。同じ種類を2回読み込まないために保持する
-    std::vector<std::pair<std::string, Microsoft::WRL::ComPtr<ID3D11ShaderResourceView>>> m_textures;
+    std::vector<WallTexture> m_textures;
 
     //!@}
 
     float m_thickness = 0.0f;    //!< 見た目の壁の厚み (メートル)。内側の面から外側の面まで
-    bool m_ready = false;        //!< Initialize でモデルと全テクスチャを読み込めたか
+    bool m_loaded = false;       //!< LoadOnWorker でモデルと全テクスチャを読み込めたか
+    bool m_ready = false;        //!< FinishOnMainThread まで終わり、描画できるか
 };

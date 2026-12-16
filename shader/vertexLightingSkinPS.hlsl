@@ -28,7 +28,7 @@ SamplerState g_SamplerState : register(s0);
 //! @param  [in] In          ラスタライザで補間された頂点データ
 //! @param  [in] isFrontFace SV_IsFrontFace。面を表から見ているときに true
 //! @return 表示する色。a は不透明度
-//! @detail テクスチャは Sample でミップマップを補間して読み出します。
+//! @detail テクスチャは Sample でミップマップを補間して読み出し、透明度が 0.5 未満の画素は描きません。
 //!         TextureEnable は MaterialBuffer (b3)、影の設定は ShadowBuffer (b7)、被弾フラッシュの色は TintBuffer (b8) から読み出します。
 //!         C++ 側の対応は system/renderer.h の MATERIAL、system/renderer.cpp の SHADOWPARAM と Renderer::SetCharacterTint で書き込まれる Vector4 です。
 //----------------------------------------------------------------------------
@@ -49,6 +49,9 @@ float4 main(in SKIN_PS_IN In, in bool isFrontFace : SV_IsFrontFace) : SV_Target
     if (Material.TextureEnable)
     {
         outDiffuse = g_Texture.Sample(g_SamplerState, In.TexCoord);
+        // マントの裾のように、破れた布の形をテクスチャの透明度で表した部分を描かない
+        // 半透明にすると奥の物との描画順が必要になるため、0.5 を境に描くか描かないかのどちらかにする
+        clip(outDiffuse.a - 0.5f);
         outDiffuse *= lighting;
     }
     else
