@@ -1954,6 +1954,10 @@ void CCharacterAnimator::PlayDodgeMotion()
         m_attackRootMotionScale = 0.0f;
         m_attackLeavesGround = true;
         m_attackLandSeconds = -1.0f;
+        // 腰の高さは、立ち姿で始まるクリップの先頭を基準にする
+        // 始めた瞬間の高さを基準にすると、起き上がる前のしゃがんだ姿勢から次の前転へ移ったときに前転全体が下がり、続けるたびに下がり幅が積み重なる
+        // 下がった分は接地の計算で体ごと持ち上げて補われるため、腰の高さが戻る前転の後に、体が持ち上げた分だけ床から浮く
+        m_attackHipsReferenceSeconds = 0.0f;
         m_importedForceFullBody = true;
         return;
     }

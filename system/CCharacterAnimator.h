@@ -179,6 +179,10 @@ public:
             m_motionDuration = std::min(m_motionDuration, m_motionTime);
     }
 
+    //  攻撃・前転の姿勢から、移動・待機の姿勢へ補間して戻している最中かを返す
+    //! @detail この間は脚と腰が前の姿勢から動いている途中で、一番低い足の高さが歩きや走りの足運びとは関係なく変わります。
+    bool IsReturningToLocomotion() const { return m_locomotionBlendActive; }
+
     //  回避の前転のクリップ (その場で回るもの) を設定する。nullptr の場合は手続きで組んだ前転を使う
     void SetDodgeAnimation(aiAnimation* animation) { m_dodgeAnimation = animation; }
 
@@ -605,7 +609,7 @@ private:
     //! クリップの中での腰の上下動 (踏み切り・沈み込み) はそのまま残す
     float m_attackHipsHeightOffset = 0.0f;
 
-    //! 腰の高さの基準にするクリップの時刻 (PlayerComboStep::hipsReferenceSeconds)。負なら技を始めた瞬間の高さへそろえる
+    //! 腰の高さの基準にするクリップの時刻 (PlayerComboStep::hipsReferenceSeconds。前転は 0)。負なら技を始めた瞬間の高さへそろえる
     float m_attackHipsReferenceSeconds = -1.0f;
 
     //! 基準の時刻で合わせるときの、直前の姿勢とのつなぎ目の差。技を始めてから短い時間で 0 へ戻す

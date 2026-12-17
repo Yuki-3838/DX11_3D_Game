@@ -79,6 +79,14 @@ bool player::isInvincible() const
 }
 
 //----------------------------------------------------------------------------
+//! 前の回避から決まった間隔が過ぎ、次の回避を始められるかを返す
+//----------------------------------------------------------------------------
+bool player::isDodgeReady() const
+{
+    return m_dodgeIntervalLeft <= 0.0f;
+}
+
+//----------------------------------------------------------------------------
 //! 回避を始めてからの経過時間を、60 Hz のフレーム数に換算して返す
 //----------------------------------------------------------------------------
 int player::getDodgeFrame() const
@@ -209,6 +217,9 @@ void player::update(uint64_t dt, float cameraYaw, bool movementLocked, bool spri
 
     // マイクロ秒を秒へ直す。止まっていた間の長い経過時間で一度に大きく動かさないよう、0.1秒を上限にする
     const float deltaSec = std::clamp(static_cast<float>(dt) * 0.000001f, 0.0f, 0.1f);
+    // 吹き飛ばしと回避の最中は途中で return するため、間隔はその前で減らす
+    m_dodgeIntervalLeft = std::max(0.0f, m_dodgeIntervalLeft - deltaSec);
+    m_dodgeChainLeft = std::max(0.0f, m_dodgeChainLeft - deltaSec);
     m_move.x = 0.0f;
     m_move.z = 0.0f;
     // 攻撃の踏み込み。攻撃中は入力による移動を止めているため、入力による移動とは別に足す
@@ -243,6 +254,12 @@ void player::update(uint64_t dt, float cameraYaw, bool movementLocked, bool spri
     {
         m_isDodging = true;
         m_dodgeTime = 0.0f;
+        // 長い間隔を空けた後の回避は1回目に戻すため、続けた2回目では m_dodgeChainLeft を 0 にする
+        const bool secondInRow = m_dodgeChainLeft > 0.0f;
+        m_dodgeIntervalLeft = secondInRow
+            ? Combat::Tuning::PLAYER_DODGE_CHAIN_INTERVAL_SECONDS
+            : Combat::Tuning::PLAYER_DODGE_INTERVAL_SECONDS;
+        m_dodgeChainLeft = secondInRow ? 0.0f : Combat::Tuning::PLAYER_DODGE_CHAIN_INTERVAL_SECONDS;
         m_dodgeDirection = Vector3(-std::sinf(m_srt.rot.y), 0.0f, -std::cosf(m_srt.rot.y));
         // 回避は入力した方向へ転がる。ロックオン中は常に敵を向いているため、向いている方へ転がると、横へ避けたくても敵へ飛び込む
         const float dodgeForward = moveForwardInput;
@@ -582,6 +599,8 @@ void player::resetMotion()
     m_isJumping = false;
     m_isDodging = false;
     m_dodgeTime = 0.0f;
+    m_dodgeIntervalLeft = 0.0f;
+    m_dodgeChainLeft = 0.0f;
     m_dodgeDirection = Vector3(0, 0, 0);
     m_isKnockedBack = false;
     m_knockbackTime = 0.0f;

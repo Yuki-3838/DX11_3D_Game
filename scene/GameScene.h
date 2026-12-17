@@ -824,6 +824,10 @@ private:
     //! 足の骨から靴底までの距離。最初のフレームに1度だけ測る
     float m_playerSoleOffsetY = 0.0f;
     bool m_playerSoleOffsetReady = false;
+
+    //! 足の骨から脚の付け根までの高さ (モデルの座標)。m_playerSoleOffsetY と同じフレームに測る。0 は測れなかったことを表す
+    float m_playerStandingHipHeight = 0.0f;
+
     float m_playerGroundY = 0.0f;
 
     //! プレイヤーの実際の移動速度(ワールド単位/秒)。カメラの自動追従に使う
