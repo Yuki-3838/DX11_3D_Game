@@ -1856,7 +1856,7 @@ void GameScene::update(uint64_t deltatime)
         else if (playerDodgeActive && rawAttackTriggered)
             remember(BufferedAction::Attack);
         // 回避は、今すぐ出せないときだけ覚える(出せるときはそのまま出る)
-        const bool dodgeBlockedNow = playerDodgeActive ||
+        const bool dodgeBlockedNow = playerDodgeActive || !m_player->isDodgeReady() ||
             (m_combat.IsPlayerAttacking() && !m_combat.CanCancelPlayerAttack(m_attackCancelEndFrame));
         if (rawDodgeTriggered && dodgeBlockedNow)
             remember(BufferedAction::Dodge);
@@ -1937,13 +1937,14 @@ void GameScene::update(uint64_t deltatime)
     const bool canCancelAttack =
         m_combat.CanCancelPlayerAttack(m_attackCancelEndFrame);
     const bool canDodge = dodgeTriggered && m_playerStamina >= 25.0f &&
-        !attackStarted && !m_player->isDodging() && !playerKnockedBack &&
+        !attackStarted && !m_player->isDodging() && m_player->isDodgeReady() && !playerKnockedBack &&
         (!m_combat.IsPlayerAttacking() || canCancelAttack);
     if (rawDodgeTriggered && !canDodge && m_combatLog)
     {
         // 押した回避が今は出なかった理由。回避中・攻撃の振り始めなら上で予約されている
         const char* reason = playerKnockedBack ? "knocked_back"
             : m_player->isDodging() ? "dodging_buffered"
+            : !m_player->isDodgeReady() ? "dodge_interval_buffered"
             : m_playerStamina < 25.0f ? "stamina"
             : attackStarted ? "attack_started"
             : "attack_not_cancelable_buffered";
@@ -2113,18 +2114,36 @@ void GameScene::update(uint64_t deltatime)
                 haveFootBones = true;
             }
         }
+        Vector3 hipPosition{};
+        const bool haveHip = !m_leftLegChain.upperLeg.empty() &&
+            m_playerAnimationMesh->GetBoneModelPosition(m_leftLegChain.upperLeg, hipPosition);
         if (haveFootBones && !m_playerSoleOffsetReady)
         {
             m_playerSoleOffsetY = m_playerAnimationMesh->GetAnimatedLocalMinY() - lowestFootY;
+            if (haveHip)
+                m_playerStandingHipHeight = hipPosition.y - lowestFootY;
             m_playerSoleOffsetReady = true;
         }
         // 力尽きて倒れる間も前転と同じく体が地面に着くので、頂点の最下点で合わせる
         const bool useFootBones =
             haveFootBones && m_playerSoleOffsetReady && !m_player->isDodging() &&
             !m_playerAnimator.IsDeathMotionPlaying();
-        const float lowestLocalY = useFootBones
-            ? lowestFootY + m_playerSoleOffsetY
-            : m_playerAnimationMesh->GetAnimatedLocalMinY();
+        // 前転の移動が終わった直後は、まだ背中が床に付いていて足が宙にある。そこで足の高さへ合わせると、背中が床へめり込む (実測で最大1.8単位)
+        // 脚の付け根が足より高くなるにつれて、頂点の最下点から足の骨へ移し、立ち姿の高さの半分で足だけに任せる
+        constexpr float FOOT_SUPPORT_HIP_RATIO = 0.5f;
+        float footSupport = useFootBones ? 1.0f : 0.0f;
+        if (useFootBones && haveHip && m_playerStandingHipHeight > 0.0f &&
+            (m_playerAnimator.IsDodgeMotionPlaying() || m_playerAnimator.IsReturningToLocomotion()))
+        {
+            footSupport = std::clamp(
+                (hipPosition.y - lowestFootY) / (m_playerStandingHipHeight * FOOT_SUPPORT_HIP_RATIO), 0.0f, 1.0f);
+        }
+        float lowestLocalY = lowestFootY + m_playerSoleOffsetY;
+        if (footSupport < 1.0f)
+        {
+            const float lowestVertexY = m_playerAnimationMesh->GetAnimatedLocalMinY();
+            lowestLocalY = lowestVertexY + (lowestLocalY - lowestVertexY) * footSupport;
+        }
         const float groundedOffset =
             m_playerGroundY - lowestLocalY * m_player->getSRT().scale.y;
         if (!m_playerGroundOffsetReady)
@@ -2140,8 +2159,11 @@ void GameScene::update(uint64_t deltatime)
         const bool clipDecidesHeight =
             m_combat.IsPlayerAttacking() || m_playerAnimator.IsMotionPlaying() ||
             m_player->isKnockedBack();
+        // 前転の移動が終わった後の起き上がりでは、体はもう地面に着いている。離れる技のまま扱うと、足を引き寄せた分だけ浮く
+        const bool risingFromDodge =
+            m_playerAnimator.IsDodgeMotionPlaying() && !m_player->isDodging();
         const bool leavingGround =
-            clipDecidesHeight && m_playerAnimator.AttackLeavesGround();
+            clipDecidesHeight && m_playerAnimator.AttackLeavesGround() && !risingFromDodge;
         const float targetGroundOffset = leavingGround
             ? std::max(groundedOffset, m_playerStandingGroundOffsetY)
             : groundedOffset;
@@ -2165,7 +2187,11 @@ void GameScene::update(uint64_t deltatime)
             const bool movingNow =
                 m_player->getMotionState() == player::MotionState::Run ||
                 m_player->getMotionState() == player::MotionState::Walk;
-            const float lowerPerSecond = (movingNow && !clipDecidesHeight) ? 4.0f : 60.0f;
+            // 技や前転の直後に歩き・走りへ移ったときは、姿勢が戻り切るまで中間の速さ (25/秒) で下げる
+            // 4/秒では、戻る途中で持ち上げた分が残って歩きながら床から浮く。60/秒では、戻る途中の足の上げ下げに体が付いて動き、腰が約0.9単位沈んでから上がる (25/秒では約0.4単位)
+            float lowerPerSecond = 60.0f;
+            if (movingNow && !clipDecidesHeight)
+                lowerPerSecond = m_playerAnimator.IsReturningToLocomotion() ? 25.0f : 4.0f;
             m_playerGroundOffsetY +=
                 difference * (1.0f - std::exp(-deltaSeconds * lowerPerSecond));
         }

@@ -156,6 +156,12 @@ public:
     //  回避の最中なら true を返す。回避の中で無敵になるフレームの範囲は、この関数では区別しない
     bool isInvincible() const;
 
+    //  前の回避から決まった間隔が過ぎ、次の回避を始められるかを返す
+    //! @detail 間隔は PLAYER_DODGE_INTERVAL_SECONDS で、続けて2回回避した後だけ PLAYER_DODGE_CHAIN_INTERVAL_SECONDS に延びます。
+    //! @retval true  始められる
+    //! @retval false まだ始められない
+    bool isDodgeReady() const;
+
     //  回避を始めてからの経過時間を、60 Hz のフレーム数に換算して返す
     int getDodgeFrame() const;
 
@@ -287,6 +293,8 @@ private:
     //!@{
 
     float m_dodgeTime = 0.0f;           //!< 回避を始めてからの秒数
+    float m_dodgeIntervalLeft = 0.0f;   //!< 次の回避を始められるまでの残りの秒数
+    float m_dodgeChainLeft = 0.0f;      //!< 次の回避を、続けた2回目として数える残りの秒数
     Vector3 m_dodgeDirection{0, 0, 0};  //!< 転がる向き (水平・長さ1)
 
     //!@}

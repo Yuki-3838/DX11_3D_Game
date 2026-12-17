@@ -640,6 +640,16 @@ inline constexpr float PLAYER_DODGE_SECONDS = 0.40f;
 //! 起き上がりの間に移動を押すと、そこで起き上がりを切り上げて歩き出せる (GameScene の入力の処理)
 inline constexpr float PLAYER_DODGE_CLIP_SECONDS = 0.54f;
 
+//! 前転を始めてから、続けて2回目の前転を始められるまでの時間（秒）。移動と攻撃はこの間も受け付ける
+//! 起き上がり (PLAYER_DODGE_CLIP_SECONDS) が終わった直後にする。移動が終わった瞬間に次を出せると、起き上がらずに転がり続けて見える
+//! 叩き付けの連続攻撃は2発の間が約0.7秒のため、これより長くすると2発目を前転で避けられなくなる
+inline constexpr float PLAYER_DODGE_INTERVAL_SECONDS = 0.60f;
+
+//! 続けて2回前転した後、2回目を始めてから3回目を始められるまでの時間（秒）
+//! 始めの16フレーム (約0.27秒) は無敵のため、回数を区切らないと連打だけで敵の攻撃を避け続けられる。敵の連続攻撃は2発までなので、避けるための前転は2回で足りる
+//! 前の前転を始めてからこの時間が過ぎていれば、続けた前転として数えない
+inline constexpr float PLAYER_DODGE_CHAIN_INTERVAL_SECONDS = 1.20f;
+
 //!@}
 
 }    // namespace Tuning
