@@ -1965,7 +1965,17 @@ void GameScene::update(uint64_t deltatime)
         if (m_combat.IsPlayerAttacking())
             m_combat.CancelPlayerAttack();
         m_playerAnimator.PlayDodgeMotion();
+        // 同じフレームに押した攻撃は、前転の最中に押した攻撃と同じく覚えておき、前転の後に出す
+        if (attackInput || heavyAttackInput)
+        {
+            m_bufferedAction = heavyAttackInput ? BufferedAction::HeavyAttack : BufferedAction::Attack;
+            m_bufferedActionTime = INPUT_BUFFER_SECONDS;
+            LogCombatEvent("buffer_set", bufferedName(m_bufferedAction), m_bufferedActionTime, "same_frame_as_dodge");
+        }
     }
+    // 回避を始めたフレームの攻撃の入力は戦闘側へ渡さない。渡すと、回避で取り消したばかりの攻撃が始まり直し、攻撃の姿のまま前転の距離を滑る
+    const bool combatAttackInput = attackInput && !canDodge;
+    const bool combatHeavyAttackInput = heavyAttackInput && !canDodge;
     // 攻撃中は移動キーを押していても移動させない。攻撃中の下半身へ歩きのモーションを重ねる処理は残すが、プレイヤーのワールドでの移動は許可しない
     // 歩きのアニメーションを攻撃へ重ねることと、歩きながら攻撃することを分け、攻撃はその場で行う仕様にする
     // 前転の移動が終わった後の起き上がりの間に移動を押したら、起き上がりを切り上げてすぐ歩き出せるようにする
@@ -2433,8 +2443,8 @@ void GameScene::update(uint64_t deltatime)
             deltatime,
             m_player->getSRT().pos,
             enemyPosition,
-            attackInput,
-            heavyAttackInput,
+            combatAttackInput,
+            combatHeavyAttackInput,
             m_enemies.front()->getMotionState() == enemy::MotionState::Windup,
             playerInvincible,
             swordBase,
@@ -2667,7 +2677,7 @@ void GameScene::update(uint64_t deltatime)
         // 敵がいなくても剣を振れるようにする(素振り)。攻撃の段・判定・硬直は
         // 敵がいるときと同じ表で進めるので、モーションの見た目とつなぎをそのまま確かめられる
         m_combat.SetPlayerSprinting(playerWasRunning);
-        m_combat.UpdateWithoutEnemy(deltatime, attackInput, heavyAttackInput);
+        m_combat.UpdateWithoutEnemy(deltatime, combatAttackInput, combatHeavyAttackInput);
         // 攻撃対象がいなくても、調整用にプレイヤーと攻撃判定は
         // 描画中の剣へ追従し続ける
         Vector3 swordBase{};
