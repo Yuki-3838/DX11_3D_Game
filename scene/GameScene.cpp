@@ -2306,7 +2306,7 @@ void GameScene::update(uint64_t deltatime)
     { PROFILE_CPU("敵のアニメ更新"); UpdateEnemyAnimation(deltaSeconds); }
     // 頭・首・胴・尾・脚が壁にめり込んでいたら、体ごと内側へ押し戻す
     // 上の壁の処理は敵の位置の球1つだけで判定するため、長い体の頭や尾は壁を突き抜ける
-    PushEnemyBodyOutOfWalls();
+    PushEnemyBodyOutOfWalls(deltaSeconds);
     // 敵の動きの演出は、骨の姿勢が決まった後で骨の位置から出す
     { PROFILE_CPU("敵のエフェクト更新"); UpdateEnemyMotionEffects(deltaSeconds); }
 
@@ -7825,7 +7825,7 @@ void GameScene::OnEnemyChargeHitWall(enemy& e, const Vector3& headPosition, cons
 //----------------------------------------------------------------------------
 //! 骨の位置に置いた球の集まりが壁にめり込んでいたら、敵の体ごと内側へ押し戻す
 //----------------------------------------------------------------------------
-void GameScene::PushEnemyBodyOutOfWalls()
+void GameScene::PushEnemyBodyOutOfWalls(float deltaSeconds)
 {
     m_enemyWallPush = Vector3(0.0f, 0.0f, 0.0f);
     if (!m_enemyAnimationMesh || m_enemies.empty() || !m_enemies.front() || m_walls.empty())
@@ -7906,6 +7906,15 @@ void GameScene::PushEnemyBodyOutOfWalls()
         }
     }
     push.y = 0.0f;
+    // 竜が自分で壁へ進んだ分は全部戻し、姿勢が変わってめり込んだ分は速さを抑えて戻す。一度に戻すと、足を動かさないまま体が瞬間移動して見える
+    // 抑えている間は足先などが壁に入るが、壁は不透明なため、入った部分は見えない
+    if (const float required = push.Length(); required > 0.0001f)
+    {
+        constexpr float BODY_PUSH_SPEED = 120.0f;    // 姿勢の変化の分を戻す速さの上限 (ワールドの長さ/秒)
+        const Vector3 direction = push / required;
+        const float advanced = std::max(0.0f, -e.getVel().Dot(direction));
+        push = direction * std::min(required, advanced + BODY_PUSH_SPEED * deltaSeconds);
+    }
 
     // 尾が壁にめり込んでいたら、めり込んだ分だけ尾を壁から離す向きへ曲げる(次のフレームの姿勢から効く)
     float tailDepth = -1.0e9f;     // 一番深いめり込み(負なら壁から離れている距離)
@@ -7980,13 +7989,21 @@ void GameScene::PushEnemyBodyOutOfWalls()
         }
         // 壁の面ちょうどで止めると、回り込みで体が向きを変えるたびにまためり込むので、少し(尾の先の太さの3割)離す
         constexpr float TAIL_WALL_BEND_LIMIT = 1.4f;
+        // 曲げる速さの上限 (ラジアン/秒)。まっすぐから曲げ切るまで約0.2秒。一度に曲げると、構えに入った瞬間に尾が折れて見える
+        constexpr float TAIL_WALL_BEND_SPEED = 7.0f;
         if (std::abs(gain) > 0.0001f)
-            m_enemyTailWallBend = std::clamp(m_enemyTailWallBend + (tailDepth + touchMargin * 0.3f) / gain,
+        {
+            const float bendStep = TAIL_WALL_BEND_SPEED * deltaSeconds;
+            m_enemyTailWallBend = std::clamp(
+                m_enemyTailWallBend + std::clamp((tailDepth + touchMargin * 0.3f) / gain, -bendStep, bendStep),
                 -TAIL_WALL_BEND_LIMIT, TAIL_WALL_BEND_LIMIT);
-        // 曲げ切っても尾の先の太さより深くめり込むとき(壁へまっすぐ尾を振り込んだときなど)だけ、
-        // 超えた分を体で押す。尾が壁を大きく突き抜けて見えないように
+        }
+        // 曲げ切っても尾の先の太さより深くめり込む間(壁を背にして立ち続けたときなど)は、体をゆっくり壁から離す
+        // 尾を振る技では、尾の先が1フレームで約20動く。めり込んだ分をすぐ体で戻すと、壁を背にした竜が前へ飛び、プレイヤーも押される
+        constexpr float TAIL_PUSH_RATE = 3.0f;          // めり込み 1 あたりに出す速さ (1/秒)。離れるにつれて遅くなり、急に止まらない
+        constexpr float TAIL_PUSH_MAX_SPEED = 30.0f;    // 離れる速さの上限 (ワールドの長さ/秒)。周回の歩き (44) より遅くする
         if (std::abs(m_enemyTailWallBend) >= TAIL_WALL_BEND_LIMIT - 0.0001f && tailDepth > touchMargin)
-            push += tailInward * (tailDepth - touchMargin);
+            push += tailInward * (std::min((tailDepth - touchMargin) * TAIL_PUSH_RATE, TAIL_PUSH_MAX_SPEED) * deltaSeconds);
     }
     if (push.LengthSquared() < 0.0001f)
         return;
