@@ -605,6 +605,13 @@ public:
     //! @retval false 見つからなかった
     bool GetBoneModelPosition(const std::string& boneName, Vector3& outPosition) const;
 
+    //  今適用しているボーンのローカル行列を返す
+    //! @param  [in]  boneName  ボーンの名前
+    //! @param  [out] outMatrix 親のボーンを基準にした行列
+    //! @retval true  見つかった
+    //! @retval false 見つからなかった
+    bool GetBoneLocalMatrix(const std::string& boneName, Matrix4x4& outMatrix) const;
+
     //  休止姿勢でのボーンのモデル空間の行列を返す。GetDebugBoneMatrices と同じ空間
     //! @param  [in]  boneName  ボーンの名前
     //! @param  [out] outMatrix モデル空間の行列

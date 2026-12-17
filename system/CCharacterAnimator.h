@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "CAnimationMesh.h"
+#include "DodgeInertia.h"
 #include "LocomotionBlendSpace.h"
 #include "CombatAttackTable.h"
 
@@ -185,6 +186,10 @@ public:
 
     //  回避の前転のクリップ (その場で回るもの) を設定する。nullptr の場合は手続きで組んだ前転を使う
     void SetDodgeAnimation(aiAnimation* animation) { m_dodgeAnimation = animation; }
+
+    //  攻撃を前転で切り上げたときに、胴体の回転の勢いを残す慣性化ブレンドの調整値を返す
+    //! @detail 書き換えた値は、次に前転を始めたときだけでなく、再生中のつなぎにもすぐ反映されます。
+    DodgeInertia::Settings& GetDodgeInertiaSettings() { return m_dodgeInertiaSettings; }
 
     //  被弾したときの上体ののけぞりのクリップを設定する
     //! @detail 攻撃と同じ上半身のレイヤーで再生し、脚は移動・待機の姿勢のまま残します。腰や脚まで取り込むと接地が崩れるためです。
@@ -632,6 +637,47 @@ private:
 
     //! PlayAttackMotion の時点では mesh が無いため、直前の姿勢を次の Update で取得するか
     bool m_attackBlendPending = false;
+
+    //!@}
+
+    //--------------------------------------------------------------
+    //! 胴体の骨1本ぶんの、直前の2フレームの姿勢
+    //--------------------------------------------------------------
+    struct TrunkBoneHistory
+    {
+        std::string bone;      //!< 骨の名前
+        Matrix4x4 older{};     //!< 2つ前に表示したローカル行列
+        Matrix4x4 latest{};    //!< 最後に表示したローカル行列
+    };
+
+    //--------------------------------------------------------------
+    //! @name 攻撃から前転へのつなぎの慣性化
+    //--------------------------------------------------------------
+    //!@{
+
+    //! 勢いを残すかの切り替えと、減衰の時間、角度の上限
+    DodgeInertia::Settings m_dodgeInertiaSettings{};
+
+    //! 背骨の骨の姿勢の履歴。腰は脚と一緒にずらし (m_attackLegWarp) でつなぎ、腕と剣は胴体に付いて動くため、どちらも入れない
+    std::vector<TrunkBoneHistory> m_trunkHistory;
+
+    //! 履歴に入っている姿勢の数 (0〜2)。2 になるまで角速度を求められない
+    int m_trunkHistoryCount = 0;
+
+    //! 履歴の2つの姿勢の間の時間 (秒)
+    float m_trunkIntervalSeconds = 0.0f;
+
+    //! 最後の更新の間隔 (秒)。次の更新で、履歴の2つの姿勢の間の時間になる
+    float m_trunkLastStepSeconds = 0.0f;
+
+    //! 角速度を次の Update で求めるか。PlayDodgeMotion の時点では mesh が無いため
+    bool m_dodgeInertiaPending = false;
+
+    //! 前転へ引き継ぐ骨ごとの角速度。攻撃を切り上げた前転のつなぎの間だけ値が入る
+    std::unordered_map<std::string, Vector3> m_dodgeInertiaVelocities;
+
+    //  最後に表示した胴体の姿勢を履歴へ加える。骨の行列を書き換える前に呼ぶ
+    void RecordTrunkPose(const CAnimationMesh& mesh, float deltaSeconds);
 
     //!@}
     //--------------------------------------------------------------

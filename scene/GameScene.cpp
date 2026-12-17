@@ -7230,6 +7230,8 @@ void GameScene::LoadPlayerAssetsOnWorker()
         m_playerAnimator.SetDeathAnimation(nullptr);
     }
     m_playerAnimator.SetDodgeAnimation(hasDodgeClip ? m_playerAnimationData.GetAnimation("dodge", 0) : nullptr);
+    // 比較用: dodge_inertia=0 で、攻撃から前転へのつなぎを止まった姿勢からの補間にする
+    m_playerAnimator.GetDodgeInertiaSettings().enabled = GetDevSetting("dodge_inertia", "1") != "0";
 
     // 攻撃中の腰の回転の取り込み方(調整用)。0=取り込まない / 1=バインド姿勢からの変化 / 2=クリップのまま
     m_playerAnimator.SetAttackHipsRotationMode(std::stoi(GetDevSetting(
@@ -9764,6 +9766,12 @@ void GameScene::DebugPlayerSRT()
     ImGui::SliderFloat("解除する速さ", &m_footLockSettings.unlockSpeed, 4.0f, 60.0f, "%.0f");
     ImGui::SliderFloat("解除する距離", &m_footLockSettings.unlockDistance, 4.0f, 60.0f, "%.0f");
     ImGui::SliderFloat("接地とみなす高さ", &m_footLockSettings.groundContactHeight, 0.5f, 12.0f, "%.1f");
+
+    ImGui::SeparatorText("攻撃から前転へのつなぎ(慣性化)");
+    DodgeInertia::Settings& dodgeInertia = m_playerAnimator.GetDodgeInertiaSettings();
+    ImGui::Checkbox("胴体の回転の勢いを前転へ残す", &dodgeInertia.enabled);
+    ImGui::SliderFloat("勢いが減る時間(秒)", &dodgeInertia.decaySeconds, 0.01f, 0.15f, "%.3f");
+    ImGui::SliderFloat("骨1本で残す角度の上限(ラジアン)", &dodgeInertia.maxAngle, 0.0f, 0.6f, "%.2f");
     ImGui::Separator();
 
     SRT playercurrentsrt = m_player->getSRT();

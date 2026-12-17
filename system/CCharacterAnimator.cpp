@@ -1732,6 +1732,9 @@ void CCharacterAnimator::Initialize(const CAnimationMesh& mesh, const CharacterM
     m_upperBodyBonesCache.clear();
     m_warpBonesCache.clear();
     m_skeletonBones.clear();
+    // 履歴の骨の名前も、決め直した背骨の骨から作り直す
+    m_trunkHistory.clear();
+    m_trunkHistoryCount = 0;
     if (m_clipsDriveWholeBody && !m_pelvis.empty())
     {
         // 骨の一覧 (GetBoneNames) には、骨以外のノード (RootNode・Armature・メッシュのノード) も入っている
@@ -1866,6 +1869,9 @@ void CCharacterAnimator::BeginAttackBlend()
     m_attackBlendFromPose = m_lastRenderedPose;
     m_attackBlendTime = 0.0f;
     m_locomotionBlendActive = false;
+    // 前転の途中で次の技や被弾のモーションへ移ったときに、前転へ引き継いだ勢いを持ち越さない
+    m_dodgeInertiaPending = false;
+    m_dodgeInertiaVelocities.clear();
     // PlayAttackMotion の時点では mesh を受け取れないため、実際の今の姿勢は次の Update で取得する
     // 次の Update で取得すると、歩行中の上半身の姿勢を補間の開始側として正確に使える
     m_attackBlendPending = true;
@@ -1932,6 +1938,8 @@ void CCharacterAnimator::PlayImportedAttackAnimation(
 //----------------------------------------------------------------------------
 void CCharacterAnimator::PlayDodgeMotion()
 {
+    // 攻撃クリップを解除すると、技の途中だったかが分からなくなるため、先に調べる
+    const bool interruptsAttack = GetPlayingAttackClipSeconds() >= 0.0f;
     // 回避は読み込んだ攻撃クリップの再生を中断できる
     // 攻撃クリップを先に解除し、攻撃の再生の処理で回避モーションが上書きされないようにする
     m_importedAttackAnimation = nullptr;
@@ -1959,6 +1967,8 @@ void CCharacterAnimator::PlayDodgeMotion()
         // 下がった分は接地の計算で体ごと持ち上げて補われるため、腰の高さが戻る前転の後に、体が持ち上げた分だけ床から浮く
         m_attackHipsReferenceSeconds = 0.0f;
         m_importedForceFullBody = true;
+        // 移動からの前転には引き継がない。歩き・走りの胴体の揺れは足運びに合わせた往復の動きで、前転へ続く勢いではないため
+        m_dodgeInertiaPending = interruptsAttack;
         return;
     }
     BuildFallbackDodgeMotion();
@@ -1968,6 +1978,34 @@ void CCharacterAnimator::PlayDodgeMotion()
     m_motionLoop = false;
     m_motionPlaying = !m_motionKeys.empty();
     m_useCustomMotion = m_motionPlaying;
+}
+
+//----------------------------------------------------------------------------
+//! 最後に表示した胴体の姿勢を履歴へ加える。骨の行列を書き換える前に呼ぶ
+//----------------------------------------------------------------------------
+void CCharacterAnimator::RecordTrunkPose(const CAnimationMesh& mesh, float deltaSeconds)
+{
+    // 時間が進まない更新では姿勢も変わらない。履歴へ加えると、動いている途中でも角速度が 0 になる
+    if (deltaSeconds <= 0.0001f)
+        return;
+    if (m_trunkHistory.empty())
+    {
+        for (const std::string& bone : { m_spine, m_spine01, m_spine02 })
+        {
+            const bool duplicated = std::any_of(m_trunkHistory.begin(), m_trunkHistory.end(),
+                [&bone](const TrunkBoneHistory& entry) { return entry.bone == bone; });
+            if (!bone.empty() && !duplicated)
+                m_trunkHistory.push_back({ bone });
+        }
+    }
+    for (TrunkBoneHistory& entry : m_trunkHistory)
+    {
+        entry.older = entry.latest;
+        mesh.GetBoneLocalMatrix(entry.bone, entry.latest);
+    }
+    m_trunkIntervalSeconds = m_trunkLastStepSeconds;
+    m_trunkLastStepSeconds = deltaSeconds;
+    m_trunkHistoryCount = std::min(m_trunkHistoryCount + 1, 2);
 }
 
 //----------------------------------------------------------------------------
@@ -1995,6 +2033,9 @@ void CCharacterAnimator::Update(
 {
     const float deltaSeconds = std::clamp(state.deltaSeconds, 0.0f, 0.1f);
     const float frameScale = deltaSeconds * 60.0f;    // 60Hz の1更新を1とした経過時間
+
+    // ヒットストップの間も記録する。止まって見えている姿勢から前転へ移るときに、止まる前の勢いを使わないため
+    RecordTrunkPose(mesh, deltaSeconds);
 
     //--------------------------------------------------------------
     // 剣が当たった瞬間が分かるよう、ヒットストップの間は姿勢を止める
@@ -2051,6 +2092,13 @@ void CCharacterAnimator::Update(
                 m_attackBlendFromPose = mesh.CaptureCurrentLocalPose();
                 m_attackBlendPending = false;
                 m_attackBlendTime = 0.0f;
+                if (m_dodgeInertiaPending && m_trunkHistoryCount >= 2)
+                {
+                    for (const TrunkBoneHistory& entry : m_trunkHistory)
+                        m_dodgeInertiaVelocities[entry.bone] = DodgeInertia::AngularVelocity(
+                            entry.older, entry.latest, m_trunkIntervalSeconds);
+                }
+                m_dodgeInertiaPending = false;
             }
 
             // 外部のクリップはプレイヤーと同じ Mixamo の骨格を使うため、名前の一致する体のチャンネルを適用する。移動はゲーム側で管理するため、ルートの平行移動は取り込まない
@@ -2223,8 +2271,15 @@ void CCharacterAnimator::Update(
                         if (IsLowerBodyBone(bone) || bone == m_pelvis)
                             continue;
                         const auto from = m_attackBlendFromPose.find(bone);
-                        if (from != m_attackBlendFromPose.end())
-                            matrix = CAnimationMesh::BlendLocalMatrix(from->second, matrix, attackBlendRate);
+                        if (from == m_attackBlendFromPose.end())
+                            continue;
+                        Matrix4x4 start = from->second;
+                        // 攻撃を切り上げた前転では、胴体の開始側を直前の角速度で回し続ける。止めたままだと、剣を振る勢いが最初のフレームで消える
+                        const auto velocity = m_dodgeInertiaVelocities.find(bone);
+                        if (m_dodgeInertiaSettings.enabled && velocity != m_dodgeInertiaVelocities.end())
+                            start = DodgeInertia::Advance(
+                                start, velocity->second, m_attackBlendTime, m_dodgeInertiaSettings);
+                        matrix = CAnimationMesh::BlendLocalMatrix(start, matrix, attackBlendRate);
                     }
                 }
                 // 脚はずらしを減らしていく。クリップの動きは最初から全部出る
