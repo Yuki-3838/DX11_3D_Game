@@ -406,9 +406,15 @@ inline constexpr int ENEMY_FIREBALL_DAMAGE = 9;    //!< 火球のダメージ
 //! 予兆のうち、向き直りを止める位置の割合。最後の25%の間に動いた分だけ狙いが逸れる
 inline constexpr float ENEMY_FIREBALL_AIM_LOCK_RATIO = 0.75f;
 
-//! 火球の速さ（単位/秒）。距離80なら約0.8秒で着弾し、見てから横へ1歩ずれれば避けられる
-//! 170 では、竜の口がすでにプレイヤーの近くにあるため0.15秒ほどで着弾し、飛んでくる火球に見えなかった
-inline constexpr float ENEMY_FIREBALL_SPEED = 100.0f;
+//! 火球が届くまでの目安の時間（秒）。口から狙った地面までの距離をこの時間で割って、火球の速さにする (EnemyFireballSpeedOf)
+//! どの距離でも同じ速さにすると、口の先にいる相手にはすぐ着弾して飛んでくる火球に見えず、離れた相手には遅く見える
+inline constexpr float ENEMY_FIREBALL_FLIGHT_SECONDS = 0.42f;
+
+//! 火球の最も遅い速さ（単位/秒）。口の先の相手までは約44のため、約0.37秒で届く
+inline constexpr float ENEMY_FIREBALL_MIN_SPEED = 120.0f;
+
+//! 火球の最も速い速さ（単位/秒）。距離84以上でこの速さになり、100なら0.5秒、200なら1秒で届く
+inline constexpr float ENEMY_FIREBALL_MAX_SPEED = 200.0f;
 
 //! 火球の当たり判定の半径
 inline constexpr float ENEMY_FIREBALL_RADIUS = 4.0f;
@@ -1525,6 +1531,17 @@ inline float EnemyLungeSpeedOf(EnemyAttackKind kind)
     case EnemyAttackKind::Slam:
     default:                     return Tuning::ENEMY_LUNGE_SPEED;
     }
+}
+
+//  狙った地面までの距離に合わせた火球の速さを取得する
+//! @param  [in] distance 口から狙った地面までの距離（ワールドの長さ）
+//! @return 火球の速さ（単位/秒）。遠いほど速い
+inline float EnemyFireballSpeedOf(float distance)
+{
+    return std::clamp(
+        distance / Tuning::ENEMY_FIREBALL_FLIGHT_SECONDS,
+        Tuning::ENEMY_FIREBALL_MIN_SPEED,
+        Tuning::ENEMY_FIREBALL_MAX_SPEED);
 }
 
 //  攻撃判定が出始めてからダメージが出るまでの時間を取得する

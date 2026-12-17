@@ -455,7 +455,8 @@ private:
                 return false;
             // 吐く前: 予兆の残りに、口から足元まで飛ぶ時間を足す
             const DirectX::SimpleMath::Vector3 from = p.mouthValid ? p.mouthPosition : p.enemyPosition;
-            flight = (p.playerPosition - from).Length() / Combat::Tuning::ENEMY_FIREBALL_SPEED;
+            const float flightDistance = (p.playerPosition - from).Length();
+            flight = flightDistance / Combat::EnemyFireballSpeedOf(flightDistance);
             strikes.push_back(flight);
             break;
         }

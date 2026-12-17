@@ -79,13 +79,14 @@ public:
     void Launch(const Vector3& mouth, const Vector3& target)
     {
         Vector3 direction = target - mouth;
+        const float speed = Combat::EnemyFireballSpeedOf(direction.Length());
         if (direction.LengthSquared() < 0.0001f)
             direction = Vector3(0.0f, -1.0f, 0.0f);
         direction.Normalize();
 
         Ball ball;
         ball.position = mouth;
-        ball.velocity = direction * Combat::Tuning::ENEMY_FIREBALL_SPEED;
+        ball.velocity = direction * speed;
         m_balls.push_back(ball);
         // 口の火は吐いたら消える
         m_mouthCharge = 0.0f;
@@ -125,13 +126,16 @@ public:
             ball.age += deltaSeconds;
             ball.position += ball.velocity * deltaSeconds;
 
-            // 尾を引く炎。一定の間隔で、通った場所へ消えていく炎の塊を置いていく
-            ball.puffTimer += deltaSeconds;
-            while (ball.puffTimer >= PUFF_INTERVAL)
+            // 尾を引く炎。進んだ距離で間隔を決め、通った場所へ消えていく炎の塊を置いていく
+            // 時間で間隔を決めると、速い火球ほど炎の間が空き、尾が途切れて見える
+            const float ballSpeed = ball.velocity.Length();
+            ball.puffDistance += ballSpeed * deltaSeconds;
+            while (ball.puffDistance >= PUFF_SPACING)
             {
-                ball.puffTimer -= PUFF_INTERVAL;
+                ball.puffDistance -= PUFF_SPACING;
                 Puff puff;
-                puff.position = ball.position + m_random.Direction() * (Combat::Tuning::ENEMY_FIREBALL_RADIUS * 0.4f);
+                puff.position = ball.position - ball.velocity * (ball.puffDistance / ballSpeed) +
+                    m_random.Direction() * (Combat::Tuning::ENEMY_FIREBALL_RADIUS * 0.4f);
                 // 少しだけ上へ昇らせる。熱い煙は上へ流れる
                 puff.velocity = Vector3(0.0f, 6.0f, 0.0f) + m_random.Direction() * 4.0f;
                 puff.rotation = m_random.Range(0.0f, 6.28f);
@@ -523,7 +527,7 @@ private:
         Vector3 position{};         //!< 位置（ワールド座標）
         Vector3 velocity{};         //!< 速度
         float age = 0.0f;           //!< 吐いてからの時間（秒）
-        float puffTimer = 0.0f;     //!< 尾の炎を置いてからの時間（秒）
+        float puffDistance = 0.0f;  //!< 尾の炎を置いてから進んだ距離
         bool exploded = false;      //!< 着弾して消すかどうか
     };
 
@@ -640,7 +644,7 @@ private:
     //--------------------------------------------------------------
     //!@{
 
-    //! 1回の描画で積める板の最大数。火球数個、尾の炎と煙（火球1つあたり約40個×2枚）、爆発の塊と火の粉、焦げ跡の分
+    //! 1回の描画で積める板の最大数。火球数個、尾の炎と煙（火球1つあたり最大で約70個×2枚）、爆発の塊と火の粉、焦げ跡の分
     static constexpr std::size_t MAX_QUADS = 1024;
 
     static constexpr int BLAST_PUFF_COUNT = 16;             //!< 1回の爆発で出す炎の塊の数
@@ -656,7 +660,7 @@ private:
     static constexpr float SPARK_STREAK_SECONDS = 0.035f;
 
     static constexpr std::size_t MAX_SCORCHES = 6;          //!< 焦げ跡の最大数。超えたら古いものから消す
-    static constexpr float PUFF_INTERVAL = 0.025f;          //!< 尾の炎を置く間隔（秒）
+    static constexpr float PUFF_SPACING = 2.5f;             //!< 尾の炎を置く間隔（長さ）。火球の半径 4 より短くし、隣の炎と重ねる
     static constexpr float PUFF_LIFETIME = 0.90f;           //!< 尾の炎が消えるまでの時間（秒）
 
     //! 爆発の見た目が黒煙まで含めて消えるまでの時間（秒）。当たり判定は着弾の瞬間だけなので関係しない

@@ -771,7 +771,8 @@ private:
 
     //  敵の体(骨の位置に置いた球の集まり)が闘技場の壁にめり込んでいたら、体ごと内側へ押し戻す
     //  アニメーションの姿勢を確定した後に呼ぶ
-    void PushEnemyBodyOutOfWalls();
+    //! @param  [in] deltaSeconds 前のフレームからの経過時間(秒)。戻す速さと尾を曲げる速さの上限に使う
+    void PushEnemyBodyOutOfWalls(float deltaSeconds);
 
     //! このフレームで壁から押し戻した量(撮影のログ用)
     Vector3 m_enemyWallPush{};
