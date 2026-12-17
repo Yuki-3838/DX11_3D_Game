@@ -1804,6 +1804,18 @@ bool CAnimationMesh::GetBoneModelPosition(const std::string& boneName, Vector3& 
 }
 
 //----------------------------------------------------------------------------
+//! 今適用しているボーンのローカル行列を返す
+//----------------------------------------------------------------------------
+bool CAnimationMesh::GetBoneLocalMatrix(const std::string& boneName, Matrix4x4& outMatrix) const
+{
+    const auto found = m_BoneDictionary.find(boneName);
+    if (found == m_BoneDictionary.end())
+        return false;
+    outMatrix = found->second.AnimationMatrix;
+    return true;
+}
+
+//----------------------------------------------------------------------------
 //! 再生中のクリップの姿勢へ、骨ごとの回転を加える
 //----------------------------------------------------------------------------
 bool CAnimationMesh::AddBoneLocalRotations(
